@@ -276,6 +276,38 @@ class FrigateClient:
         if r.status_code != 200:
             raise FrigateAPIError(f"PUT {url}: HTTP {r.status_code} {r.text[:200]}")
 
+    def set_motion_masks(self, camera: str, masks: dict[str, dict[str, Any] | None]) -> None:
+        """Add, change or remove named motion masks on one camera, live.
+
+        PUT /api/config/set with `update_topic: config/cameras/<camera>/motion`
+        and `requires_restart: 0` -- the path Frigate 0.18's own mask editor
+        uses. Frigate takes its config lock, writes config.yml *in place*
+        (safe for a single-file bind mount), validates the whole config and
+        restores the old file if it fails, then publishes the camera's new
+        motion section, so the masks take effect without a restart. A `None`
+        value removes that mask. Raises `FrigateAPIError` unless Frigate
+        reports success.
+        """
+        url = f"{self.base_url}/api/config/set"
+        body = {
+            "requires_restart": 0,
+            "update_topic": f"config/cameras/{camera}/motion",
+            "config_data": {"cameras": {camera: {"motion": {"mask": masks}}}},
+        }
+        try:
+            r = self._client.put(url, json=body, timeout=20.0)
+        except httpx.HTTPError as exc:
+            raise FrigateAPIError(f"PUT {url}: {exc}") from exc
+        try:
+            payload = r.json()
+        except ValueError:
+            payload = {}
+        if r.status_code != 200 or not (isinstance(payload, dict) and payload.get("success")):
+            message = payload.get("message") if isinstance(payload, dict) else None
+            raise FrigateAPIError(
+                f"PUT {url}: HTTP {r.status_code} {message or r.text[:200]}"
+            )
+
     def restart(self) -> None:
         """POST /api/restart — restart the Frigate process so config edits
         (annotation_offset included) take effect in the event pipeline."""

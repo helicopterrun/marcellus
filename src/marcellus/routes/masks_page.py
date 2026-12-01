@@ -2,20 +2,24 @@
 
 Per camera: where the change grids say it is always busy, where the guard says
 a mask must never go, the proposed masks, and what they would have saved.
-Nothing is written to Frigate from here; each proposal carries the YAML to
-add by hand. Compute is `analysis/mask_proposals.py`.
+Each proposal carries the YAML to add by hand; with `tuning.apply_enabled` it
+can also be applied, disabled, re-enabled and removed from here (writes go
+through Frigate's own config API -- `analysis/mask_apply.py`). Compute is
+`analysis/mask_proposals.py`.
 """
 
 from __future__ import annotations
 
+import asyncio
 import sqlite3
 from pathlib import Path
 from typing import Any
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse
 
 from marcellus import db, zones
+from marcellus.analysis import mask_apply
 from marcellus.analysis import mask_proposals as mp
 from marcellus.routes._cache import ttl_page_cache
 from marcellus.scrub import change, grid
@@ -72,6 +76,10 @@ def _view(settings: Any, camera: str) -> dict[str, Any]:
         result = mp.propose(settings, sidecar, frigate, camera)
         preview = mp.preview(settings, sidecar, frigate, result) if result.proposals else {}
         frames = _frames(sidecar, Path(settings.scrub.cache_dir), camera)
+        actions = mask_apply.list_actions(sidecar, camera)
+        for a in actions:
+            if a["state"] != "removed":
+                a["followup"] = mask_apply.followup(settings, sidecar, frigate, a)
     finally:
         sidecar.close()
         frigate.close()
@@ -101,6 +109,7 @@ def _view(settings: Any, camera: str) -> dict[str, Any]:
         "proposals": proposals,
         "preview": preview,
         "frames": frames,
+        "actions": actions,
     }
 
 
@@ -145,3 +154,47 @@ def masks_view(request: Request, camera: str | None = None) -> Any:
         },
         status_code=status_code,
     )
+
+
+def _apply_error(exc: mask_apply.ApplyError) -> HTTPException:
+    return HTTPException(
+        status_code=exc.status, detail={"error": exc.code, "message": exc.message}
+    )
+
+
+@router.post("/tuning/masks/apply")
+async def masks_apply(request: Request) -> Any:
+    """Body: `{"camera", "proposal", "coordinates": [...]}` exactly as the page
+    showed them; a proposal that no longer matches fresh data is refused."""
+    settings = request.app.state.settings
+    body = await request.json()
+    camera, proposal = body.get("camera"), body.get("proposal")
+    coords = body.get("coordinates")
+    if (
+        not isinstance(camera, str) or not isinstance(proposal, str)
+        or not isinstance(coords, list) or not all(isinstance(c, str) for c in coords)
+        or not coords
+    ):
+        raise HTTPException(
+            status_code=422,
+            detail={"error": "bad_request", "message": "camera, proposal, coordinates required"},
+        )
+    try:
+        return await asyncio.to_thread(
+            mask_apply.apply_proposal, settings, camera, proposal, coords
+        )
+    except mask_apply.ApplyError as exc:
+        raise _apply_error(exc) from exc
+
+
+@router.post("/tuning/masks/actions/{action_id}")
+async def masks_action_state(action_id: int, request: Request) -> Any:
+    """Body: `{"state": "active" | "disabled" | "removed"}`."""
+    settings = request.app.state.settings
+    body = await request.json()
+    try:
+        return await asyncio.to_thread(
+            mask_apply.set_state, settings, action_id, str(body.get("state"))
+        )
+    except mask_apply.ApplyError as exc:
+        raise _apply_error(exc) from exc

@@ -958,9 +958,10 @@ class ChangeSection(BaseModel):
 class TuningSection(BaseModel):
     """Motion-mask proposals on /tuning/masks (docs/motion-visibility-spec.md §7).
 
-    Read-only for now: the page proposes and previews; nothing is written to
-    Frigate. Built on the change grids (`change:`), so it shows nothing until
-    those are enabled and have some history.
+    The page proposes and previews; with `apply_enabled` it can also apply a
+    proposal to Frigate (and disable or remove it again). Built on the change
+    grids (`change:`), so it shows nothing until those are enabled and have
+    some history.
     """
 
     # Days of tracked objects the guard looks at.
@@ -975,6 +976,15 @@ class TuningSection(BaseModel):
     # Labels guarded in addition to person/car/motorcycle/bicycle and the
     # camera's own objects.track.
     extra_guard_labels: list[str] = Field(default_factory=list)
+    # One-tap apply from /tuning/masks (step 5). Off by default: applying
+    # writes Frigate's config.yml through Frigate's own /api/config/set.
+    apply_enabled: bool = False
+    # Where a copy of config.yml is saved before every write. Default: a
+    # `frigate-config-backups` folder next to the sidecar DB.
+    backup_dir: Path | None = None
+    # Hours after an apply before its follow-up (motion and tracked objects,
+    # the same span before vs after) is measured.
+    followup_h: float = Field(default=24.0, gt=0.0)
 
 
 class ProxySection(BaseModel):
