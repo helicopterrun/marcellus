@@ -1,0 +1,542 @@
+---
+title: "Motion visibility: change grids, condensed scrubbing, overlays, mask proposals"
+banner:
+  content: "Design note: written alongside the code and may lag behind it. The <a href=\"/marcellus/guide/welcome/\">guide</a> describes current behavior."
+---
+
+**Status:** design spec (2026-12-01). Step 1 (§3) is built; the rest is not. Companion to `scrub-cache-and-proxy-spec.md`;
+everything here inherits its §1 non-negotiables (one base URL, optional always,
+`/v1`-versioned, honest data) and its §4.0 contract hygiene. Section references
+of the form "scrub §x" point at that document.
+
+## 1. What we're building
+
+Three features. They share one new piece of data.
+
+1. **Motion overlay on playback in Elsinore.** Tint the parts of the frame that
+   changed, frame by frame, over the scrub strip and over video playback.
+2. **Scrubbing that skips identical frames.** A condensed view of a time range:
+   only the frames where something changed, with long static runs collapsed to
+   one frame plus a "14 min, nothing" marker. Optionally restricted to a region,
+   and ignoring spots that always move (trees, flags, IR noise).
+3. **Automatic motion-mask and threshold proposals for Frigate.** Marcellus
+   finds busy-but-never-useful areas and noise-dominated cameras, previews the
+   effect of a fix, and applies it with one tap.
+
+The shared piece: a **change grid** for every scrub frame. It's a 48×27 map of
+where that frame differs from the previous one, computed by the scrub generator
+from cells it has already decoded.
+
+### Non-goals
+
+- No new video decoding. Change grids come only from scrub cells already on disk.
+- No object detection, ReID, or classification. "Changed" means pixels changed.
+- No synthesized imagery. The condensed view is a *subset* of real frames at
+  their real timestamps; it never builds composites or invents frames.
+- Elsinore's implementation. This spec defines the `/v1` contract plus client
+  notes (§6); app work happens in the Elsinore repo.
+
+## 2. Evidence this rests on (measured 2026-12-01)
+
+**Frigate 0.18 already stores coarse spatial motion.** `recordings.motion_heatmap`
+(`frigate/record/maintainer.py::_compute_motion_heatmap`) holds, for each ~10 s
+segment, a sparse JSON map `{cell_index: count}` over a **16×16** grid of the
+detect frame. Index = `row*16 + col`. Count = number of Frigate motion boxes
+overlapping the cell during the segment, capped at 255. It is NULL when nothing
+moved. It exists only since the 0.18 upgrade (2026-11-04), expires with the
+recording, and covers only post-mask motion. Each box fills its whole rectangle,
+so the map over-reports. Frigate's own Motion Search uses it to skip segments.
+
+**Share of the last 2 days' segments with any motion:**
+
+| camera | motion | camera | motion |
+|---|---|---|---|
+| package | 0.2% | street | 9.7% |
+| shed | 4.9% | alley-wide | 18% |
+| stairway-wide | 5.4% | gate-face | 35% |
+| doorbell | 6.5% | gate-walkway | 38% |
+| stairway-tight | 6.6% | garden-animal | 65% |
+| crows-nest | 9.9% | rooftop-garden | 83% |
+
+So skipping on motion alone shrinks most cameras by 80–99%, but barely helps
+the noisy ones. **The region filter and noise suppression (§5.3) are needed from
+day one.**
+
+**Mask analysis on the 16×16 heatmap plus object footprints** (Frigate `timeline`
+boxes plus `event.path_data` points, rasterised generously):
+
+- **crows-nest:** sky and distant city are busy, and 99% of motion segments have
+  no object. Masking the candidate cells would remove 45% of motion intensity
+  and make 22% of motion segments motion-free. This is a real win.
+- **gate-walkway:** the hot area is a pine tree that overhangs the walkway, and
+  every hot cell has had a person footprint in it. The analysis correctly
+  refused to mask it. At 16×16 the tree and the path share cells.
+- **garden-animal:** 250 objects have been nearly everywhere (234 of 256 cells
+  guarded). 93 of them are `person`, which isn't in this camera's
+  `objects.track`. A guard of "any object ever" is too blunt.
+- **rooftop-garden, street:** `detect.enabled: false`, so "no object explains
+  this motion" is meaningless there. Object-yield logic must skip
+  detect-disabled cameras.
+- **crows-nest and garden-animal** have motion across the whole frame. That's a
+  threshold problem as much as a mask problem, and the heatmap can't show what a
+  different `threshold` would do.
+
+Conclusions that shape this spec: **finer grid (48×27), multiple thresholds per
+frame, a label-aware and frequency-aware safety rule, and exclusion of
+detect-disabled cameras from yield logic.** The analysis script is a scratch
+one-off, not part of the repo.
+
+## 3. Change grids
+
+### 3.1 Computation
+
+For each scrub cell, cropped from the published sheet image (decoded at half
+scale with JPEG `draft`), compared with the previous cell of the same camera
+and tier:
+
+1. Convert both to grayscale and box-downscale to `4·G_w × 4·G_h` (192×108). This
+   is cheap, and averaging suppresses JPEG block noise.
+2. **Normalise global brightness.** Scale the previous frame so its mean
+   matches the current one, which stops a cloud, sunrise, or IR switch from
+   lighting up the whole grid. If the means differ by more than
+   `global_jump_ratio` (default 1.4), mark the frame `global_change` and emit an
+   empty grid. That's the equivalent of Frigate's `lightning_threshold`.
+3. `ImageChops.difference`, then for each threshold `T_k` in
+   `change.levels` (default `[20, 35, 60]` on 0–255), a `point()` binarisation.
+4. Box-resize each binary image to `G_w×G_h` (48×27). Each output pixel is the
+   fraction of that cell's pixels over `T_k`.
+5. Cell value = the highest `k` (1..3) whose fraction ≥ `change.min_fraction`
+   (default 0.08, i.e. 2 of the 16 work pixels), else 0. Two bits per cell.
+
+All of this is **Pillow only**. No numpy or opencv; those stay optional extras.
+
+**Measured (2026-12-01, step 1):** about 3 ms per frame for crop + compare, and
+4.6 ms per frame end to end with blob and rollup writes. That's roughly 6–7% of
+one core for 12 cameras at 1 fps, at reduced priority.
+
+**Why these defaults (measured on real sheets, day and night):**
+
+- **Threshold 12 measures JPEG noise.** With it, 87–100% of frames on every
+  camera read as changed.
+- **20 at `min_fraction` 0.08 is the quiet-camera floor.** Background change
+  drops to about 1% of daytime frames on alley-wide. gate-walkway still shows
+  26%, which is its pine tree: a noisy-cell case for §5.3, not a threshold
+  case.
+- **Real activity is still caught.** Across 69 sampled Frigate
+  person/car/animal events on four cameras, every event was flagged, along
+  with 82–100% of the frames inside them; the rest were moments when the
+  object stood still.
+- **crows-nest at night is noise from end to end** (city lights and IR grain,
+  on its 5 s tier). 92% of frames are changed even at threshold 20. That's the
+  `noise_dominated` case (§5.3), so it's reported rather than hidden by a
+  global threshold.
+
+**Grid shape follows the cell's aspect.** It is 48×27 for 16:9. For a 4:3
+camera (`crows-nest` detect 960×720, `stairway-*` 1280×960) it becomes 48×36,
+keeping cells square. The blob header states the shape (§3.3); clients never
+assume it.
+
+**Why consecutive-frame diff, not a running background:** the goal is "did this
+frame differ from the one before it", which is exactly what makes frames worth
+skipping. A slow arrival (a car creeping in) still shows as small diffs across
+several frames. A parked car shows nothing after it parks, which is the desired
+behaviour for skipping.
+
+### 3.2 Where it runs (as built: a separate pass over published sheets)
+
+**Not inside the generator.** The generator already fills its tick on a box
+shared with Frigate, and a sheet's cell store is deleted the moment the sheet
+fills (`_flush_sheet`). Instead, `marcellus scrub change` runs every minute
+from `contrib/marcellus-change.timer`, at `Nice=10` / `CPUWeight=20`, under its
+own lock (`<cache_dir>/.change.lock`), so it never contends with the
+generator's lock. It works from what the generator has **published**:
+
+- **What it picks up:** every sheet whose blob covers fewer cells than the
+  sheet's latest version, newest first, until `change.run_budget_s` (default
+  45 s) is spent. The live edge is therefore always served before any backlog.
+- **How it extends a sheet:** it crops the uncovered cells (and the one before
+  them) from the latest sheet image and appends their records. Records are
+  never rewritten, so the first N records are valid for every version of the
+  sheet with count N.
+- **Cell 0 of a sheet:** compared against the previous sheet's last cell when
+  the two are contiguous on the tier grid (within `interval / 2`) at the same
+  geometry. Otherwise it gets `STATUS_NO_BASIS`, permanently: no grid, never
+  treated as "changed". A recording gap therefore never fakes a change.
+- **A version swept mid-read:** a growing sheet's superseded version can be
+  deleted while the pass reads it. That's counted (`missing_sheet_files`) and
+  picked up next run.
+
+**Tiers:** the decode tiers (1 s, 5 s) only, both with a **consecutive** diff.
+At 5 s, "differs from 5 s ago" can miss a 1–4 s blip. **Pooling** (per cell, the
+max over the 1 s grids the 5 s frame replaced) is deferred. The header's
+`flags` bit 0 is reserved for it. Derived tiers (60 s and coarser) get no grids;
+a diff a minute apart says nothing about "skip this frame".
+
+### 3.3 Storage
+
+**As built:** one blob per **sheet** (not per version), at
+`<cache_dir>/<camera>/<interval>/.change/<start>.chg.gz`, **gzipped on disk**,
+indexed by a `change_sheets` row holding how many records it has. Because
+records are append-only, the immutable URL `{start}-{interval}-{count}.chg`
+(§4.2) is served as the blob's first `count` records (`change.truncate`).
+
+```
+header (little-endian, 16 bytes):
+  magic   "MCHG"         4 bytes
+  version u8 = 1
+  grid_w  u8   (48)
+  grid_h  u8   (27 or 36)
+  levels  u8   (3)
+  count   u16  (== sheet count)
+  flags   u16  (bit0: pooled basis)
+  reserved u32
+then `count` records:
+  status  u8   bits 0-1: 0 = ok, 1 = no basis (first frame / gap),
+               2 = global_change; bit 7: night regime
+  score   u8   max level present (0..3), for cheap scans
+  hot     u16  number of cells at level >= 1
+  grid    ceil(grid_w*grid_h*2/8) bytes, 2 bits per cell, row-major
+```
+
+At 48×27: 324 bytes of grid plus 4 bytes of record header per frame raw.
+**Measured gzipped:** 7 bytes per frame on crows-nest and 33 on gate-walkway (the
+busy tree). That's about 40 MB/day for the fleet, next to a scrub cache that is
+92 GB today. Retention follows the sheet: each run deletes the blobs whose sheet
+rows are gone, then old rollup hours, then stale temp files.
+
+**Rollups for tuning (§7) must outlive the scrub cache.** A new
+`change_rollup` table holds one row per camera × hour × light regime. Its
+payload is a `uint16` count per cell per level of how many frames had that cell
+at ≥ that level, plus total frames, `global_change` frames, and `no basis`
+frames. That's about 7.8 KB per row, or about 2.3 MB/day across the fleet.
+Default retention 120 days. Light regime = `day | night` from the frame's mean
+luminance and saturation (IR frames are near-grey), not from the clock.
+
+## 4. `/v1` additions
+
+All additive. Every one degrades to "absent" on older sidecars and bare Frigate.
+
+### 4.1 Capabilities
+
+```
+"scrub_cache": { ..., "change": { "grid": "per_sheet", "levels": 3 } },
+"condensed": { "enabled": true, "max_span_s": 172800 },
+"motion": { ..., "heatmap": true }
+```
+
+`change.grid` is absent when grids are disabled. `motion.heatmap` advertises the
+Frigate-heatmap fallback (§4.4).
+
+### 4.2 Change grids for a range — `GET /v1/scrub/{camera}/change?start=&end=&interval=`
+
+```
+200 → {
+  "camera": "crows-nest",
+  "grids": [
+    { "url": "/v1/scrub/crows-nest/change/1796140800-1.0-96.chg",
+      "start": 1796140800, "interval": 1.0, "count": 96,
+      "grid_w": 48, "grid_h": 27, "basis": "consecutive" }
+  ],
+  "missing": [ { "start": 1796140896, "end": 1796140992 } ]
+}
+```
+
+The entries mirror `/v1/scrub/{camera}/sheets` one to one. Same `(start,
+interval, count)` key, so the client pairs a sheet with its grid by key. A sheet
+without a grid yet is listed in `missing` instead. The blob URL is immutable
+(scrub §4.0 header).
+
+### 4.3 Condensed timeline — `GET /v1/condensed/{camera}?start=&end=`
+
+Query parameters (all optional except the range):
+
+- `region=x,y,w,h` (normalised 0–1, repeatable, union). Only cells overlapping
+  a region count.
+- `level=1..3` (default 2): minimum change level that counts.
+- `min_cells=` (default 2): minimum counted cells for a frame to be "changed".
+- `ignore_noisy=true|false` (default true): leave out the camera's noisy cells
+  (§5.3).
+- `pad_s=` (default 3): context kept before and after each change run.
+- `merge_gap_s=` (default 10): change runs closer than this merge.
+- `interval=`: tier to use. Default = the finest decode tier covering the span.
+
+```
+200 → {
+  "camera": "gate-walkway",
+  "interval": 1.0,
+  "runs": [
+    { "kind": "static", "start": 1796140800, "end": 1796141640, "frame": 1796140800 },
+    { "kind": "change", "start": 1796141640, "end": 1796141671, "peak": 3, "frames": 31 },
+    { "kind": "unknown", "start": 1796141671, "end": 1796141700 }
+  ],
+  "kept_frames": 31,
+  "total_frames": 900,
+  "noisy_cells_ignored": 112
+}
+```
+
+- `runs` tile `[start, end)` exactly, with no gaps or overlaps.
+- `static` = no counted change. `frame` is the one representative frame the
+  client shows (its first frame).
+- `change` = every frame in it is shown.
+- `unknown` = no grid or no frames (not generated, recording gap, global
+  change). It is **never collapsed into `static`**, because "nothing moved" and
+  "we don't know" must not look alike (scrub §4.2 honesty rule).
+- All times sit on the tier's grid, so the client still finds frames by
+  arithmetic (`idx = round((t − sheet.start) / interval)`). No frame list.
+- Computed per request from the `.chg` blobs (scan the `score`/`hot` header
+  first; decode grids only when a region or noise mask is set). `max_span_s`
+  bounds the work (default 48 h). Beyond it, `400 bad_range`.
+
+### 4.4 Frigate-heatmap fallback — `GET /v1/motion/{camera}/heatmap?start=&end=&scale=`
+
+For spans with no change grids (older than scrub retention, or a camera not
+generated), this returns Frigate's 16×16 heatmaps summed per `scale` bucket,
+read from `frigate.db` the same way `/v1/motion` reads `recordings.motion`
+(worker thread, own gate, deadline). The response says `"grid": 16, "source":
+"frigate"`, so the client draws it as coarse and time-smeared (one value per
+~10 s segment). Before 2026-11-04 there is nothing, and the response says so.
+
+### 4.5 Noise map — `GET /v1/motion/{camera}/noise`
+
+The per-cell weights that `ignore_noisy` uses (§5.3), so Elsinore can show what's
+being ignored. `{ grid_w, grid_h, regimes: { day: [...], night: [...] } }`, each
+a row-major list of 0–1 values (fraction of recorded frames the cell changed in).
+
+## 5. Behaviour details
+
+### 5.1 Overlay rendering (Elsinore notes)
+
+- Scrub strip: for the frame on screen, draw the grid's cells with alpha by level
+  (1 = faint, 3 = strong). An adjustable "dim the rest" mode (like Frigate's
+  Motion Previews) darkens level-0 cells.
+- Video playback: snap the playback time to the tier grid and draw that frame's
+  grid. At 1 s steps this is acceptable for an overlay. Interpolating between
+  grids is not allowed (honesty rule).
+- Object trails come from Frigate directly (`event.path_data` via `/api/events`),
+  not from marcellus. They are drawn on top so "a thing moved here" and "a known
+  object moved here" are distinguishable.
+- No grid → no overlay, never an empty overlay. The heatmap fallback (§4.4) is
+  drawn visibly as coarse blocks.
+
+### 5.2 Condensed scrubbing (Elsinore notes)
+
+- A mode toggle on the reel. In condensed mode the scrubber's travel maps to the
+  concatenation of `change` runs, with each `static` and `unknown` run shown as
+  one marker of fixed width that labels its duration. Dragging past a marker
+  jumps the gap.
+- Region: drawn on the frame, sent as `region=`. Saving regions per camera is a
+  client concern.
+- Leaving condensed mode keeps the current timestamp, so playback resumes at the
+  same moment.
+
+### 5.3 Noise suppression
+
+A cell is **noisy** in a regime if it is at level ≥ `level` in more than
+`noise.max_share` (default 0.25) of that regime's recorded frames over the
+trailing `noise.window_d` (default 7) days, from `change_rollup`. The frame's
+regime picks the map. `ignore_noisy` leaves noisy cells out of the count. A
+camera whose noisy cells cover more than `noise.max_cover` (default 0.6) of the
+frame reports `"noise_dominated": true` in `/condensed`, a pointer to threshold
+tuning (§7.4) rather than something to hide silently.
+
+## 6. Elsinore contract summary
+
+| need | endpoint | fallback when absent |
+|---|---|---|
+| per-frame overlay | `/v1/scrub/{cam}/change` + `.chg` blobs | `/v1/motion/{cam}/heatmap`, else none |
+| condensed scrubbing | `/v1/condensed/{cam}` | mode hidden |
+| show what's ignored | `/v1/motion/{cam}/noise` | none |
+| object trails | Frigate `/api/events` (`path_data`) | none |
+
+Contract fixtures are added under the existing contract-fixture tests (same
+pattern as `v1_motion`), and the wire models go in `models/wire.py`.
+
+## 7. Mask and threshold proposals
+
+Lives on the `/tuning` pages (a new "Masks" tab and an addition to "Motion"),
+not under `/v1`. Elsinore doesn't need it yet.
+
+### 7.1 Inputs
+
+- `change_rollup` (§3.3): per cell, per regime, how often it changes.
+- **Object footprints:** for each tracked object (trailing `tuning.window_d`,
+  default 30 days), the 48×27 cells covered by its `timeline` boxes, plus a
+  typical-size box placed with each `path_data` point as bottom-centre. Each is
+  stored with label, top score, and time span. Reading these is
+  read-only `frigate.db` access, as `/v1/motion` does.
+- **Zones:** Frigate zone polygons, rasterised. A zone is a declaration that the
+  area matters.
+- **Camera config:** `detect.enabled`, `objects.track`, current masks
+  (`motion.mask.*` named entries).
+
+### 7.2 Mask candidates
+
+A cell is a **candidate** when all of these hold:
+
+1. It is noisy in at least one regime (§5.3 rule).
+2. Less than `tuning.max_explained` (default 5%) of its changed frames overlap
+   in time with an object footprint covering it.
+3. It passes the **guard** (§7.3).
+
+Candidates are grouped into 4-connected components. Components smaller than
+`tuning.min_component_cells` (default 4) are dropped. Each surviving component
+becomes one polygon: the outline traced along cell edges, simplified, in Frigate's
+normalised `x,y,...` coordinate format. **Detect-disabled cameras get no
+candidates**, since their yield is undefined; their noise is reported only.
+
+### 7.3 The guard (the rule that must never be wrong)
+
+A motion mask stops motion there from starting detection. Masking a path is how a
+blind spot like the 2026-11-17 car-door miss gets made. A cell is **guarded**,
+never masked, if any of these hold:
+
+- A footprint of a **guarded label** covered it at least `guard.min_events`
+  (default 2) times in the window, or once with top score ≥ the camera's
+  `threshold` for that label. Guarded labels = `person`, `car`, `motorcycle`,
+  `bicycle`, plus everything in the camera's `objects.track`, plus
+  `tuning.extra_guard_labels`. (One low-score `person` on a fern no longer
+  freezes the whole frame; two real ones do.)
+- It lies inside a configured zone.
+- It is within `guard.dilate_cells` (default 1) of a cell guarded by either rule
+  above.
+
+The guard is applied after candidate selection and again at apply time against
+fresh data. **Tests assert the property: no proposed polygon ever intersects a
+guarded cell** (§9).
+
+### 7.4 Threshold proposals
+
+Frigate's `threshold` and the change-grid levels are different scales, so
+marcellus does **not** compute absolute values. It runs the existing tuning loop
+(live MQTT `motion/threshold` and `contour_area` set topics, which revert on
+restart) as a guided experiment:
+
+1. Flag cameras where noisy cells exceed `noise.max_cover`, or where the share
+   of Frigate motion segments with no object stays high after any mask proposal.
+2. Propose one step (threshold +10, or contour_area +5) and trial it live for
+   `tuning.trial_h` (default 24 h).
+3. Compare before and after with `/v1/motion` `rate` (already comparable across
+   windows) and object counts for the same window and regime. Keep if motion
+   drops and objects don't; otherwise revert.
+4. A kept trial is persisted through the same apply path as masks (§7.6).
+
+### 7.5 Preview
+
+Before apply, the Masks tab shows, per proposal:
+
+- the camera frame (latest scrub cell, day and night) with the polygon, the
+  noise heat, and guarded cells hatched
+- **predicted effect** over the trailing 7 days, replayed from stored grids:
+  share of changed frames removed, share of Frigate motion segments that would
+  have had no motion (from the 16×16 heatmap where it overlaps), and object
+  footprints intersecting the polygon (0 by construction, shown anyway)
+- **existing masks** drawn alongside, so a proposal that duplicates one is visible
+
+### 7.6 Apply, undo, audit
+
+- **Apply** = `PUT {frigate.base_url}/api/config/set` with
+  ```json
+  { "requires_restart": 0,
+    "update_topic": "config/cameras/<camera>/motion",
+    "config_data": { "cameras": { "<camera>": { "motion": { "mask": {
+      "marcellus_<id>": { "coordinates": "x1,y1,...", "enabled": true,
+                          "friendly_name": "marcellus: <reason>" } } } } } } }
+  ```
+  This is Frigate 0.18's own path, the one its UI mask editor uses. It takes
+  Frigate's file lock, validates the whole config (and restores the old file if
+  validation fails), writes YAML in place (safe with the single-file bind mount,
+  unlike `sed -i`), and publishes the live update, so **no restart**. Verified
+  in the 0.18.2 source (`frigate/api/app.py::config_set`, `CameraConfigUpdateEnum.motion`
+  "includes motion and motion masks").
+- **Before apply**, marcellus copies `frigate.config_path` to
+  `/opt/marcellus/backups/frigate-config/<ts>-<camera>.yml` and re-runs the guard
+  on fresh data. If the guard now fails, nothing is applied.
+- **Undo** = the same call setting `enabled: false` (one tap; the entry stays for
+  the record). "Remove" deletes the key.
+- **Audit:** table `tuning_actions(id, ts, camera, kind, payload_json,
+  preview_json, applied_by, undone_ts)`. Masks marcellus writes are named
+  `marcellus_*` and never touch user-named masks.
+- **Follow-up check** 24 h after apply: actual motion rate change versus
+  predicted, and objects tracked versus the same window a week before. A
+  mismatch shows a banner on the Masks tab. It is a notice, never an automatic
+  undo.
+- **Auth:** the apply endpoint is a `POST` under the auth-gated `/tuning` pages.
+  It is **not** reachable through the `/v1` proxy, and it is not under any
+  `EXEMPT_PREFIXES`. Marcellus calls Frigate's internal `:5000` port (admin
+  without credentials), so this endpoint is the only gate. That's the #187
+  lesson: proxied app traffic must never inherit marcellus's own Frigate
+  privileges.
+- Gated by `tuning.apply_enabled` (default **false**; turned on for this
+  deployment by config).
+
+## 8. Config additions (`config.py`)
+
+```yaml
+change:                    # as built in step 1
+  enabled: false           # opt-in; also enable contrib/marcellus-change.timer
+  grid_w: 48               # grid_h derived from cell aspect
+  levels: [20, 35, 60]     # diff thresholds on 0-255, after brightness normalisation
+  min_fraction: 0.08       # share of a cell's pixels over T_k for the cell to count
+  global_jump_ratio: 1.4
+  rollup_retention_days: 120
+  run_budget_s: 45         # per `scrub change` run (timer fires every minute)
+noise:
+  max_share: 0.25
+  max_cover: 0.6
+  window_d: 7
+tuning:
+  apply_enabled: false
+  window_d: 30
+  max_explained: 0.05
+  min_component_cells: 4
+  extra_guard_labels: []
+  trial_h: 24
+  guard:
+    min_events: 2
+    dilate_cells: 1
+```
+
+`change.cameras` is not separate: grids follow `scrub.cameras`.
+
+## 9. Testing
+
+- **Grid computation (synthetic frames):** a moving square lights exactly its
+  cells; a global brightness step gives an empty grid plus `global_change`; a
+  first frame or gap gives `no basis`; JPEG re-encode of an identical frame gives
+  all zeros at the default levels.
+- **Pooled vs consecutive:** a 1 s blip pools into its 5 s cell; a
+  consecutive diff at 5 s may miss it, and the header says which basis was used.
+- **Blob format:** round-trip, header shape, 4:3 grid.
+- **Condensed:** runs tile the range exactly; `unknown` never merges into
+  `static`; padding and merging; region masks; `max_span_s`.
+- **Guard property test:** random footprints, zones and noise; no polygon ever
+  intersects a guarded cell, and detect-disabled cameras yield none.
+- **Apply:** against a recorded `config/set` exchange (fixture), including the
+  400/validation path, backup written before the call, and undo payload.
+- **Contract fixtures** for every new `/v1` endpoint.
+
+## 10. Build order
+
+1. **Grid computation + `.chg` blobs + rollup**, behind `change.enabled`.
+   Measured and defaults chosen: §3.1, §3.3.
+2. **`/v1/scrub/{cam}/change`, `/v1/condensed`, `/v1/motion/{cam}/noise`**,
+   capabilities, fixtures. Hand the §6 contract to the Elsinore repo.
+3. **`/v1/motion/{cam}/heatmap`** fallback.
+4. **Masks tab: candidates, guard, preview**, read-only. Review crows-nest
+   proposals by eye before any apply exists.
+5. **Apply/undo/audit + 24 h follow-up**, then threshold trials.
+
+## 11. Open questions
+
+- **Regime detection:** is luminance plus saturation reliable for IR switch-over
+  on every camera, or do some need Frigate's own day/night signal?
+- **Pooled grids when the 1 s tier is retired:** after `aged_after_h`, are the
+  1 s grids gone before the aged tier is decimated? The decimation pass runs
+  first (scrub §5.8), so pooling should have its inputs, but this needs checking.
+- **`/condensed` cost over 48 h at 1 s:** about 1,800 blobs. Is a header-only
+  scan fast enough, or does it need a per-sheet summary row in SQLite?
+- **Threshold scale:** is there a usable mapping between Frigate `threshold` and
+  our levels, so proposals can start nearer the right value than "+1 step"?
+- **Elsinore UX:** marker width, the mode toggle, and per-camera saved regions are
+  for the app repo to decide.
