@@ -1,0 +1,59 @@
+{
+  "camera": "doorbell",
+  "grid_h": 27,
+  "grid_w": 48,
+  "interval": 1.0,
+  "kept_frames": 5,
+  "level": 2,
+  "noise_dominated": {
+    "day": false,
+    "night": false
+  },
+  "noisy_cells_ignored": {
+    "day": 1,
+    "night": 0
+  },
+  "runs": [
+    {
+      "end": 1785380401.0,
+      "kind": "unknown",
+      "start": 1785380400.0
+    },
+    {
+      "end": 1785380409.0,
+      "frame": 1785380401.0,
+      "kind": "static",
+      "start": 1785380401.0
+    },
+    {
+      "end": 1785380414.0,
+      "frames": 5,
+      "kind": "change",
+      "peak": 3,
+      "start": 1785380409.0
+    },
+    {
+      "end": 1785380420.0,
+      "frame": 1785380414.0,
+      "kind": "static",
+      "start": 1785380414.0
+    },
+    {
+      "end": 1785380421.0,
+      "kind": "unknown",
+      "start": 1785380420.0
+    },
+    {
+      "end": 1785380424.0,
+      "frame": 1785380421.0,
+      "kind": "static",
+      "start": 1785380421.0
+    },
+    {
+      "end": 1785380430.0,
+      "kind": "unknown",
+      "start": 1785380424.0
+    }
+  ],
+  "total_frames": 24
+}

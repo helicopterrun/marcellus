@@ -1,0 +1,21 @@
+{
+  "camera": "doorbell",
+  "grids": [
+    {
+      "basis": "consecutive",
+      "count": 24,
+      "grid_h": 27,
+      "grid_w": 48,
+      "interval": 1.0,
+      "levels": 3,
+      "start": 1785380400.0,
+      "url": "/v1/scrub/doorbell/change/1785380400-1.0-24.chg"
+    }
+  ],
+  "missing": [
+    {
+      "end": 1785380430.0,
+      "start": 1785380424.0
+    }
+  ]
+}

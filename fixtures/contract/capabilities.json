@@ -1,4 +1,13 @@
 {
+  "change": {
+    "enabled": false,
+    "grid_w": 48,
+    "levels": 3
+  },
+  "condensed": {
+    "enabled": false,
+    "max_span_s": 172800.0
+  },
   "decisions": {
     "enabled": true
   },
@@ -38,6 +47,7 @@
     "severity": true
   },
   "motion": {
+    "noise": false,
     "rate": true
   },
   "people": {

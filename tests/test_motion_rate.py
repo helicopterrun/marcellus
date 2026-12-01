@@ -521,4 +521,4 @@ def test_motion_gate_is_not_the_highlights_gate(app_client: tuple[TestClient, An
 def test_capabilities_advertise_the_rate(app_client: tuple[TestClient, Any]) -> None:
     client, _ = app_client
     body = client.get("/v1/capabilities").json()
-    assert body["motion"] == {"rate": True}
+    assert body["motion"]["rate"] is True

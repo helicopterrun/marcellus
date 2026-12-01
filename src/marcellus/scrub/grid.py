@@ -93,6 +93,19 @@ def parse_sheet_spec(spec: str) -> tuple[float, float, int]:
     return float(start_s), float(interval_s), int(count_s)
 
 
+def change_url(camera: str, start: float, interval: float, count: int) -> str:
+    """Change-grid blob for the first `count` frames of a sheet: the same
+    (start, interval, count) key as the sheet it describes (motion spec §4.2)."""
+    return f"/v1/scrub/{camera}/change/{sheet_filename(start, interval, count, '.chg')}"
+
+
+def parse_change_spec(spec: str) -> tuple[float, float, int]:
+    """Parse "{start}-{interval}-{count}.chg" -> (start, interval, count)."""
+    if not spec.endswith(".chg"):
+        raise ValueError(f"unrecognised change-grid extension: {spec}")
+    return parse_sheet_spec(spec[: -len(".chg")] + ".jpg")
+
+
 def excluded_derived_intervals(
     bucket_rows: Sequence[dict[str, Any]], derived_intervals_s: Sequence[float]
 ) -> set[float]:

@@ -71,6 +71,8 @@ class MotionCapabilities(_Wire):
     #: `/v1/motion` may carry `rate`/`recorded`/`rate_reference`/`rate_unit`.
     #: Additive; the whole `motion` block is absent on older sidecars.
     rate: bool
+    #: `/v1/motion/{camera}/noise` is served. Additive.
+    noise: bool = False
 
 
 class HighlightsCapabilities(_Wire):
@@ -130,9 +132,25 @@ class ExternalSourcesCapabilities(_Wire):
     sources: list[ExternalSourceCapability]
 
 
+class ChangeCapabilities(_Wire):
+    #: `/v1/scrub/{camera}/change` (+ blobs) is served. motion spec §4.2.
+    enabled: bool
+    grid_w: int
+    levels: int
+
+
+class CondensedCapabilities(_Wire):
+    #: `/v1/condensed/{camera}` is served; `max_span_s` bounds one request.
+    enabled: bool
+    max_span_s: float
+
+
 class CapabilitiesResponse(_Wire):
     version: str
     scrub_cache: ScrubCacheCapabilities
+    #: Additive (motion visibility); absent on older sidecars.
+    change: ChangeCapabilities | None = None
+    condensed: CondensedCapabilities | None = None
     proxy: ProxyCapabilities
     push: PushCapabilities
     decisions: DecisionsCapabilities
@@ -178,6 +196,97 @@ class SheetItem(_Wire):
 
 class SheetsResponse(_Wire):
     sheets: list[SheetItem]
+
+
+# --------------------------------------------------------------------------
+# /v1/scrub/{camera}/change  (motion spec §4.2) -- validate-then-return
+# --------------------------------------------------------------------------
+
+
+class ChangeGridItem(_Wire):
+    #: Blob covering the sheet's first `count` frames (`count` can trail the
+    #: sheet's own while grids catch up; the uncovered tail is in `missing`).
+    url: str
+    start: float
+    interval: float
+    count: int
+    grid_w: int
+    grid_h: int
+    levels: int
+    #: "consecutive": each frame diffed against the one before it.
+    basis: str
+
+
+class ChangeSpan(_Wire):
+    start: float
+    end: float
+
+
+class ChangeGridsResponse(_Wire):
+    camera: str
+    grids: list[ChangeGridItem]
+    #: Spans of published sheets that have no grid yet.
+    missing: list[ChangeSpan]
+
+
+# --------------------------------------------------------------------------
+# /v1/condensed/{camera}  (motion spec §4.3) -- validate-then-return
+# --------------------------------------------------------------------------
+
+
+class CondensedRun(_Wire):
+    #: "change" | "static" | "unknown"; runs tile [start, end) exactly.
+    kind: str
+    start: float
+    end: float
+    #: change runs: highest counted level (1..3) and frame count.
+    peak: int | None = None
+    frames: int | None = None
+    #: static runs: the one frame to show (its first; may precede `start` by
+    #: less than `interval` when the run is clipped to the window).
+    frame: float | None = None
+
+
+class CondensedResponse(_Wire):
+    camera: str
+    interval: float
+    level: int
+    grid_w: int
+    grid_h: int
+    runs: list[CondensedRun]
+    kept_frames: int
+    total_frames: int
+    #: Noisy cells left out of the count, per regime ("day"/"night").
+    noisy_cells_ignored: dict[str, int]
+    #: Per regime: noisy cells cover more than change.noise_max_cover of the
+    #: frame -- a threshold/tuning problem, reported rather than hidden.
+    noise_dominated: dict[str, bool]
+
+
+# --------------------------------------------------------------------------
+# /v1/motion/{camera}/noise  (motion spec §4.5) -- validate-then-return
+# --------------------------------------------------------------------------
+
+
+class NoiseRegime(_Wire):
+    frames: int
+    #: Row-major per-cell share (0..1) of the regime's frames at >= level.
+    cells: list[float]
+    noisy_cells: int
+    noise_dominated: bool
+    #: Too few frames in the window to trust; nothing is suppressed.
+    baseline: bool
+
+
+class NoiseResponse(_Wire):
+    camera: str
+    interval: float
+    level: int
+    grid_w: int
+    grid_h: int
+    window_d: int
+    max_share: float
+    regimes: dict[str, NoiseRegime]
 
 
 # --------------------------------------------------------------------------

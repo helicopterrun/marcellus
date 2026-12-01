@@ -46,6 +46,25 @@ The `change:` config section:
 - `run_budget_s` — wall-clock limit for one run (default 45 s). Each run
   finishes the newest frames first, so a large backlog after enabling is
   worked through over the following runs.
+- `noise_max_share` — a grid cell that changed in more than this share of a regime's frames (day or night) over the noise window counts as noisy, and the condensed timeline leaves it out (default 0.25).
+- `noise_window_d` — how many days of the hourly summary the noise map is built from (default 7).
+- `noise_max_cover` — when noisy cells cover more than this share of the frame, the camera is reported as `noise_dominated` for that regime (default 0.6). That usually means its motion threshold needs raising, not that its noise should be hidden.
+- `condensed_max_span_s` — the longest window one condensed-timeline request may cover (default 172800, two days).
+
+## What the app reads
+
+- `/v1/scrub/{camera}/change` lists the grid files for a time range, keyed
+  like the sprite sheets they describe. Spans whose grids aren't computed yet
+  are listed as `missing`.
+- `/v1/condensed/{camera}` turns a range into runs: **change** (show every
+  frame), **static** (show one frame) and **unknown** (no grid: not computed
+  yet, a recording gap, or a whole-frame brightness jump). Unknown is never
+  shown as static. Optional `region=x,y,w,h` (0–1 fractions of the frame)
+  counts only that area; `ignore_noisy` (on by default) leaves out noisy
+  cells.
+- `/v1/motion/{camera}/noise` is the per-cell noise map, so the app can show
+  what is being left out. Nothing is left out for a regime until it has at
+  least 1,000 frames of history.
 
 ## If it goes wrong
 

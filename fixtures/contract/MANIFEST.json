@@ -1,6 +1,6 @@
 {
   "files": {
-    "capabilities.json": "e59a01b45dfebde91fe2bc1aea20ed9b8118859357f4e48ce251561ac62a4551",
+    "capabilities.json": "30cd13ee0d319610bfa3e5c4a471b5b2d01d3516babdec72152b08024b18fa45",
     "card_push.json": "7dc801f6b51fcd6c04ebe3dd3a652db594f67cb72c7d8dff4f3312f113cb3403",
     "card_push_silent.json": "01e34308a82e9619fdecae5a551fdbd7feb8b3b8bdaf1b6de61f661c4dc33b9b",
     "card_push_test.json": "b3aa845223322fd9ebed4e7d4b7fdd7692f72e05382228a1d541f6ce722e6f9a",
@@ -17,12 +17,14 @@
     "push_settings_put.json": "ff430bbb364120cb38dae3fece28de6f61bb987a8b7117fd7cf0b77cbc29940a",
     "push_silence.json": "decbd6421a67d42d2a563f7f27ef6f5ee51ac1d0f626df3f71ed3fc1049fe552",
     "push_status.json": "1a8cbfca9ecd7ce0f3d08f0514344667561a39589dafe54a6e2bc2fb2e54e6a4",
+    "v1_condensed.json": "cbe703125249ea88532e25c42d8f7fc549b4b2060400119c90d459f07106c433",
     "v1_coverage.json": "5c42781a60b9afe9dc624a91a932e2cfb781c68620c8ce8a1d7a2ad279e49556",
     "v1_encounters.json": "ad8b54566b63a019a125a317be1aefa33457cefa3e38ca18af9ad550edd8e4f9",
     "v1_events_related.json": "ba5debfaff2236c6baf68e4b24c3f1fcb214ebfeeac160b9b82b90fcbc57988a",
     "v1_events_search.json": "bea2924484a8f196ffe0d35b73a5523709b62294e47b7baa05ec36e2e7cb7970",
     "v1_highlights.json": "a2d3f41b94f64642e1e0968be9b6c88c96a97a591a1f14ab3c729e53c3da5aaa",
     "v1_motion.json": "02784ba5161fc6db5f31725d58c0e5fcd1273fcfe37ce3ff3e61cd9545fc84b1",
+    "v1_motion_noise.json": "fed4e651d7e70b83ac76e6ee77789c6293b972ff39e3ef23ffff009b9f870243",
     "v1_people.json": "af384de1e2b5f1bb8d5bf5a5e9bc4c30b1e328d6c2acfea9c456c47dcaa27c10",
     "v1_people_by_events.json": "77bd848134bd6ff80cab2dde57a94da98e98593abf183308fc1f3552c122c847",
     "v1_people_merge_suggestions.json": "493b94887387e8af6ee838d2a20d04375d3e3919ef5da949f1fc087508fa5248",
@@ -32,6 +34,7 @@
     "v1_push_map_live.json": "2e47b0076bc1ef11401ee23bb8169d767e1c8d072f9bd53a3621562fef0fad4b",
     "v1_push_map_track.json": "182a0fc275b48b10acf4dc951badc2fc64f83fb65a95e86bb7ed32cba753b2b1",
     "v1_reel.json": "65e5cea2fc766c0ccde3d57a5ed527f08d36aa90f4139edd807542dbd536d9ce",
+    "v1_scrub_change.json": "ceae8b84c34fee72c866d8866c43a496c2ec586d05522302b901952bd150d9ad",
     "v1_scrub_sheets.json": "bd27bcb8fa65ef057c090236ecbcd5a32b20f1c00be9287bb397af747fb9c038",
     "v1_sighting_detail.json": "f2c812d4af9e696ac652acfcf7aaa413ff8394003f28100cb9fe38f5055e174c",
     "v1_sightings.json": "54260144eba3f404aac61de15474b6879bb7828ed00d08f601488026767bd3a0"

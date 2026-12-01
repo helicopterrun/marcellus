@@ -4,7 +4,7 @@ banner:
   content: "Design note: written alongside the code and may lag behind it. The <a href=\"/marcellus/guide/welcome/\">guide</a> describes current behavior."
 ---
 
-**Status:** design spec (2026-12-01). Step 1 (§3) is built; the rest is not. Companion to `scrub-cache-and-proxy-spec.md`;
+**Status:** design spec (2026-12-01). Steps 1–2 (§3, and §4 except the heatmap fallback §4.4) are built; the rest is not. Companion to `scrub-cache-and-proxy-spec.md`;
 everything here inherits its §1 non-negotiables (one base URL, optional always,
 `/v1`-versioned, honest data) and its §4.0 contract hygiene. Section references
 of the form "scrub §x" point at that document.
@@ -216,16 +216,19 @@ luminance and saturation (IR frames are near-grey), not from the clock.
 
 All additive. Every one degrades to "absent" on older sidecars and bare Frigate.
 
-### 4.1 Capabilities
+### 4.1 Capabilities (as built, step 2)
 
 ```
-"scrub_cache": { ..., "change": { "grid": "per_sheet", "levels": 3 } },
-"condensed": { "enabled": true, "max_span_s": 172800 },
-"motion": { ..., "heatmap": true }
+"change":    { "enabled": true, "grid_w": 48, "levels": 3 },
+"condensed": { "enabled": true, "max_span_s": 172800.0 },
+"motion":    { "rate": true, "noise": true }
 ```
 
-`change.grid` is absent when grids are disabled. `motion.heatmap` advertises the
-Frigate-heatmap fallback (§4.4).
+All three always appear on a sidecar that knows them; `enabled` / `noise` mirror
+`change.enabled`. Older sidecars omit the `change` and `condensed` blocks and
+`motion.noise`, which a client reads as "not available". `motion.heatmap` will
+be added for the Frigate-heatmap fallback (§4.4, step 3). With `change.enabled`
+off, every endpoint below answers `404 not_generated`.
 
 ### 4.2 Change grids for a range — `GET /v1/scrub/{camera}/change?start=&end=&interval=`
 
@@ -235,16 +238,26 @@ Frigate-heatmap fallback (§4.4).
   "grids": [
     { "url": "/v1/scrub/crows-nest/change/1796140800-1.0-96.chg",
       "start": 1796140800, "interval": 1.0, "count": 96,
-      "grid_w": 48, "grid_h": 27, "basis": "consecutive" }
+      "grid_w": 48, "grid_h": 27, "levels": 3, "basis": "consecutive" }
   ],
   "missing": [ { "start": 1796140896, "end": 1796140992 } ]
 }
 ```
 
-The entries mirror `/v1/scrub/{camera}/sheets` one to one. Same `(start,
-interval, count)` key, so the client pairs a sheet with its grid by key. A sheet
-without a grid yet is listed in `missing` instead. The blob URL is immutable
-(scrub §4.0 header).
+One entry per decode-tier sheet in the window that has any grid, paired with
+its sheet by `(start, interval)`. **`count` can trail the sheet's own** while
+the pass catches up (it runs once a minute); the uncovered tail of each sheet,
+and every sheet with no grid at all, is listed in `missing`. Derived-tier
+sheets are left out entirely. The index is ETagged with `Cache-Control:
+no-cache`, like `/sheets`.
+
+**The blob** `GET /v1/scrub/{camera}/change/{start}-{interval}-{count}.chg` is
+the §3.3 format truncated to `count` records. Records are append-only, so a
+`(start, interval, count)` URL always names the same bytes:
+`Cache-Control: public, max-age=31536000, immutable`. It is served
+`Content-Encoding: gzip` (with `Vary: Accept-Encoding`) to clients that accept
+gzip, raw otherwise, as `application/octet-stream`. A `count` beyond what has
+been computed is `404 not_generated`.
 
 ### 4.3 Condensed timeline — `GET /v1/condensed/{camera}?start=&end=`
 
@@ -258,7 +271,11 @@ Query parameters (all optional except the range):
   (§5.3).
 - `pad_s=` (default 3): context kept before and after each change run.
 - `merge_gap_s=` (default 10): change runs closer than this merge.
-- `interval=`: tier to use. Default = the finest decode tier covering the span.
+- `interval=`: tier to use. Default: the finest tier whose grids cover at
+  least 90% as much of the window as the best-covered tier does. In practice
+  that's 1 s inside the 1 s tier's retention and 5 s beyond it. Each response
+  uses one tier, so frame arithmetic stays simple; a window straddling the
+  boundary gets `unknown` where its tier has no frames.
 
 ```
 200 → {
@@ -269,24 +286,34 @@ Query parameters (all optional except the range):
     { "kind": "change", "start": 1796141640, "end": 1796141671, "peak": 3, "frames": 31 },
     { "kind": "unknown", "start": 1796141671, "end": 1796141700 }
   ],
+  "level": 2, "grid_w": 48, "grid_h": 27,
   "kept_frames": 31,
   "total_frames": 900,
-  "noisy_cells_ignored": 112
+  "noisy_cells_ignored": { "day": 112, "night": 0 },
+  "noise_dominated": { "day": false, "night": false }
 }
 ```
 
 - `runs` tile `[start, end)` exactly, with no gaps or overlaps.
 - `static` = no counted change. `frame` is the one representative frame the
-  client shows (its first frame).
+  client shows (its first frame). When the run is clipped to the window,
+  `frame` can precede `start` by less than one `interval`.
 - `change` = every frame in it is shown.
 - `unknown` = no grid or no frames (not generated, recording gap, global
   change). It is **never collapsed into `static`**, because "nothing moved" and
   "we don't know" must not look alike (scrub §4.2 honesty rule).
 - All times sit on the tier's grid, so the client still finds frames by
   arithmetic (`idx = round((t − sheet.start) / interval)`). No frame list.
-- Computed per request from the `.chg` blobs (scan the `score`/`hot` header
-  first; decode grids only when a region or noise mask is set). `max_span_s`
-  bounds the work (default 48 h). Beyond it, `400 bad_range`.
+- **How it's computed:** per request from the `.chg` blobs. A frame whose
+  `score` is below `level` is static without looking at its grid. Otherwise its
+  packed grid is treated as one integer, and "cells at ≥ level under the
+  region/noise mask" is a few big-int operations, not a loop over 1,296 cells.
+  At most two scans run at once.
+- **Limits:** `change.condensed_max_span_s` bounds the window (default 48 h).
+  Beyond it, or for a bad `level`, `region`, `min_cells`, `pad_s` or
+  `merge_gap_s`, the answer is `400 bad_range`. A window with no grids is `404
+  not_generated`.
+- **Caching:** ETagged, `Cache-Control: no-cache`.
 
 ### 4.4 Frigate-heatmap fallback — `GET /v1/motion/{camera}/heatmap?start=&end=&scale=`
 
@@ -299,9 +326,25 @@ read from `frigate.db` the same way `/v1/motion` reads `recordings.motion`
 
 ### 4.5 Noise map — `GET /v1/motion/{camera}/noise`
 
-The per-cell weights that `ignore_noisy` uses (§5.3), so Elsinore can show what's
-being ignored. `{ grid_w, grid_h, regimes: { day: [...], night: [...] } }`, each
-a row-major list of 0–1 values (fraction of recorded frames the cell changed in).
+The per-cell weights that `ignore_noisy` uses (§5.3), so Elsinore can show
+what's being ignored. Query: `level` (default 2) and optional `interval`
+(default: the camera's finest tier with a rollup).
+
+```
+200 → {
+  "camera": "gate-walkway", "interval": 1.0, "level": 2,
+  "grid_w": 48, "grid_h": 27, "window_d": 7, "max_share": 0.1,
+  "regimes": {
+    "day":   { "frames": 302400, "cells": [0.0, 0.31, ...], "noisy_cells": 112,
+               "noise_dominated": false, "baseline": true },
+    "night": { ... }
+  }
+}
+```
+
+`cells` is row-major, the share (0–1) of the regime's frames in which the cell
+was at ≥ `level`. `baseline: false` means fewer than 1,000 frames in the window,
+in which case nothing is suppressed for that regime.
 
 ## 5. Behaviour details
 
@@ -333,12 +376,34 @@ a row-major list of 0–1 values (fraction of recorded frames the cell changed i
 ### 5.3 Noise suppression
 
 A cell is **noisy** in a regime if it is at level ≥ `level` in more than
-`noise.max_share` (default 0.25) of that regime's recorded frames over the
-trailing `noise.window_d` (default 7) days, from `change_rollup`. The frame's
-regime picks the map. `ignore_noisy` leaves noisy cells out of the count. A
-camera whose noisy cells cover more than `noise.max_cover` (default 0.6) of the
-frame reports `"noise_dominated": true` in `/condensed`, a pointer to threshold
-tuning (§7.4) rather than something to hide silently.
+`change.noise_max_share` (default 0.10) of that regime's recorded frames over
+the trailing `change.noise_window_d` (default 7) days, from `change_rollup`.
+
+- **Which map applies:** each frame's night bit picks the regime's map.
+- **What gets left out:** `ignore_noisy` drops noisy cells from the count.
+- **No baseline, no suppression:** a regime with fewer than 1,000 frames in the
+  window suppresses nothing.
+- **Noise-dominated cameras:** when noisy cells cover more than
+  `change.noise_max_cover` (default 0.6) of the frame, `/condensed` reports
+  `noise_dominated` for that regime. That points to threshold tuning (§7.4),
+  rather than something to hide silently.
+- **Cache:** noise maps are cached in memory for 10 minutes per (camera,
+  interval, level).
+
+**Why 0.10, and what it doesn't fix yet (measured 2026-12-01, ~2 h of rollup):**
+
+- **What it separates:** at 0.10 the noisy cells are wind-blown foliage on five
+  cameras, whose busiest cells change in 13–71% of frames. Street traffic (top
+  cell 4%) and alley-wide (5%) stay counted, so steady real activity isn't
+  hidden.
+- **Where it falls short:** foliage spreads over many cells that each sit
+  below the cut-off, so the noisy cameras still condense poorly.
+  - **gate-walkway** keeps 65% of frames by default: 34% are raw changed
+    frames, and padding and merging bridge the scattered flicker.
+  - **Tighter settings help:** `min_cells=4`, or a share of 0.05, brings it to
+    37–52%. Every setting tried still caught all sampled Frigate events.
+- **Next step:** revisit the defaults once a full `noise_window_d` of rollup
+  exists. Until then a client can tighten `min_cells` / `level` per camera.
 
 ## 6. Elsinore contract summary
 
@@ -481,10 +546,11 @@ change:                    # as built in step 1
   global_jump_ratio: 1.4
   rollup_retention_days: 120
   run_budget_s: 45         # per `scrub change` run (timer fires every minute)
-noise:
-  max_share: 0.25
-  max_cover: 0.6
-  window_d: 7
+  # step 2: noise suppression and /condensed bounds live in `change:` too
+  noise_max_share: 0.10
+  noise_max_cover: 0.6
+  noise_window_d: 7
+  condensed_max_span_s: 172800
 tuning:
   apply_enabled: false
   window_d: 30

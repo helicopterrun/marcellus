@@ -19,6 +19,7 @@ reviewing that a contract change is intentional.
 from __future__ import annotations
 
 import datetime as _dt
+import gzip
 import hashlib
 import json
 import os
@@ -34,6 +35,7 @@ import yaml
 from fastapi.testclient import TestClient
 
 from marcellus.config import (
+    ChangeSection,
     FaceEnrichSection,
     FrigateSection,
     PushSection,
@@ -740,7 +742,9 @@ def _build_card_push() -> dict[str, Any]:
 # ---------------------------------------------------------------------------
 
 
-def _v1_client(tmp: Path, *, frigate_db: Path, sidecar_db: Path | None = None) -> TestClient:
+def _v1_client(
+    tmp: Path, *, frigate_db: Path, sidecar_db: Path | None = None, change_enabled: bool = False
+) -> TestClient:
     fake_config = tmp / "frigate-config.yml"
     fake_config.write_text("cameras: {}\n")
     settings = Settings(
@@ -757,6 +761,7 @@ def _v1_client(tmp: Path, *, frigate_db: Path, sidecar_db: Path | None = None) -
         scrub=ScrubSection(enabled=False, retention_days=4, cache_dir=tmp / "scrub"),
         push=PushSection(enabled=False, push_settings_path=str(tmp / "push_settings.json")),
         face_enrich=FaceEnrichSection(enabled=True),
+        change=ChangeSection(enabled=change_enabled),
     )
     return TestClient(create_app(settings))
 
@@ -1444,6 +1449,120 @@ def _build_v1_people_merge_suggestions_dismiss() -> dict[str, Any]:
         return body
 
 
+#: Change-grid fixtures: blobs are written directly (no JPEG decode) so the
+#: golden files cannot move with the Pillow version.
+_CHG_START = 1_785_380_400.0
+_CHG_GW, _CHG_GH = 48, 27
+
+
+def _change_fixture_env(tmp: Path) -> TestClient:
+    from array import array
+
+    from marcellus import db as db_mod
+    from marcellus.scrub import change as change_mod
+    from marcellus.scrub import change_pass
+
+    frigate_db = tmp / "frigate.db"
+    conn = sqlite3.connect(frigate_db)
+    conn.executescript(RECORDINGS_SCHEMA)
+    conn.execute(
+        "INSERT INTO recordings (id, camera, path, start_time, end_time, duration, "
+        "segment_size) VALUES ('s0', 'doorbell', '/x/0.mp4', ?, ?, 10.0, 5.0)",
+        (_CHG_START, _CHG_START + 10),
+    )
+    conn.commit()
+    conn.close()
+
+    n = _CHG_GW * _CHG_GH
+    # 24 frames: no basis, 9 static, a person crossing cells 600..603 for 3
+    # frames, then static; a whole-frame jump at frame 20.
+    records = []
+    for i in range(24):
+        if i == 0:
+            records.append(change_mod.Record(change_mod.STATUS_NO_BASIS, False, b""))
+        elif i == 20:
+            records.append(change_mod.Record(change_mod.STATUS_GLOBAL_CHANGE, False, b""))
+        elif 10 <= i <= 12:
+            cells = bytearray(n)
+            for c in range(600 + i - 10, 603 + i - 10):
+                cells[c] = 3
+            records.append(change_mod.Record(change_mod.STATUS_OK, False, bytes(cells)))
+        else:
+            records.append(change_mod.Record(change_mod.STATUS_OK, False, bytes(n)))
+    blob = change_mod.encode(records, _CHG_GW, _CHG_GH, 3)
+    rel = change_pass.change_rel_path("doorbell", 1.0, _CHG_START)
+    path = tmp / "scrub" / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(gzip.compress(blob, mtime=0))
+
+    sidecar_db = tmp / "marcellus.db"
+    sconn = db_mod.open_sidecar(sidecar_db)
+    try:
+        db_mod.upsert_scrub_sheet(
+            sconn, camera="doorbell", start_ts=_CHG_START, interval_s=1.0, cols=12, rows=8,
+            cell_w=480, cell_h=270, count=30, path="doorbell/1.0/x.jpg", complete=False,
+        )
+        sconn.execute(
+            "INSERT INTO change_sheets VALUES (?, ?, 1.0, 24, ?, ?, ?, ?)",
+            ("doorbell", _CHG_START, _CHG_GW, _CHG_GH, rel, SENT_AT),
+        )
+        counts = array("H", [0] * (3 * n))
+        for lv in range(3):
+            counts[lv * n + 0] = 1500  # cell 0 is a "tree": changes in most frames
+            counts[lv * n + 601] = 3
+        sconn.execute(
+            "INSERT INTO change_rollup VALUES (?, ?, 1.0, 'day', ?, ?, 3, 3000, 2, 4, ?)",
+            ("doorbell", _CHG_START - _CHG_START % 3600, _CHG_GW, _CHG_GH,
+             change_pass._le(counts)),
+        )
+        sconn.commit()
+    finally:
+        sconn.close()
+    return _v1_client(tmp, frigate_db=frigate_db, sidecar_db=sidecar_db, change_enabled=True)
+
+
+def _build_v1_scrub_change() -> dict[str, Any]:
+    with tempfile.TemporaryDirectory() as td:
+        client = _change_fixture_env(Path(td))
+        resp = client.get(
+            "/v1/scrub/doorbell/change", params={"start": _CHG_START, "end": _CHG_START + 200}
+        )
+        assert resp.status_code == 200, resp.text
+        body: dict[str, Any] = resp.json()
+        return body
+
+
+def _build_v1_condensed() -> dict[str, Any]:
+    from marcellus.routes import change as change_routes
+
+    change_routes._noise_cache.clear()
+    with tempfile.TemporaryDirectory() as td:
+        client = _change_fixture_env(Path(td))
+        with mock.patch("time.time", return_value=_CHG_START + 100):
+            resp = client.get(
+                "/v1/condensed/doorbell",
+                params={"start": _CHG_START, "end": _CHG_START + 30, "pad_s": 1},
+            )
+        change_routes._noise_cache.clear()
+        assert resp.status_code == 200, resp.text
+        body: dict[str, Any] = resp.json()
+        return body
+
+
+def _build_v1_motion_noise() -> dict[str, Any]:
+    from marcellus.routes import change as change_routes
+
+    change_routes._noise_cache.clear()
+    with tempfile.TemporaryDirectory() as td:
+        client = _change_fixture_env(Path(td))
+        with mock.patch("time.time", return_value=_CHG_START + 100):
+            resp = client.get("/v1/motion/doorbell/noise", params={"level": 2})
+        change_routes._noise_cache.clear()
+        assert resp.status_code == 200, resp.text
+        body: dict[str, Any] = resp.json()
+        return body
+
+
 #: fixture filename -> zero-arg builder. MANIFEST.json is derived, not built.
 FIXTURE_BUILDERS: dict[str, Callable[[], dict[str, Any]]] = {
     "la_content_state.json": _build_la_content_state,
@@ -1468,6 +1587,9 @@ FIXTURE_BUILDERS: dict[str, Callable[[], dict[str, Any]]] = {
     "v1_scrub_sheets.json": _build_v1_scrub_sheets,
     "v1_reel.json": _build_v1_reel,
     "v1_motion.json": _build_v1_motion,
+    "v1_scrub_change.json": _build_v1_scrub_change,
+    "v1_condensed.json": _build_v1_condensed,
+    "v1_motion_noise.json": _build_v1_motion_noise,
     "v1_highlights.json": _build_v1_highlights,
     "v1_events_search.json": _build_v1_events_search,
     "v1_events_related.json": _build_v1_events_related,

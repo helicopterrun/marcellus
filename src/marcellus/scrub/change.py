@@ -35,6 +35,7 @@ _HEADER = struct.Struct("<4sBBBBHHI")
 HEADER_SIZE = _HEADER.size  # 16
 #: status|regime, score, hot
 _RECORD_HEAD = struct.Struct("<BBH")
+RECORD_HEAD_SIZE = _RECORD_HEAD.size
 
 STATUS_OK = 0
 STATUS_NO_BASIS = 1
@@ -235,6 +236,45 @@ def append(
     tail = encode(records, grid_w, grid_h, levels)[HEADER_SIZE:]
     head = _HEADER.pack(MAGIC, VERSION, gw, gh, lv, count + len(records), fl, 0)
     return head + body + tail
+
+
+def iter_packed(data: bytes) -> Iterator[tuple[int, bool, int, int]]:
+    """(status, night, score, grid_bits) per record, without unpacking cells.
+
+    `grid_bits` is the packed grid as one little-endian int: cell i's level
+    sits at bits 2i..2i+1, so whole-grid questions ("how many cells at >= 2
+    inside this region") are a few big-int operations (`cells_at_level`)
+    instead of a Python loop over ~1,300 cells per frame.
+    """
+    gw, gh, _, count, _ = header(data)
+    size = record_size(gw, gh)
+    head = _RECORD_HEAD.size
+    off = HEADER_SIZE
+    for _ in range(count):
+        status, score, _hot = _RECORD_HEAD.unpack_from(data, off)
+        bits = int.from_bytes(data[off + head : off + size], "little")
+        yield status & _STATUS_MASK, bool(status & NIGHT_BIT), score, bits
+        off += size
+
+
+def low_bits_mask(cells: Sequence[int] | range) -> int:
+    """Mask int with bit 2i set for each cell index i (for `cells_at_level`)."""
+    m = 0
+    for i in cells:
+        m |= 1 << (2 * i)
+    return m
+
+
+def cells_at_level(grid_bits: int, level: int, mask: int) -> int:
+    """Number of cells under `mask` (a `low_bits_mask`) at >= `level` (1..3)."""
+    hi = grid_bits >> 1
+    if level <= 1:
+        hit = grid_bits | hi
+    elif level == 2:
+        hit = hi
+    else:
+        hit = grid_bits & hi
+    return (hit & mask).bit_count()
 
 
 def sheet_cells(
