@@ -4,7 +4,7 @@ banner:
   content: "Design note: written alongside the code and may lag behind it. The <a href=\"/marcellus/guide/welcome/\">guide</a> describes current behavior."
 ---
 
-**Status:** design spec (2026-12-01). Steps 1–2 (§3, and §4 except the heatmap fallback §4.4) are built; the rest is not. Companion to `scrub-cache-and-proxy-spec.md`;
+**Status:** design spec (2026-12-01). Steps 1–3 (§3, §4) are built; §5 is client notes; §7 (mask/threshold proposals) is not built. Companion to `scrub-cache-and-proxy-spec.md`;
 everything here inherits its §1 non-negotiables (one base URL, optional always,
 `/v1`-versioned, honest data) and its §4.0 contract hygiene. Section references
 of the form "scrub §x" point at that document.
@@ -221,14 +221,16 @@ All additive. Every one degrades to "absent" on older sidecars and bare Frigate.
 ```
 "change":    { "enabled": true, "grid_w": 48, "levels": 3 },
 "condensed": { "enabled": true, "max_span_s": 172800.0 },
-"motion":    { "rate": true, "noise": true }
+"motion":    { "rate": true, "noise": true, "heatmap": true }
 ```
 
 All three always appear on a sidecar that knows them; `enabled` / `noise` mirror
-`change.enabled`. Older sidecars omit the `change` and `condensed` blocks and
-`motion.noise`, which a client reads as "not available". `motion.heatmap` will
-be added for the Frigate-heatmap fallback (§4.4, step 3). With `change.enabled`
-off, every endpoint below answers `404 not_generated`.
+`change.enabled`. `motion.heatmap` is whether Frigate's database has the
+`motion_heatmap` column (0.18+), checked at most once an hour. Older sidecars
+omit the `change` and `condensed` blocks and `motion.noise` / `motion.heatmap`,
+which a client reads as "not available". With `change.enabled` off, every
+change-grid endpoint below answers `404 not_generated`; the heatmap (§4.4) reads
+Frigate's data and does not depend on it.
 
 ### 4.2 Change grids for a range — `GET /v1/scrub/{camera}/change?start=&end=&interval=`
 
@@ -318,11 +320,44 @@ Query parameters (all optional except the range):
 ### 4.4 Frigate-heatmap fallback — `GET /v1/motion/{camera}/heatmap?start=&end=&scale=`
 
 For spans with no change grids (older than scrub retention, or a camera not
-generated), this returns Frigate's 16×16 heatmaps summed per `scale` bucket,
-read from `frigate.db` the same way `/v1/motion` reads `recordings.motion`
-(worker thread, own gate, deadline). The response says `"grid": 16, "source":
-"frigate"`, so the client draws it as coarse and time-smeared (one value per
-~10 s segment). Before 2026-11-04 there is nothing, and the response says so.
+generated), this returns Frigate's 16×16 heatmaps summed per `scale` bucket.
+It reads `frigate.db` the way `/v1/motion` reads `recordings.motion`: on a
+worker thread, behind a 2-slot gate, with a 3 s deadline that covers both the
+SQLite read and the bucketing.
+
+```
+200 → {
+  "camera": "gate-walkway", "start": 1796140800, "end": 1796144400, "scale": 60,
+  "grid_w": 16, "grid_h": 16, "source": "frigate",
+  "heatmap_since": 1794339961,
+  "buckets": [
+    { "start": 1796140800, "segments": 6, "recorded": 1.0,
+      "cells": { "37": 4, "38": 3, "54": 7 } },
+    ...
+  ]
+}
+```
+
+- **How segments are bucketed:** a segment counts in the bucket holding its
+  midpoint.
+- **`cells`:** sparse, keyed `row*16+col` like Frigate's own. Each value is the
+  summed motion-box count.
+- **`recorded`:** the fraction of the bucket covered by recordings, with
+  overlaps merged. So "nothing moved" (`recorded` 1, no cells) differs from
+  "not recorded".
+- **`heatmap_since`:** the camera's oldest heatmap (the 0.18 upgrade). Before
+  it, empty cells mean "unknown", not "no motion".
+- **Limits:** `scale` ≥ 10 s (one segment), at most 2,000 buckets, and at most
+  24 h per request. Beyond these the answer is `400 bad_range`; past the
+  deadline it's `503 upstream_unavailable`.
+- **Frigate 0.17:** with no `motion_heatmap` column, the answer is
+  `404 not_generated` and `motion.heatmap: false`.
+- **Measured (2026-12-01, busiest camera):** the read is ~75 ms a day; the
+  bucketing is ~0.9 s a day in pure Python (~200 cells × ~8,600 segments). A
+  day at 5-minute buckets is ~1.5 s end to end (a 536 KB response); a typical
+  camera's day is ~0.5 s. SQLite's `json_each` was tried and was no faster.
+- **Rendering:** the client draws it as coarse and time-smeared (one value per
+  ~10 s segment), and post-mask (a masked area never shows motion).
 
 ### 4.5 Noise map — `GET /v1/motion/{camera}/noise`
 

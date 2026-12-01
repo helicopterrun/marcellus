@@ -33,6 +33,14 @@ may change behaviour). Numbers are pull requests.
 
 ### Added
 
+- **`GET /v1/motion/{camera}/heatmap`**, Frigate's own 16×16 per-segment
+  motion heatmaps (Frigate 0.18+) bucketed by `scale`. Step 3 of
+  docs/motion-visibility-spec.md: the coarse fallback where there are no change
+  grids.
+  - **`recorded`** tells "nothing moved" from "not recorded".
+  - **`heatmap_since`** says where the heatmaps begin.
+  - **Limits:** at most 24 h per request, with a 3 s deadline.
+  - **Capabilities:** gain `motion.heatmap`, false on Frigate 0.17.
 - **Change grids, a condensed timeline and a noise map under `/v1`** (step 2
   of docs/motion-visibility-spec.md):
   - **`GET /v1/scrub/{camera}/change`** indexes the grid blobs for a window,

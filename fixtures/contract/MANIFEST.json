@@ -1,6 +1,6 @@
 {
   "files": {
-    "capabilities.json": "30cd13ee0d319610bfa3e5c4a471b5b2d01d3516babdec72152b08024b18fa45",
+    "capabilities.json": "a75b6e3c13a268479c0622bdaf37f0390268caba3bbb9eaa7e5b76221b757d42",
     "card_push.json": "7dc801f6b51fcd6c04ebe3dd3a652db594f67cb72c7d8dff4f3312f113cb3403",
     "card_push_silent.json": "01e34308a82e9619fdecae5a551fdbd7feb8b3b8bdaf1b6de61f661c4dc33b9b",
     "card_push_test.json": "b3aa845223322fd9ebed4e7d4b7fdd7692f72e05382228a1d541f6ce722e6f9a",
@@ -24,6 +24,7 @@
     "v1_events_search.json": "bea2924484a8f196ffe0d35b73a5523709b62294e47b7baa05ec36e2e7cb7970",
     "v1_highlights.json": "a2d3f41b94f64642e1e0968be9b6c88c96a97a591a1f14ab3c729e53c3da5aaa",
     "v1_motion.json": "02784ba5161fc6db5f31725d58c0e5fcd1273fcfe37ce3ff3e61cd9545fc84b1",
+    "v1_motion_heatmap.json": "c848f8a0c5bbd99aa8689d1723610406cfc44c27fe1769f997f787d18cb8610c",
     "v1_motion_noise.json": "fed4e651d7e70b83ac76e6ee77789c6293b972ff39e3ef23ffff009b9f870243",
     "v1_people.json": "af384de1e2b5f1bb8d5bf5a5e9bc4c30b1e328d6c2acfea9c456c47dcaa27c10",
     "v1_people_by_events.json": "77bd848134bd6ff80cab2dde57a94da98e98593abf183308fc1f3552c122c847",

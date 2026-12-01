@@ -7,16 +7,20 @@
 * `GET /v1/condensed/{camera}` -- the window as change / static / unknown runs.
 * `GET /v1/motion/{camera}/noise` -- per-cell "how often does this change",
   the map `ignore_noisy` uses.
+* `GET /v1/motion/{camera}/heatmap` -- Frigate's own 16x16 per-segment
+  heatmaps, bucketed: the coarse fallback where there are no change grids.
+  Read from `frigate.db`, so it does not depend on `change.enabled`.
 
-All of it reads what `marcellus scrub change` wrote; nothing is computed from
-video here. Every route answers 404 `not_generated` while `change.enabled` is
-off, and `/v1/capabilities` says so up front.
+Apart from the heatmap, all of it reads what `marcellus scrub change` wrote;
+nothing is computed from video here. Those routes answer 404 `not_generated`
+while `change.enabled` is off, and `/v1/capabilities` says so up front.
 """
 
 from __future__ import annotations
 
 import asyncio
 import gzip
+import sqlite3
 import time
 from collections import OrderedDict
 from pathlib import Path
@@ -25,7 +29,12 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Query, Request, Response
 
 from marcellus import db
-from marcellus.models.wire import ChangeGridsResponse, CondensedResponse, NoiseResponse
+from marcellus.models.wire import (
+    ChangeGridsResponse,
+    CondensedResponse,
+    HeatmapResponse,
+    NoiseResponse,
+)
 from marcellus.routes.scrub import (
     _ERR_NOT_GENERATED,
     _IMMUTABLE,
@@ -34,7 +43,7 @@ from marcellus.routes.scrub import (
     _require_known_camera,
     _require_window,
 )
-from marcellus.scrub import change, condensed, grid
+from marcellus.scrub import change, condensed, grid, heatmap, motion_rate
 from marcellus.scrub.change_pass import read_blob
 
 router = APIRouter(prefix="/v1", tags=["v1"])
@@ -315,6 +324,68 @@ async def motion_noise(
     if body is None:
         raise _not_generated("no change rollup for this camera yet")
     NoiseResponse.model_validate(body)
+    response = _etagged(request, body)
+    response.headers["Cache-Control"] = "no-cache"
+    return response
+
+
+#: Bound on the frigate.db read plus bucketing (SQLite interrupt + the loop's
+#: own check). A busy camera's full 48 h window measured well inside it.
+_HEATMAP_DEADLINE_S = 3.0
+
+
+@router.get("/motion/{camera}/heatmap", responses={200: {"model": HeatmapResponse}})
+async def motion_heatmap(
+    camera: str, start: float, end: float, request: Request, scale: float = 60.0
+) -> Any:
+    settings = request.app.state.settings
+    _require_window(start, end)
+    if scale < heatmap.MIN_SCALE_S:
+        raise _bad_range(f"scale must be >= {heatmap.MIN_SCALE_S:g} s (one Frigate segment)")
+    if end - start > heatmap.MAX_SPAN_S:
+        raise _bad_range(f"window longer than {heatmap.MAX_SPAN_S:g} s")
+    if (end - start) / scale > heatmap.MAX_BUCKETS:
+        raise _bad_range(
+            f"requested range needs more than {heatmap.MAX_BUCKETS} buckets at scale={scale:g}; "
+            "widen scale or narrow the window"
+        )
+    await _require_known_camera(request, camera)
+
+    def _read() -> dict[str, Any] | None:
+        conn = db.open_frigate_ro(settings.frigate.db_path)
+        try:
+            if not heatmap.has_heatmap_column(conn):
+                return None
+            give_up = time.monotonic() + _HEATMAP_DEADLINE_S
+            motion_rate.interrupt_after(conn, _HEATMAP_DEADLINE_S)
+            segments = heatmap.read_segments(conn, camera, start, end)
+            since = heatmap.heatmap_since(conn, camera)
+        finally:
+            conn.close()
+        buckets = heatmap.bucket(segments, start, end, scale, deadline=give_up)
+        return {
+            "camera": camera,
+            "start": start,
+            "end": end,
+            "scale": scale,
+            "grid_w": heatmap.GRID,
+            "grid_h": heatmap.GRID,
+            "source": "frigate",
+            "heatmap_since": since,
+            "buckets": buckets,
+        }
+
+    try:
+        async with _scan_sem:
+            body = await asyncio.to_thread(_read)
+    except (sqlite3.OperationalError, heatmap.Overrun) as exc:
+        raise HTTPException(
+            status_code=503,
+            detail={"error": "upstream_unavailable", "message": f"frigate.db: {exc}"},
+        ) from exc
+    if body is None:
+        raise _not_generated("this Frigate stores no motion heatmaps (needs 0.18+)")
+    HeatmapResponse.model_validate(body)
     response = _etagged(request, body)
     response.headers["Cache-Control"] = "no-cache"
     return response

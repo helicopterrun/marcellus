@@ -49,7 +49,7 @@ from marcellus.models.wire import (
     SheetsResponse,
 )
 from marcellus.push import policy_settings
-from marcellus.scrub import grid, motion_rate
+from marcellus.scrub import grid, heatmap, motion_rate
 from marcellus.scrub.motion import aggregate_motion, safe_fetch_scale
 from marcellus.scrub.motion_flight import MotionFlight
 
@@ -328,7 +328,11 @@ async def capabilities(request: Request) -> dict[str, Any]:
         # `/v1/motion` may carry the absolute series (`rate`, `recorded`,
         # `rate_reference`, `rate_unit`; §4.6). Best-effort per response, so
         # a client still checks for the keys. Additive.
-        "motion": {"rate": True, "noise": settings.change.enabled},
+        "motion": {
+            "rate": True,
+            "noise": settings.change.enabled,
+            "heatmap": await asyncio.to_thread(heatmap.supported, settings.frigate.db_path),
+        },
         # `/v1/highlights` items carry `id` (and `severity` when known).
         # Additive; the whole `highlights` block is absent on older sidecars.
         "highlights": {"id": True, "severity": True},
