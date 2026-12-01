@@ -73,6 +73,8 @@ class MotionCapabilities(_Wire):
     rate: bool
     #: `/v1/motion/{camera}/noise` is served. Additive.
     noise: bool = False
+    #: `/v1/motion/{camera}/heatmap` is served (Frigate 0.18+). Additive.
+    heatmap: bool = False
 
 
 class HighlightsCapabilities(_Wire):
@@ -261,6 +263,37 @@ class CondensedResponse(_Wire):
     #: Per regime: noisy cells cover more than change.noise_max_cover of the
     #: frame -- a threshold/tuning problem, reported rather than hidden.
     noise_dominated: dict[str, bool]
+
+
+# --------------------------------------------------------------------------
+# /v1/motion/{camera}/heatmap  (motion spec §4.4) -- validate-then-return
+# --------------------------------------------------------------------------
+
+
+class HeatmapBucket(_Wire):
+    start: float
+    #: Recording segments whose midpoint falls in the bucket.
+    segments: int
+    #: Fraction (0..1) of the bucket's seconds covered by recordings.
+    recorded: float
+    #: Sparse "row*16+col" -> summed motion-box count. Empty = no motion
+    #: (or, before `heatmap_since`, no heatmap recorded at all).
+    cells: dict[str, int]
+
+
+class HeatmapResponse(_Wire):
+    camera: str
+    start: float
+    end: float
+    scale: float
+    grid_w: int
+    grid_h: int
+    #: Always "frigate": coarse, post-mask, one value per ~10 s segment.
+    source: str
+    #: Oldest segment carrying a heatmap (Frigate 0.18 upgrade); before it,
+    #: empty cells mean "unknown", not "no motion". null = none yet.
+    heatmap_since: float | None
+    buckets: list[HeatmapBucket]
 
 
 # --------------------------------------------------------------------------

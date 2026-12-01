@@ -1,0 +1,30 @@
+{
+  "buckets": [
+    {
+      "cells": {
+        "37": 4,
+        "38": 3,
+        "54": 7
+      },
+      "recorded": 0.5,
+      "segments": 3,
+      "start": 1785380400.0
+    },
+    {
+      "cells": {
+        "200": 3
+      },
+      "recorded": 0.1667,
+      "segments": 1,
+      "start": 1785380460.0
+    }
+  ],
+  "camera": "doorbell",
+  "end": 1785380520.0,
+  "grid_h": 16,
+  "grid_w": 16,
+  "heatmap_since": 1785380400.0,
+  "scale": 60.0,
+  "source": "frigate",
+  "start": 1785380400.0
+}

@@ -1563,6 +1563,40 @@ def _build_v1_motion_noise() -> dict[str, Any]:
         return body
 
 
+
+def _build_v1_motion_heatmap() -> dict[str, Any]:
+    from marcellus.scrub import heatmap as heatmap_mod
+
+    heatmap_mod._support_cache.clear()
+    with tempfile.TemporaryDirectory() as td:
+        tmp = Path(td)
+        frigate_db = tmp / "frigate.db"
+        conn = sqlite3.connect(frigate_db)
+        conn.executescript(RECORDINGS_SCHEMA)
+        conn.execute("ALTER TABLE recordings ADD COLUMN motion_heatmap TEXT NULL")
+        for rid, offset, hm in (
+            ("s0", 0.0, '{"37": 4, "38": 2}'),
+            ("s1", 10.0, None),
+            ("s2", 20.0, '{"38": 1, "54": 7}'),
+            ("s3", 70.0, '{"200": 3}'),
+        ):
+            conn.execute(
+                "INSERT INTO recordings (id, camera, path, start_time, end_time, duration, "
+                "segment_size, motion_heatmap) VALUES (?, 'doorbell', '/x', ?, ?, 10.0, 1.0, ?)",
+                (rid, _CHG_START + offset, _CHG_START + offset + 10, hm),
+            )
+        conn.commit()
+        conn.close()
+        client = _v1_client(tmp, frigate_db=frigate_db)
+        resp = client.get(
+            "/v1/motion/doorbell/heatmap",
+            params={"start": _CHG_START, "end": _CHG_START + 120, "scale": 60},
+        )
+        heatmap_mod._support_cache.clear()
+        assert resp.status_code == 200, resp.text
+        body: dict[str, Any] = resp.json()
+        return body
+
 #: fixture filename -> zero-arg builder. MANIFEST.json is derived, not built.
 FIXTURE_BUILDERS: dict[str, Callable[[], dict[str, Any]]] = {
     "la_content_state.json": _build_la_content_state,
@@ -1590,6 +1624,7 @@ FIXTURE_BUILDERS: dict[str, Callable[[], dict[str, Any]]] = {
     "v1_scrub_change.json": _build_v1_scrub_change,
     "v1_condensed.json": _build_v1_condensed,
     "v1_motion_noise.json": _build_v1_motion_noise,
+    "v1_motion_heatmap.json": _build_v1_motion_heatmap,
     "v1_highlights.json": _build_v1_highlights,
     "v1_events_search.json": _build_v1_events_search,
     "v1_events_related.json": _build_v1_events_related,

@@ -65,6 +65,12 @@ The `change:` config section:
 - `/v1/motion/{camera}/noise` is the per-cell noise map, so the app can show
   what is being left out. Nothing is left out for a regime until it has at
   least 1,000 frames of history.
+- `/v1/motion/{camera}/heatmap` is the coarse fallback for footage without
+  change grids (older than the scrub cache, or a camera that isn't cached).
+  It sums Frigate's own 16×16 per-segment motion heatmaps into buckets of
+  `scale` seconds (at least 10, at most 24 hours per request). It needs
+  Frigate 0.18 or newer, does not depend on `change.enabled`, and
+  `heatmap_since` says when the camera's heatmaps begin.
 
 ## If it goes wrong
 

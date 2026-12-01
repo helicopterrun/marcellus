@@ -47,6 +47,7 @@
     "severity": true
   },
   "motion": {
+    "heatmap": false,
     "noise": false,
     "rate": true
   },
