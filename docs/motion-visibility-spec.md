@@ -1,6 +1,10 @@
-# Motion visibility: change grids, condensed scrubbing, overlays, and mask/threshold proposals
+---
+title: "Motion visibility: change grids, condensed scrubbing, overlays, mask proposals"
+banner:
+  content: "Design note: written alongside the code and may lag behind it. The <a href=\"/marcellus/guide/welcome/\">guide</a> describes current behavior."
+---
 
-Status: **design, not built** (2026-12-01). Companion to `scrub-cache-and-proxy-spec.md`;
+**Status:** design spec (2026-12-01). Step 1 (§3) is built; the rest is not. Companion to `scrub-cache-and-proxy-spec.md`;
 everything here inherits its §1 non-negotiables (one base URL, optional always,
 `/v1`-versioned, honest data) and its §4.0 contract hygiene. Section references
 of the form "scrub §x" point at that document.
