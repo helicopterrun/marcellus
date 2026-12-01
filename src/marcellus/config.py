@@ -906,6 +906,42 @@ class ScrubSection(BaseModel):
         return self
 
 
+class ChangeSection(BaseModel):
+    """Per-frame change grids over the scrub cache (docs/motion-visibility-spec.md §3).
+
+    Off by default. Runs as its own process (`marcellus scrub change`, driven by
+    contrib/marcellus-change.timer), reading published sheets and writing a
+    `.chg` blob per sheet plus an hourly `change_rollup`. Covers the decode
+    tiers only; derived tiers (`scrub.derived_intervals_s`) get no grids.
+    """
+
+    enabled: bool = False
+    # Grid columns; rows follow the camera's aspect (48x27 at 16:9, 48x36 at 4:3).
+    grid_w: int = Field(default=48, ge=8, le=96)
+    # Diff thresholds on 0-255 luma after brightness normalisation, one per
+    # level. Measured 2026-12-01: 12 fires on JPEG noise in ~every frame; 20 at
+    # min_fraction 0.08 leaves ~1% of daytime frames changed on a quiet camera
+    # and still flagged every Frigate person/car/animal event sampled.
+    levels: list[int] = Field(default_factory=lambda: [20, 35, 60])
+    # Share of a grid cell's pixels that must exceed a level's threshold.
+    min_fraction: float = Field(default=0.08, gt=0.0, le=1.0)
+    # Mean-brightness ratio between frames above which the frame is a global
+    # change (cloud, IR switch-over) with no grid.
+    global_jump_ratio: float = Field(default=1.4, gt=1.0)
+    rollup_retention_days: int = Field(default=120, ge=1)
+    # Wall-clock budget for one `scrub change` run; the timer fires every minute.
+    run_budget_s: float = Field(default=45.0, gt=0.0)
+
+    @field_validator("levels")
+    @classmethod
+    def _levels_ascending(cls, v: list[int]) -> list[int]:
+        if not 1 <= len(v) <= 3:
+            raise ValueError("change.levels must have 1 to 3 thresholds (2 bits per cell)")
+        if any(not 0 < t < 255 for t in v) or sorted(set(v)) != v:
+            raise ValueError("change.levels must be strictly ascending values in 1..254")
+        return v
+
+
 class ProxySection(BaseModel):
     enabled: bool = True
     pass_request_headers: list[str] = Field(
@@ -1589,6 +1625,7 @@ class Settings(BaseSettings):
     triage: TriageSection = Field(default_factory=TriageSection)
     watchdog: WatchdogSection = Field(default_factory=WatchdogSection)
     scrub: ScrubSection = Field(default_factory=ScrubSection)
+    change: ChangeSection = Field(default_factory=ChangeSection)
     recording_watch: RecordingWatchSection = Field(default_factory=RecordingWatchSection)
     proxy: ProxySection = Field(default_factory=ProxySection)
     push: PushSection = Field(default_factory=PushSection)
