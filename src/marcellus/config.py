@@ -955,6 +955,28 @@ class ChangeSection(BaseModel):
         return v
 
 
+class TuningSection(BaseModel):
+    """Motion-mask proposals on /tuning/masks (docs/motion-visibility-spec.md §7).
+
+    Read-only for now: the page proposes and previews; nothing is written to
+    Frigate. Built on the change grids (`change:`), so it shows nothing until
+    those are enabled and have some history.
+    """
+
+    # Days of tracked objects the guard looks at.
+    window_d: int = Field(default=30, ge=1)
+    # A candidate area smaller than this many grid cells is not proposed.
+    min_component_cells: int = Field(default=4, ge=1)
+    # A cell any guarded-label object covered this many times is never masked
+    # (once is enough at or above that label's score threshold).
+    guard_min_events: int = Field(default=2, ge=1)
+    # Guarded cells are grown by this many cells in every direction.
+    guard_dilate_cells: int = Field(default=1, ge=0)
+    # Labels guarded in addition to person/car/motorcycle/bicycle and the
+    # camera's own objects.track.
+    extra_guard_labels: list[str] = Field(default_factory=list)
+
+
 class ProxySection(BaseModel):
     enabled: bool = True
     pass_request_headers: list[str] = Field(
@@ -1639,6 +1661,7 @@ class Settings(BaseSettings):
     watchdog: WatchdogSection = Field(default_factory=WatchdogSection)
     scrub: ScrubSection = Field(default_factory=ScrubSection)
     change: ChangeSection = Field(default_factory=ChangeSection)
+    tuning: TuningSection = Field(default_factory=TuningSection)
     recording_watch: RecordingWatchSection = Field(default_factory=RecordingWatchSection)
     proxy: ProxySection = Field(default_factory=ProxySection)
     push: PushSection = Field(default_factory=PushSection)

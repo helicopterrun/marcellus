@@ -1,5 +1,5 @@
-"""`/tuning`: landing page for the five measurement pages (Scores, Motion,
-FPS budget, Zone hits, Placement). Each is also a tab on the others via
+"""`/tuning`: landing page for the six measurement pages (Scores, Motion,
+Masks, FPS budget, Zone hits, Placement). Each is also a tab on the others via
 `templates/_tuning_tabs.html`. Static content; the auth middleware gates it
 like every other page."""
 
@@ -30,6 +30,12 @@ _PAGES: tuple[tuple[str, str, str], ...] = (
         "FPS budget",
         "/fps-budget",
         "Does the detector have enough inference capacity for what the cameras ask of it?",
+    ),
+    (
+        "Masks",
+        "/tuning/masks",
+        "Which always-changing areas (foliage, sky, shadows) could take a motion mask without "
+        "hiding anywhere people, vehicles or tracked animals have been seen?",
     ),
     (
         "Zone hits",

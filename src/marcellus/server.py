@@ -48,6 +48,7 @@ from marcellus.routes import health as health_routes
 from marcellus.routes import inbox as inbox_routes
 from marcellus.routes import login_page as login_page_routes
 from marcellus.routes import map_page as map_page_routes
+from marcellus.routes import masks_page as masks_page_routes
 from marcellus.routes import motion as motion_routes
 from marcellus.routes import observations as observations_routes
 from marcellus.routes import people as people_routes
@@ -949,6 +950,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(fps_budget_routes.router)
     app.include_router(placement_routes.router)
     app.include_router(tuning_page_routes.router)
+    app.include_router(masks_page_routes.router)
     app.include_router(analysis_routes.router)
     app.include_router(face_capture_routes.router)
     app.include_router(wildlife_routes.router)
