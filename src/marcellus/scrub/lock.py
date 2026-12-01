@@ -32,9 +32,11 @@ class ScrubCacheLock:
     instance -- one `ScrubCacheLock` per holder.
     """
 
-    def __init__(self, cache_dir: Path, timeout_s: float = 0.0) -> None:
+    def __init__(self, cache_dir: Path, timeout_s: float = 0.0, *, name: str = ".lock") -> None:
         self._cache_dir = cache_dir
-        self._path = cache_dir / ".lock"
+        # A separate `name` gives an independent writer (the change-grid pass)
+        # its own single-instance lock without contending with the generator's.
+        self._path = cache_dir / name
         self._timeout_s = timeout_s
         self._fd: int | None = None
 

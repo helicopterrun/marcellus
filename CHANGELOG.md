@@ -33,6 +33,17 @@ may change behaviour). Numbers are pull requests.
 
 ### Added
 
+- **Per-frame change grids over the scrub cache** (step 1 of
+  docs/motion-visibility-spec.md). A new `marcellus scrub change` command, run
+  every minute by `contrib/marcellus-change.service` / `.timer` at low
+  priority, reads the sheets the generator has already published (no video
+  decoding) and records, for every frame of the 1 s and 5 s tiers, a 48-wide
+  grid of where it differs from the frame before it, at three levels. Blobs
+  are stored gzipped beside each sheet and pruned with it; an hourly
+  per-cell `change_rollup` is kept 120 days for tuning. A frame after a gap or
+  a whole-frame brightness jump gets no grid rather than a guess. Measured on
+  12 cameras: about 4.6 ms of CPU and 7-33 bytes of disk per frame. Off by
+  default (`change.enabled`); nothing serves the grids yet.
 - **An absolute motion level on `/v1/motion`.** `values` stays Frigate's 0-100
   normalised to the window's own peak, which can't be compared between
   windows. The response gains `rate` (Frigate's per-segment motion counter per

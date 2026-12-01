@@ -142,6 +142,41 @@ CREATE TABLE IF NOT EXISTS scrub_sheets (
 );
 CREATE INDEX IF NOT EXISTS idx_scrub_sheet_cam ON scrub_sheets(camera, start_ts);
 
+-- Change grids (docs/motion-visibility-spec.md §3.3). One row per sheet (not
+-- per version): `count` is how many of the sheet's cells have a record in the
+-- `.chg` blob at `path`. Records are append-only and never rewritten, so the
+-- first N records are what every version of the sheet with count N serves.
+CREATE TABLE IF NOT EXISTS change_sheets (
+    camera     TEXT NOT NULL,
+    start_ts   REAL NOT NULL,
+    interval_s REAL NOT NULL,
+    count      INTEGER NOT NULL,
+    grid_w     INTEGER NOT NULL,
+    grid_h     INTEGER NOT NULL,
+    path       TEXT NOT NULL,               -- relative to scrub.cache_dir
+    updated_at REAL NOT NULL,
+    PRIMARY KEY (camera, start_ts, interval_s)
+);
+
+-- Hourly per-cell change counts, kept past scrub retention for tuning (§7).
+-- `counts` is little-endian uint16[levels][grid_h*grid_w]: frames whose cell
+-- was at >= that level. `frames` counts STATUS_OK frames only; the other two
+-- are frames with no grid. regime: 'day' | 'night'.
+CREATE TABLE IF NOT EXISTS change_rollup (
+    camera         TEXT NOT NULL,
+    hour_ts        REAL NOT NULL,
+    interval_s     REAL NOT NULL,
+    regime         TEXT NOT NULL,
+    grid_w         INTEGER NOT NULL,
+    grid_h         INTEGER NOT NULL,
+    levels         INTEGER NOT NULL,
+    frames         INTEGER NOT NULL,
+    global_frames  INTEGER NOT NULL,
+    nobasis_frames INTEGER NOT NULL,
+    counts         BLOB NOT NULL,
+    PRIMARY KEY (camera, hour_ts, interval_s, regime)
+);
+
 -- Push notifications (docs/push-notifications.md). One row per physical
 -- device, keyed on the APNs token itself so a re-registering device (app
 -- relaunch, entitlement refresh) overwrites its own filter state via an

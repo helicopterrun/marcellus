@@ -1,0 +1,21 @@
+[Unit]
+Description=Marcellus — per-frame change grids over the scrub cache (oneshot)
+Documentation=https://github.com/helicopterrun/marcellus
+
+[Service]
+Type=oneshot
+User=marcellus
+WorkingDirectory=/opt/marcellus
+Environment="MARCELLUS_CONFIG=/opt/marcellus/config/sidecar.yml"
+ExecStart=/usr/bin/python3 -m marcellus scrub change
+# Below the generator (which runs inside marcellus.service) and Frigate:
+# change grids are optional and must never slow the live edge.
+Nice=10
+CPUWeight=20
+IOSchedulingClass=best-effort
+IOSchedulingPriority=7
+MemoryMax=1G
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/opt/marcellus

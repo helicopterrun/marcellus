@@ -1096,6 +1096,38 @@ def scrub_prune(
     typer.echo(json.dumps(result))
 
 
+@scrub_app.command("change")
+def scrub_change(
+    camera: list[str] = typer.Option(  # noqa: B008 -- typer's list-option idiom
+        [], "--camera", help="Limit to this camera. Repeatable."
+    ),
+    budget_s: float | None = typer.Option(
+        None, "--budget-s", help="Wall-clock budget; default change.run_budget_s."
+    ),
+) -> None:
+    """Extend per-frame change grids over newly published sheets
+    (docs/motion-visibility-spec.md §3). Run every minute by
+    contrib/marcellus-change.timer; a no-op while change.enabled is false."""
+    from marcellus.scrub.change_pass import LOCK_NAME, run_change_pass
+    from marcellus.scrub.lock import ScrubCacheLock, ScrubLockHeld
+
+    s = load_settings()
+    if not s.change.enabled:
+        typer.echo(json.dumps({"enabled": False}))
+        return
+    lock = ScrubCacheLock(s.scrub.cache_dir, name=LOCK_NAME)
+    try:
+        lock.acquire()
+    except ScrubLockHeld as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(2) from exc
+    try:
+        stats = run_change_pass(s, cameras=camera or None, budget_s=budget_s)
+    finally:
+        lock.release()
+    typer.echo(json.dumps(stats.as_dict()))
+
+
 @scrub_app.command("coverage")
 def scrub_coverage_cmd(camera: str = typer.Option(..., "--camera")) -> None:
     """Print what's generated for `camera` (debug)."""
