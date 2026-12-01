@@ -4,7 +4,7 @@ banner:
   content: "Design note: written alongside the code and may lag behind it. The <a href=\"/marcellus/guide/welcome/\">guide</a> describes current behavior."
 ---
 
-**Status:** design spec (2026-12-01). Steps 1–3 (§3, §4) are built; §5 is client notes; §7 (mask/threshold proposals) is not built. Companion to `scrub-cache-and-proxy-spec.md`;
+**Status:** design spec (2026-12-01). Steps 1–4 are built: §3, §4, and §7's read-only proposals (§7.1–7.3, 7.5). §5 is client notes; apply (§7.6) and threshold trials (§7.4) are not built. Companion to `scrub-cache-and-proxy-spec.md`;
 everything here inherits its §1 non-negotiables (one base URL, optional always,
 `/v1`-versioned, honest data) and its §4.0 contract hygiene. Section references
 of the form "scrub §x" point at that document.
@@ -454,36 +454,55 @@ pattern as `v1_motion`), and the wire models go in `models/wire.py`.
 
 ## 7. Mask and threshold proposals
 
-Lives on the `/tuning` pages (a new "Masks" tab and an addition to "Motion"),
-not under `/v1`. Elsinore doesn't need it yet.
+Lives on the `/tuning` pages as a **Masks** tab (`/tuning/masks`), not under
+`/v1`; Elsinore doesn't need it yet. **Step 4 (§7.1–§7.3, §7.5) is built,
+read-only:** the page proposes and previews, and each proposal carries the
+YAML to add by hand. Compute is `analysis/mask_proposals.py`. Apply (§7.6) and
+threshold trials (§7.4) are not built.
 
-### 7.1 Inputs
+### 7.1 Inputs (as built)
 
-- `change_rollup` (§3.3): per cell, per regime, how often it changes.
-- **Object footprints:** for each tracked object (trailing `tuning.window_d`,
-  default 30 days), the 48×27 cells covered by its `timeline` boxes, plus a
-  typical-size box placed with each `path_data` point as bottom-centre. Each is
-  stored with label, top score, and time span. Reading these is
-  read-only `frigate.db` access, as `/v1/motion` does.
-- **Zones:** Frigate zone polygons, rasterised. A zone is a declaration that the
-  area matters.
-- **Camera config:** `detect.enabled`, `objects.track`, current masks
-  (`motion.mask.*` named entries).
+- `change_rollup` (§3.3): per cell, per regime, how often it changes, at the
+  camera's finest tier, over `change.noise_window_d` days.
+- **Object positions** (not whole boxes; see §7.3): for each tracked object in
+  the trailing `tuning.window_d` (default 30) days, the cells holding every
+  `path_data` point and the centre and bottom-centre of every box Frigate
+  stored for it (`timeline` boxes plus the event's own box). Each is kept
+  with its label and top score. All of this is read-only `frigate.db` access.
+  A Frigate DB without a `timeline` table falls back to event boxes and paths.
+- **Zones:** Frigate zone polygons, rasterised by cell centre. **Full-frame
+  zones are ignored.** This install has a full-frame `wildlife`/`rooftop`
+  zone on six cameras; they scope labels rather than mark a place, and
+  counting them would guard every cell.
+- **Camera config:** `detect.enabled`, the camera's *own* `objects.track`,
+  per-label score thresholds (camera `objects.filters` over global), and
+  current motion masks. Masks come in 0.18's named form, with
+  `enabled: false` entries skipped, or the older string / list form.
 
-### 7.2 Mask candidates
+### 7.2 Mask candidates (as built)
 
-A cell is a **candidate** when all of these hold:
+A cell is a **candidate** when it is noisy in at least one regime that has a
+baseline (§5.3 rule at level 2), it passes the **guard** (§7.3), and it isn't
+already under an existing mask. The change grids see raw pixels, so a masked
+tree still reads as busy and would be proposed again.
 
-1. It is noisy in at least one regime (§5.3 rule).
-2. Less than `tuning.max_explained` (default 5%) of its changed frames overlap
-   in time with an object footprint covering it.
-3. It passes the **guard** (§7.3).
+**The spec's "explained" criterion is dropped.** It would have required that
+under 5% of a cell's changed frames overlap in time with an object there. The
+rollup is hourly, so it can't answer that, and the position guard already
+excludes every cell where a guarded object has been.
 
-Candidates are grouped into 4-connected components. Components smaller than
-`tuning.min_component_cells` (default 4) are dropped. Each surviving component
-becomes one polygon: the outline traced along cell edges, simplified, in Frigate's
-normalised `x,y,...` coordinate format. **Detect-disabled cameras get no
-candidates**, since their yield is undefined; their noise is reported only.
+- **Grouping:** candidates are grouped into 4-connected components, and
+  components smaller than `tuning.min_component_cells` (default 4) are dropped.
+- **Outlines:** each component's boundary is traced along cell edges into one
+  polygon, with collinear points removed, in Frigate's normalised `x,y,...`
+  format.
+- **Holes and corner-touches:** when a component has a hole, or cells touching
+  only at a corner, it becomes one rectangle per merged row run instead, so a
+  polygon never sweeps over a guarded hole.
+- **Tested:** a randomised test checks that the polygons rasterise back to
+  exactly the component, over 200 random grids.
+- **Cameras with detection off** get no candidates: there is no object
+  evidence to guard with. Their noise is still shown.
 
 ### 7.3 The guard (the rule that must never be wrong)
 
@@ -491,19 +510,44 @@ A motion mask stops motion there from starting detection. Masking a path is how 
 blind spot like the 2026-11-17 car-door miss gets made. A cell is **guarded**,
 never masked, if any of these hold:
 
-- A footprint of a **guarded label** covered it at least `guard.min_events`
-  (default 2) times in the window, or once with top score ≥ the camera's
-  `threshold` for that label. Guarded labels = `person`, `car`, `motorcycle`,
-  `bicycle`, plus everything in the camera's `objects.track`, plus
-  `tuning.extra_guard_labels`. (One low-score `person` on a fern no longer
-  freezes the whole frame; two real ones do.)
-- It lies inside a configured zone.
-- It is within `guard.dilate_cells` (default 1) of a cell guarded by either rule
-  above.
+- An object of a **guarded label** was positioned in it at least
+  `tuning.guard_min_events` (default 2) times in the window, or once with a top
+  score ≥ that label's threshold (camera `objects.filters` over global; 0.7
+  if unset). One low-score `person` on a fern doesn't freeze the whole frame;
+  two real ones do.
+  - **Guarded labels:** `person`, `car`, `motorcycle`, `bicycle`, plus the
+    camera's **own** `objects.track`, plus `tuning.extra_guard_labels`.
+  - **Not the global `objects.track`.** Here it lists 22 labels, including
+    bird and squirrel, and would guard every patch of sky a bird crossed:
+    crows-nest has 67 bird events. A wildlife camera that lists its own
+    track (garden-animal) guards its animals.
+- It lies inside a configured zone that isn't full-frame.
+- It is within `tuning.guard_dilate_cells` (default 1) of a cell guarded by
+  either rule above.
 
-The guard is applied after candidate selection and again at apply time against
-fresh data. **Tests assert the property: no proposed polygon ever intersects a
-guarded cell** (§9).
+**Positions, not whole boxes (measured 2026-12-01).** Whole boxes made a
+month's footprints cover 91–100% of the frame on 9 of 10 detecting cameras, so
+nothing was ever proposed.
+
+That's broader than the risk. A mask only stops motion *inside it* from
+starting detection, and an object whose box clips a masked bush still moves in
+unmasked pixels. What must never be masked is where objects *are*. With
+positions plus a one-cell dilation, the guard covers:
+
+| | |
+|---|---|
+| crows-nest | 1% |
+| doorbell | 48% |
+| garden-animal | 60% |
+| gate-walkway | 60% |
+| package | 67% |
+| alley-wide | 91% |
+| gate-face | 100% (zones) |
+| stairway-wide | 100% (zones) |
+
+**Tested:** no proposed cell is ever guarded, and the polygons cover exactly
+the proposed cells (§9). The guard runs again at apply time against fresh data
+(§7.6, not built).
 
 ### 7.4 Threshold proposals
 
@@ -521,17 +565,43 @@ restart) as a guided experiment:
    drops and objects don't; otherwise revert.
 4. A kept trial is persisted through the same apply path as masks (§7.6).
 
-### 7.5 Preview
+### 7.5 Preview (as built)
 
-Before apply, the Masks tab shows, per proposal:
+**The page shows, per camera:**
 
-- the camera frame (latest scrub cell, day and night) with the polygon, the
-  noise heat, and guarded cells hatched
-- **predicted effect** over the trailing 7 days, replayed from stored grids:
-  share of changed frames removed, share of Frigate motion segments that would
-  have had no motion (from the 16×16 heatmap where it overlaps), and object
-  footprints intersecting the polygon (0 by construction, shown anyway)
-- **existing masks** drawn alongside, so a proposal that duplicates one is visible
+- **The newest day and night frames**, picked by the night bit in the change
+  grids and served as single scrub cells. Overlaid on them are noise heat per
+  regime, hatched guarded cells, dashed existing masks, and numbered proposal
+  outlines. Each layer can be switched off.
+- **Stat chips:** proposals, noisy %, guarded % (cells from objects vs zones),
+  existing masks, and the history behind each regime.
+- **"If all were applied"**, replayed from stored data:
+  - *changed frames* (level 2, 2+ cells) over the last 24 h of change grids,
+    before and after leaving the proposed cells out (`condensed.scan`'s
+    `exclude_cells`);
+  - Frigate motion segments over the last 7 days whose whole 16×16 heatmap
+    lies under the proposals (heatmap cells ≥ 90% covered), as a share of
+    segments with motion;
+  - tracked objects of **any** label whose positions touch a proposal,
+    **per label**. Unguarded labels (a bird in the sky) are expected there.
+    A guarded label only appears after a single sighting below its threshold.
+- **Each proposal:** cells, share of the frame, share of each regime's change
+  activity, and a Frigate `motion: mask:` YAML snippet (one named entry per
+  polygon).
+
+**Measured on prod (2026-12-01, ~1 day of history):**
+
+- **gate-walkway:** 3 proposals on the sunlit pine branches cut changed
+  frames by 3% (43,830 → 42,522 a day). The tree overhangs the walkway, so
+  the guard keeps most of it.
+- **garden-animal:** 3 proposals on background foliage and sky cut changed
+  frames by 2.5%. 3 of 30,592 Frigate motion segments would have had no
+  motion left. One `package` sighting touches a proposal.
+- **doorbell:** 1 small proposal.
+- **No proposals:** crows-nest (only 4 noisy cells beyond its three existing
+  masks so far), the zone-saturated cameras, and the detect-off cameras.
+- **Page cost:** 1–5 s per camera (the preview replays 24 h of grids and 7 days
+  of heatmaps), cached 5 minutes.
 
 ### 7.6 Apply, undo, audit
 
@@ -586,16 +656,13 @@ change:                    # as built in step 1
   noise_max_cover: 0.6
   noise_window_d: 7
   condensed_max_span_s: 172800
-tuning:
-  apply_enabled: false
+tuning:                    # as built in step 4 (read-only proposals)
   window_d: 30
-  max_explained: 0.05
   min_component_cells: 4
+  guard_min_events: 2
+  guard_dilate_cells: 1
   extra_guard_labels: []
-  trial_h: 24
-  guard:
-    min_events: 2
-    dilate_cells: 1
+  # step 5 will add: apply_enabled (default false), trial_h (24)
 ```
 
 `change.cameras` is not separate: grids follow `scrub.cameras`.

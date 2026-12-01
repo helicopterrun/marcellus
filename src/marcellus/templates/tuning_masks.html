@@ -1,0 +1,181 @@
+{% extends "base.html" %}
+{% from "_page_head.html" import page_head %}
+{% set active_page = 'tuning_masks' %}
+{% block title %}Masks · Marcellus{% endblock %}
+
+{% block body %}
+<main id="main-content" class="pp">
+  {{ page_head("Masks") }}
+  {% include "_tuning_tabs.html" %}
+
+  <p class="pp-lede">
+    Areas a camera sees changing all the time with nothing Frigate ever tracks there,
+    such as foliage in the wind, sky or shadows, are candidates for a motion mask.
+    Anywhere a person, vehicle or this camera's own tracked objects have been seen,
+    and every zone you've drawn, is ruled out. This page only suggests; nothing is
+    changed in Frigate.
+  </p>
+
+  {% if not enabled %}
+    <div class="pp-empty">Change grids are off. Enable <code>change:</code> (see the
+      <a href="/guide/change-grids">Change grids</a> guide) and give them a few days of history.</div>
+  {% elif error %}
+    <div class="pp-empty error">{{ error }}</div>
+  {% elif not cameras %}
+    <div class="pp-empty">No change-grid history yet. The change-grid job needs to run for a while first.</div>
+  {% else %}
+  {% set r = view.result %}
+  {% set gw = r.grid_w %}{% set gh = r.grid_h %}
+
+  <div class="pp-toolbar">
+    <div class="viewseg pp-seg pp-seg-sm" role="tablist" aria-label="Camera">
+      {% for c in cameras %}
+      <a href="?camera={{ c|urlencode }}" role="tab" class="vbtn{{ ' active' if c == camera }}"
+         {% if c == camera %}aria-current="page"{% endif %}>{{ c }}</a>
+      {% endfor %}
+    </div>
+  </div>
+
+  <div class="pp-stats">
+    {% if r.status == 'ok' %}
+      <span class="pp-stat"><span class="pp-dot"></span><b>{{ view.proposals|length }}</b> proposal{{ 's' if view.proposals|length != 1 }}</span>
+    {% else %}
+      <span class="pp-stat pp-stat-bad"><span class="pp-dot"></span>{{ r.message }}</span>
+    {% endif %}
+    <span class="pp-stat" title="cells that changed in more than {{ (noise_max_share * 100)|round|int }}% of a regime's frames">
+      noisy <b>{{ (view.noisy|length / view.n_cells * 100)|round|int }}%</b> of the frame</span>
+    {% if r.status == 'ok' %}
+    <span class="pp-stat" title="{{ r.guard_reasons.objects }} cells from object positions, {{ r.guard_reasons.zones }} from zones, then grown by {{ tuning.guard_dilate_cells }}">
+      guarded <b>{{ (view.guarded|length / view.n_cells * 100)|round|int }}%</b> · {{ r.footprints }} tracked objects in {{ tuning.window_d }} days</span>
+    {% endif %}
+    {% if view.existing %}
+    <span class="pp-stat">existing masks <b>{{ view.existing|length }}</b></span>
+    {% endif %}
+    {% for reg, (frames, _) in r.regimes.items() %}
+    <span class="pp-stat">{{ reg }} history <b>{{ '{:,}'.format(frames) }}</b> frames</span>
+    {% endfor %}
+  </div>
+
+  <div class="mk-toolbar">
+    <div class="viewseg pp-seg pp-seg-sm" role="group" aria-label="Day or night">
+      {% for reg in ['day', 'night'] %}
+      <button type="button" class="vbtn{{ ' active' if loop.first }}" data-regime="{{ reg }}"
+              {% if reg not in view.frames and reg not in view.shares %}disabled{% endif %}>{{ reg|capitalize }}</button>
+      {% endfor %}
+    </div>
+    <label><input type="checkbox" data-layer="noise" checked> noise</label>
+    <label><input type="checkbox" data-layer="guarded" checked> guarded</label>
+    <label><input type="checkbox" data-layer="existing" checked> existing masks</label>
+    <label><input type="checkbox" data-layer="proposals" checked> proposals</label>
+  </div>
+
+  <figure class="mk-view" style="aspect-ratio: {{ gw }} / {{ gh }}">
+    {% for reg in ['day', 'night'] %}
+      {% if reg in view.frames %}
+      <img class="mk-frame" data-regime="{{ reg }}" src="{{ view.frames[reg] }}" alt="{{ camera }}, latest {{ reg }} frame"
+           {% if not loop.first %}hidden{% endif %} loading="lazy">
+      {% endif %}
+    {% endfor %}
+    <svg class="mk-overlay" viewBox="0 0 {{ gw }} {{ gh }}" preserveAspectRatio="none" aria-hidden="true">
+      <defs>
+        <pattern id="mk-hatch" width="0.5" height="0.5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+          <line x1="0" y1="0" x2="0" y2="0.5" class="mk-hatch-line"/>
+        </pattern>
+      </defs>
+      {% for reg, sh in view.shares.items() %}
+      <g data-layer="noise" data-regime="{{ reg }}" {% if reg != 'day' %}hidden{% endif %}>
+        {% for v in sh %}{% if v >= 0.01 %}
+        <rect x="{{ loop.index0 % gw }}" y="{{ loop.index0 // gw }}" width="1" height="1"
+              class="mk-heat" fill-opacity="{{ '%.2f'|format([0.85, 0.15 + 0.7 * (v / view.share_peak) ** 0.5]|min) }}"/>
+        {% endif %}{% endfor %}
+      </g>
+      {% endfor %}
+      <g data-layer="guarded">
+        {% for i in view.guarded %}
+        <rect x="{{ i % gw }}" y="{{ i // gw }}" width="1" height="1" fill="url(#mk-hatch)"/>
+        {% endfor %}
+      </g>
+      <g data-layer="existing">
+        {% for name, poly in view.existing.items() %}
+        <polygon class="mk-existing" vector-effect="non-scaling-stroke"
+                 points="{% for x, y in poly %}{{ x * gw }},{{ y * gh }} {% endfor %}"><title>{{ name }}</title></polygon>
+        {% endfor %}
+      </g>
+      <g data-layer="proposals">
+        {% for p in view.proposals %}
+          {% for poly in p.polygons %}
+          <polygon class="mk-proposal" vector-effect="non-scaling-stroke"
+                   points="{% for x, y in poly %}{{ x * gw }},{{ y * gh }} {% endfor %}"><title>{{ p.id }}</title></polygon>
+          {% endfor %}
+        {% endfor %}
+      </g>
+    </svg>
+    <div class="mk-labels" data-layer="proposals">
+      {% for p in view.proposals %}
+      <span class="mk-label" style="left: {{ p.anchor[0] * 100 }}%; top: {{ p.anchor[1] * 100 }}%">{{ p.label }}</span>
+      {% endfor %}
+    </div>
+  </figure>
+  <p class="mk-legend">
+    <span class="mk-key mk-key-heat"></span> changes often (brighter = more)
+    <span class="mk-key mk-key-guard"></span> never masked
+    <span class="mk-key mk-key-existing"></span> already masked
+    <span class="mk-key mk-key-proposal"></span> proposed
+  </p>
+
+  {% if view.proposals %}
+    {% set pv = view.preview %}
+    <h2 class="section-h">If all {{ view.proposals|length }} were applied</h2>
+    <div class="pp-stats">
+      {% if pv.frames %}
+      <span class="pp-stat" title="frames with change at level 2 in 2+ cells, last {{ pv.frames.hours|int }} h of change grids">
+        changed frames <b>{{ '{:,}'.format(pv.frames.changed_before) }} → {{ '{:,}'.format(pv.frames.changed_after) }}</b>
+        {% if pv.frames.changed_before %}(−{{ ((1 - pv.frames.changed_after / pv.frames.changed_before) * 100)|round(1) }}%){% endif %}
+        of {{ '{:,}'.format(pv.frames.total) }} in {{ pv.frames.hours|int }} h</span>
+      {% endif %}
+      {% if pv.segments %}
+      <span class="pp-stat" title="Frigate recording segments whose whole motion heatmap lies under the proposals: they would have had no motion at all">
+        Frigate motion segments with no motion left <b>{{ '{:,}'.format(pv.segments.freed) }}</b>
+        of {{ '{:,}'.format(pv.segments.with_motion) }} in {{ pv.segments.days|int }} days</span>
+      {% endif %}
+      <span class="pp-stat{{ ' pp-stat-bad' if pv.footprints_touching }}" title="tracked objects (any label) whose positions touch a proposal in {{ tuning.window_d }} days">
+        objects inside proposals:
+        {% if pv.footprints_touching %}
+          {% for label, n in pv.footprints_touching.items() %}<b>{{ n }}</b> {{ label }}{{ ', ' if not loop.last }}{% endfor %}
+        {% else %}<b>none</b>{% endif %}</span>
+    </div>
+
+    <div class="mk-cards">
+      {% for p in view.proposals %}
+      <article class="mk-card">
+        <header><span class="mk-label mk-label-inline">{{ p.label }}</span> <b>{{ p.id }}</b>
+          <span class="pp-n">{{ p.cells }} cells · {{ (p.area * 100)|round(1) }}% of the frame</span></header>
+        <p class="mk-card-body">
+          {% for reg, share in p.activity.items() %}
+            {{ (share * 100)|round(1) }}% of the {{ reg }} change{{ ', ' if not loop.last }}
+          {% endfor %}
+        </p>
+        <pre class="mk-yaml">cameras:
+  {{ camera }}:
+    motion:
+      mask:
+{%- for coords in p.coordinates %}
+        {{ p.id }}{{ '_' ~ loop.index if p.coordinates|length > 1 }}:
+          friendly_name: "marcellus: always-changing area {{ p.label }}"
+          enabled: true
+          coordinates: "{{ coords }}"
+{%- endfor %}</pre>
+      </article>
+      {% endfor %}
+    </div>
+    <p class="pp-lede">To try one, add it under the camera's <code>motion: mask:</code> in Frigate's config
+      (or draw the same shape in Frigate's mask editor), then watch the Motion tab. Applying from
+      this page is a later step.</p>
+  {% elif r.status == 'ok' %}
+    <div class="pp-empty">Nothing to propose. Every always-changing area here is somewhere
+      objects have been seen or inside a zone, or it is smaller than {{ tuning.min_component_cells }} cells.</div>
+  {% endif %}
+  {% endif %}
+</main>
+<script src="/static/js/tuning_masks.js?v={{ asset_v }}" defer></script>
+{% endblock %}

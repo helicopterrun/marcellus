@@ -152,6 +152,7 @@ def scan(
     regions: Sequence[tuple[float, float, float, float]] = (),
     noise: NoiseMap | None = None,
     noise_max_share: float = 0.10,
+    exclude_cells: set[int] | frozenset[int] = frozenset(),
 ) -> tuple[ScanResult, dict[str, int]]:
     """Classify every recorded frame of `interval_s` overlapping [start, end).
     Returns the frames and, per regime, how many noisy cells were left out."""
@@ -177,7 +178,7 @@ def scan(
                 if noise is not None and (noise.grid_w, noise.grid_h) == (gw, gh):
                     drop = noise.noisy(regime, noise_max_share) & allowed
                 ignored[regime] = len(drop)
-                m[night] = change.low_bits_mask(sorted(allowed - drop))
+                m[night] = change.low_bits_mask(sorted(allowed - drop - set(exclude_cells)))
             masks[(gw, gh)] = m
         try:
             data = read_blob(cache_dir / row["path"])

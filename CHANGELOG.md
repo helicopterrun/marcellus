@@ -33,6 +33,21 @@ may change behaviour). Numbers are pull requests.
 
 ### Added
 
+- **Masks tab (`/tuning/masks`): motion-mask proposals, read-only.** Step 4 of
+  docs/motion-visibility-spec.md.
+  - **What it proposes:** areas the change grids show changing all the time,
+    excluding anywhere a mask could blind Frigate. The guard covers where
+    people, vehicles or the camera's own tracked labels have been, every
+    zone except full-frame ones, and a one-cell margin.
+  - **Shown over the newest day and night frames,** with layers for noise,
+    guarded cells, existing masks and proposals.
+  - **A replayed preview:** changed frames before and after, Frigate motion
+    segments left with no motion, and tracked objects touching a proposal,
+    per label.
+  - **Each proposal includes** the Frigate `motion: mask:` YAML to add by
+    hand. Nothing is written to Frigate.
+  - **New `tuning:` config:** `window_d`, `min_component_cells`,
+    `guard_min_events`, `guard_dilate_cells`, `extra_guard_labels`.
 - **`GET /v1/motion/{camera}/heatmap`**, Frigate's own 16×16 per-segment
   motion heatmaps (Frigate 0.18+) bucketed by `scale`. Step 3 of
   docs/motion-visibility-spec.md: the coarse fallback where there are no change
