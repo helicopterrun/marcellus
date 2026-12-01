@@ -86,10 +86,11 @@ one-off, not part of the repo.
 
 ### 3.1 Computation
 
-For each scrub cell (already a `cell_w`×`cell_h` JPEG, 480×270 here), compared
-with the previous cell of the same camera and tier:
+For each scrub cell, cropped from the published sheet image (decoded at half
+scale with JPEG `draft`), compared with the previous cell of the same camera
+and tier:
 
-1. Decode both to grayscale and box-downscale to `4·G_w × 4·G_h` (192×108). This
+1. Convert both to grayscale and box-downscale to `4·G_w × 4·G_h` (192×108). This
    is cheap, and averaging suppresses JPEG block noise.
 2. **Normalise global brightness.** Scale the previous frame so its mean
    matches the current one, which stops a cloud, sunrise, or IR switch from
@@ -97,16 +98,34 @@ with the previous cell of the same camera and tier:
    `global_jump_ratio` (default 1.4), mark the frame `global_change` and emit an
    empty grid. That's the equivalent of Frigate's `lightning_threshold`.
 3. `ImageChops.difference`, then for each threshold `T_k` in
-   `change.levels` (default `[12, 25, 50]` on 0–255), a `point()` binarisation.
+   `change.levels` (default `[20, 35, 60]` on 0–255), a `point()` binarisation.
 4. Box-resize each binary image to `G_w×G_h` (48×27). Each output pixel is the
    fraction of that cell's pixels over `T_k`.
 5. Cell value = the highest `k` (1..3) whose fraction ≥ `change.min_fraction`
-   (default 0.04), else 0. Two bits per cell.
+   (default 0.08, i.e. 2 of the 16 work pixels), else 0. Two bits per cell.
 
 All of this is **Pillow only**. No numpy or opencv; those stay optional extras.
-The cost is a few ms per frame (to be measured in step 1 of §10). At 12 cameras
-× 1 fps that's a small fraction of one core, versus the ffmpeg decode the
-generator already pays.
+
+**Measured (2026-12-01, step 1):** about 3 ms per frame for crop + compare, and
+4.6 ms per frame end to end with blob and rollup writes. That's roughly 6–7% of
+one core for 12 cameras at 1 fps, at reduced priority.
+
+**Why these defaults (measured on real sheets, day and night):**
+
+- **Threshold 12 measures JPEG noise.** With it, 87–100% of frames on every
+  camera read as changed.
+- **20 at `min_fraction` 0.08 is the quiet-camera floor.** Background change
+  drops to about 1% of daytime frames on alley-wide. gate-walkway still shows
+  26%, which is its pine tree: a noisy-cell case for §5.3, not a threshold
+  case.
+- **Real activity is still caught.** Across 69 sampled Frigate
+  person/car/animal events on four cameras, every event was flagged, along
+  with 82–100% of the frames inside them; the rest were moments when the
+  object stood still.
+- **crows-nest at night is noise from end to end** (city lights and IR grain,
+  on its 5 s tier). 92% of frames are changed even at threshold 20. That's the
+  `noise_dominated` case (§5.3), so it's reported rather than hidden by a
+  global threshold.
 
 **Grid shape follows the cell's aspect.** It is 48×27 for 16:9. For a 4:3
 camera (`crows-nest` detect 960×720, `stairway-*` 1280×960) it becomes 48×36,
@@ -119,31 +138,43 @@ skipping. A slow arrival (a car creeping in) still shows as small diffs across
 several frames. A parked car shows nothing after it parks, which is the desired
 behaviour for skipping.
 
-### 3.2 Where in the generator
+### 3.2 Where it runs (as built: a separate pass over published sheets)
 
-At sheet publication (`_publish_sheet_version`) for **decode tiers**, compute
-grids for the newly published cells in index order. Cell 0 of a sheet diffs
-against the last cell of the previous sheet of the same tier, if it exists and is
-contiguous (within `1.5 × interval`). Otherwise cell 0 is `basis: "none"`: no
-grid, and never treated as "changed". A recording gap therefore never fakes a
-change.
+**Not inside the generator.** The generator already fills its tick on a box
+shared with Frigate, and a sheet's cell store is deleted the moment the sheet
+fills (`_flush_sheet`). Instead, `marcellus scrub change` runs every minute
+from `contrib/marcellus-change.timer`, at `Nice=10` / `CPUWeight=20`, under its
+own lock (`<cache_dir>/.change.lock`), so it never contends with the
+generator's lock. It works from what the generator has **published**:
 
-**Derived and aged tiers** (scrub §5.8) are decimated, not decoded. Their grids
-are **pooled**: per cell, the max over the source tier's grids spanning
-`(prev_kept, this_kept]`. That's when the source grids exist; when a span was
-decode-backfilled with no finer grids, the generator falls back to a
-consecutive diff at the tier's own interval. The blob header records which
-(`basis: pooled | consecutive`), because "changed in the last 5 s" and "differs
-from 5 s ago" are not the same claim.
+- **What it picks up:** every sheet whose blob covers fewer cells than the
+  sheet's latest version, newest first, until `change.run_budget_s` (default
+  45 s) is spent. The live edge is therefore always served before any backlog.
+- **How it extends a sheet:** it crops the uncovered cells (and the one before
+  them) from the latest sheet image and appends their records. Records are
+  never rewritten, so the first N records are valid for every version of the
+  sheet with count N.
+- **Cell 0 of a sheet:** compared against the previous sheet's last cell when
+  the two are contiguous on the tier grid (within `interval / 2`) at the same
+  geometry. Otherwise it gets `STATUS_NO_BASIS`, permanently: no grid, never
+  treated as "changed". A recording gap therefore never fakes a change.
+- **A version swept mid-read:** a growing sheet's superseded version can be
+  deleted while the pass reads it. That's counted (`missing_sheet_files`) and
+  picked up next run.
 
-Grids are computed in the same tick, after the sheet is published, and never
-block the live edge. A grid that misses its tick is computed the next cycle. The
-sheet is served without one until then, and the `/change` index (§4.2) says so.
+**Tiers:** the decode tiers (1 s, 5 s) only, both with a **consecutive** diff.
+At 5 s, "differs from 5 s ago" can miss a 1–4 s blip. **Pooling** (per cell, the
+max over the 1 s grids the 5 s frame replaced) is deferred. The header's
+`flags` bit 0 is reserved for it. Derived tiers (60 s and coarser) get no grids;
+a diff a minute apart says nothing about "skip this frame".
 
 ### 3.3 Storage
 
-One binary blob per sheet version, next to the sheet, content-addressed the same
-way (`{start}-{interval}-{count}.chg`) and therefore immutable.
+**As built:** one blob per **sheet** (not per version), at
+`<cache_dir>/<camera>/<interval>/.change/<start>.chg.gz`, **gzipped on disk**,
+indexed by a `change_sheets` row holding how many records it has. Because
+records are append-only, the immutable URL `{start}-{interval}-{count}.chg`
+(§4.2) is served as the blob's first `count` records (`change.truncate`).
 
 ```
 header (little-endian, 16 bytes):
@@ -156,18 +187,18 @@ header (little-endian, 16 bytes):
   flags   u16  (bit0: pooled basis)
   reserved u32
 then `count` records:
-  status  u8   0 = ok, 1 = no basis (first frame / gap), 2 = global_change
+  status  u8   bits 0-1: 0 = ok, 1 = no basis (first frame / gap),
+               2 = global_change; bit 7: night regime
   score   u8   max level present (0..3), for cheap scans
   hot     u16  number of cells at level >= 1
   grid    ceil(grid_w*grid_h*2/8) bytes, 2 bits per cell, row-major
 ```
 
-At 48×27: 324 bytes of grid plus 4 bytes of record header per frame. Served
-`Content-Encoding: gzip`. Static frames are all zeros and compress to almost
-nothing. **Estimate (to verify in §10 step 1):** about 336 MB/day raw for the
-1 s tier across 12 cameras, and well under 100 MB/day on disk after compression,
-next to a scrub cache that is 92 GB today. Retention follows the sheet: pruning a
-sheet prunes its `.chg`.
+At 48×27: 324 bytes of grid plus 4 bytes of record header per frame raw.
+**Measured gzipped:** 7 bytes per frame on crows-nest and 33 on gate-walkway (the
+busy tree). That's about 40 MB/day for the fleet, next to a scrub cache that is
+92 GB today. Retention follows the sheet: each run deletes the blobs whose sheet
+rows are gone, then old rollup hours, then stale temp files.
 
 **Rollups for tuning (§7) must outlive the scrub cache.** A new
 `change_rollup` table holds one row per camera × hour × light regime. Its
@@ -438,13 +469,14 @@ Before apply, the Masks tab shows, per proposal:
 ## 8. Config additions (`config.py`)
 
 ```yaml
-change:
-  enabled: true
+change:                    # as built in step 1
+  enabled: false           # opt-in; also enable contrib/marcellus-change.timer
   grid_w: 48               # grid_h derived from cell aspect
-  levels: [12, 25, 50]     # diff thresholds on 0-255, after brightness normalisation
-  min_fraction: 0.04       # share of a cell's pixels over T_k for the cell to count
+  levels: [20, 35, 60]     # diff thresholds on 0-255, after brightness normalisation
+  min_fraction: 0.08       # share of a cell's pixels over T_k for the cell to count
   global_jump_ratio: 1.4
   rollup_retention_days: 120
+  run_budget_s: 45         # per `scrub change` run (timer fires every minute)
 noise:
   max_share: 0.25
   max_cover: 0.6
@@ -483,9 +515,7 @@ tuning:
 ## 10. Build order
 
 1. **Grid computation + `.chg` blobs + rollup**, behind `change.enabled`.
-   Measure per-frame CPU and real bytes/day, and correct the §3.3 estimates in
-   this doc. Check level and `min_fraction` defaults against a day and a night
-   from crows-nest, gate-walkway and alley-wide.
+   Measured and defaults chosen: §3.1, §3.3.
 2. **`/v1/scrub/{cam}/change`, `/v1/condensed`, `/v1/motion/{cam}/noise`**,
    capabilities, fixtures. Hand the §6 contract to the Elsinore repo.
 3. **`/v1/motion/{cam}/heatmap`** fallback.
