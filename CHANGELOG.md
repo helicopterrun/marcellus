@@ -33,6 +33,23 @@ may change behaviour). Numbers are pull requests.
 
 ### Added
 
+- **Apply, disable, enable and remove motion masks from `/tuning/masks`.** Step
+  5 of docs/motion-visibility-spec.md, behind `tuning.apply_enabled`, which is
+  off by default.
+  - **How it writes:** through Frigate's own `PUT /api/config/set`, the
+    mask editor's path. It writes config.yml in place, validates, and applies
+    live with no restart.
+  - **Before each write:**
+    - the proposal is recomputed from fresh data and must be unchanged;
+    - the camera's live motion settings must match config.yml, or a
+      live-only tweak would be reverted;
+    - a copy of config.yml is saved to `tuning.backup_dir`.
+  - **After it:** the file is read back to confirm, and the change is recorded
+    in a new `tuning_actions` table.
+  - **Follow-up:** after `tuning.followup_h` (24 h), motion and tracked
+    objects are compared before and after. A warning appears if objects fell
+    or motion didn't; nothing is undone automatically.
+  - **No git commit** of Frigate's config.
 - **Masks tab (`/tuning/masks`): motion-mask proposals, read-only.** Step 4 of
   docs/motion-visibility-spec.md.
   - **What it proposes:** areas the change grids show changing all the time,

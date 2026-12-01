@@ -11,8 +11,9 @@ time where Frigate never tracks anything. Foliage in the wind, sky, flickering
 lights and moving shadows all wake up Frigate's detector without ever giving it
 something to find. A motion mask tells Frigate to ignore motion there.
 
-The page only suggests. It never changes Frigate's config; each proposal shows
-the lines to add yourself.
+Each proposal shows the config lines to add yourself. With
+`tuning.apply_enabled` on, it can also be applied from the page, and later
+disabled, re-enabled or removed there (see *Applying*).
 
 ## How a proposal is made
 
@@ -67,6 +68,37 @@ guarded.
 - **Each proposal** lists its size, how much of the camera's day and night
   change it accounts for, and the config lines to add.
 
+## Applying
+
+**Apply to Frigate** adds the proposal to the camera's `motion: mask:` through
+Frigate's own config API, the same path Frigate's mask editor uses. Frigate
+checks the whole config, writes `config.yml` in place, and puts the new mask
+into effect without a restart. The mask is named `marcellus_<n>`.
+
+Before writing, marcellus:
+
+- recomputes the proposal from fresh data, and refuses if it changed since the
+  page loaded (for example, a person was seen there in the meantime);
+- checks the camera's live motion settings match `config.yml`, and refuses if
+  not. Frigate reloads the motion settings from the file, so a threshold
+  changed live and never saved would quietly snap back;
+- saves a copy of `config.yml` to `tuning.backup_dir`.
+
+Afterwards it reads `config.yml` back to confirm the mask is there, and lists the
+change under **Applied from this page**, with its backup file. From there you
+can **Disable** it (it stays in the config, switched off), **Enable** it again,
+or **Remove** it. Nothing is ever undone automatically.
+
+**The follow-up.** After `tuning.followup_h` hours, the page compares the same
+span before and after the change: Frigate's motion per recorded second, and
+tracked objects of the guarded labels.
+
+- A warning appears if tracked objects fell by 30% or more, because the mask
+  may be hiding something.
+- A warning also appears if Frigate's motion didn't go down at all.
+
+Either way, deciding what to do about it is yours.
+
 ## Configuration
 
 The `tuning:` config section:
@@ -76,6 +108,9 @@ The `tuning:` config section:
 - `guard_min_events` — sightings of a guarded label that guard a cell (default 2). One sighting at or above that label's score threshold in Frigate's `objects.filters` is enough on its own.
 - `guard_dilate_cells` — how far guarded cells are grown in every direction (default 1).
 - `extra_guard_labels` — labels to guard on every camera on top of person, car, motorcycle, bicycle and the camera's own tracked list (default none).
+- `apply_enabled` — show the Apply, Disable, Enable and Remove buttons, which write Frigate's config (default off).
+- `backup_dir` — where `config.yml` is copied before every write (default: a `frigate-config-backups` folder next to the sidecar database).
+- `followup_h` — hours after an apply before the follow-up is measured (default 24).
 
 ## Limits
 

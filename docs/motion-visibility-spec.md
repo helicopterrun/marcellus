@@ -4,7 +4,7 @@ banner:
   content: "Design note: written alongside the code and may lag behind it. The <a href=\"/marcellus/guide/welcome/\">guide</a> describes current behavior."
 ---
 
-**Status:** design spec (2026-12-01). Steps 1–4 are built: §3, §4, and §7's read-only proposals (§7.1–7.3, 7.5). §5 is client notes; apply (§7.6) and threshold trials (§7.4) are not built. Companion to `scrub-cache-and-proxy-spec.md`;
+**Status:** design spec (2026-12-01). Steps 1–5 are built: §3, §4, and §7's proposals and apply (§7.1–7.3, 7.5, 7.6). §5 is client notes; threshold trials (§7.4) are not built. Companion to `scrub-cache-and-proxy-spec.md`;
 everything here inherits its §1 non-negotiables (one base URL, optional always,
 `/v1`-versioned, honest data) and its §4.0 contract hygiene. Section references
 of the form "scrub §x" point at that document.
@@ -603,42 +603,75 @@ restart) as a guided experiment:
 - **Page cost:** 1–5 s per camera (the preview replays 24 h of grids and 7 days
   of heatmaps), cached 5 minutes.
 
-### 7.6 Apply, undo, audit
+### 7.6 Apply, undo, audit (as built, step 5)
 
-- **Apply** = `PUT {frigate.base_url}/api/config/set` with
-  ```json
-  { "requires_restart": 0,
-    "update_topic": "config/cameras/<camera>/motion",
-    "config_data": { "cameras": { "<camera>": { "motion": { "mask": {
-      "marcellus_<id>": { "coordinates": "x1,y1,...", "enabled": true,
-                          "friendly_name": "marcellus: <reason>" } } } } } } }
-  ```
-  This is Frigate 0.18's own path, the one its UI mask editor uses. It takes
-  Frigate's file lock, validates the whole config (and restores the old file if
-  validation fails), writes YAML in place (safe with the single-file bind mount,
-  unlike `sed -i`), and publishes the live update, so **no restart**. Verified
-  in the 0.18.2 source (`frigate/api/app.py::config_set`, `CameraConfigUpdateEnum.motion`
-  "includes motion and motion masks").
-- **Before apply**, marcellus copies `frigate.config_path` to
-  `/opt/marcellus/backups/frigate-config/<ts>-<camera>.yml` and re-runs the guard
-  on fresh data. If the guard now fails, nothing is applied.
-- **Undo** = the same call setting `enabled: false` (one tap; the entry stays for
-  the record). "Remove" deletes the key.
-- **Audit:** table `tuning_actions(id, ts, camera, kind, payload_json,
-  preview_json, applied_by, undone_ts)`. Masks marcellus writes are named
-  `marcellus_*` and never touch user-named masks.
-- **Follow-up check** 24 h after apply: actual motion rate change versus
-  predicted, and objects tracked versus the same window a week before. A
-  mismatch shows a banner on the Masks tab. It is a notice, never an automatic
-  undo.
-- **Auth:** the apply endpoint is a `POST` under the auth-gated `/tuning` pages.
-  It is **not** reachable through the `/v1` proxy, and it is not under any
-  `EXEMPT_PREFIXES`. Marcellus calls Frigate's internal `:5000` port (admin
-  without credentials), so this endpoint is the only gate. That's the #187
-  lesson: proxied app traffic must never inherit marcellus's own Frigate
-  privileges.
-- Gated by `tuning.apply_enabled` (default **false**; turned on for this
-  deployment by config).
+`analysis/mask_apply.py`, behind `tuning.apply_enabled` (default **false**).
+
+- **Routes:**
+  - `POST /tuning/masks/apply` `{camera, proposal, coordinates}`
+  - `POST /tuning/masks/actions/{id}` `{state: active|disabled|removed}`
+
+  Both are JSON, under the auth-gated `/tuning` pages and never `/v1`. They
+  follow the repo's admin-POST convention: auth middleware plus a
+  `SameSite=Lax` session, with no CSRF token.
+- **The write** is `FrigateClient.set_motion_masks`: `PUT
+  {frigate.base_url}/api/config/set` with `requires_restart: 0`,
+  `update_topic: config/cameras/<camera>/motion`, and `config_data` carrying
+  only the named masks.
+- **Checked against Frigate 0.18.2's source:**
+  - `config_data` is flattened to leaf keys, so `{enabled: false}` touches
+    only that field.
+  - A `None` value becomes `""`, which `update_yaml` deletes.
+  - The file is written with `open(path, "w")`, in place, which is safe for
+    the single-file bind mount `/opt/frigate/config.yml → /config/config.yml`.
+  - Validation failure restores the old text.
+  - `update_topic` publishes the camera's motion section live, with no
+    restart.
+  - The only other refusal path guards go2rtc streams.
+- **Before every write** (apply, disable, enable, remove):
+  - `tuning.apply_enabled` must be on.
+  - *(apply only)* `propose()` is re-run on fresh data, and the proposal with
+    that id must have exactly the coordinates the page showed. So the guard
+    runs again at apply time. Otherwise `409 proposal_changed`.
+  - **The camera's live motion settings** (`threshold`, `contour_area`,
+    `improve_contrast`, `lightning_threshold` from `GET /api/config`) **must
+    equal config.yml's**, or `409 runtime_motion_differs`. Frigate publishes
+    the section as parsed from YAML, so a value set live over MQTT and never
+    saved (the motion-tuning loop does this) would silently revert. On
+    2026-12-01 every camera matched.
+  - A copy of config.yml goes to `tuning.backup_dir`, by default
+    `<sidecar db dir>/frigate-config-backups/<UTC stamp>-<camera>.yml`.
+- **Naming:** masks are named `marcellus_<n>`, the lowest `n` not already
+  used by any mask on the camera (enabled or not). Their friendly name is
+  `marcellus: always-changing area (<proposal id>)`. User-named masks are
+  never touched.
+- **After the write:** config.yml is read back.
+  - A mask that isn't there with the right coordinates (or, on
+    disable/enable/remove, isn't in the expected state) is `502
+    not_verified`, naming the backup.
+  - Frigate refusing is `502 frigate_refused`.
+  - Neither case records an action.
+- **No git commit**, unlike `/annotation-offset/apply-config`. `/opt/frigate`
+  is a git repo, but on 2026-12-01 its config.yml held ~400 lines of
+  uncommitted edits, which a `git add config.yml && git commit` would sweep
+  into an unrelated commit. The backup and the audit row are the trail.
+- **Audit:** `tuning_actions(id, ts, camera, kind='mask', masks, payload,
+  preview, backup_path, state, state_ts, followup, applied_by)`. Rows are
+  never deleted, and `state` moves between `active`, `disabled` and
+  `removed`. Removed is final.
+- **Follow-up:** once `tuning.followup_h` (24) hours have passed, the page
+  measures the same span before vs after the apply and stores the result on
+  the row the first time.
+  - *What it measures:* Frigate's motion per recorded second
+    (`SUM(motion)/SUM(duration)` from `recordings`), and tracked objects of
+    the guarded labels.
+  - *`objects_down`:* objects fell by 30% or more, with at least 5 before.
+  - *`motion_not_down`:* motion did not fall at all.
+
+  These show as warnings. **Nothing is ever undone automatically.**
+- **Caching:** the page cache (5 min, keyed by URL) is bypassed after a write
+  by reloading with a `t=` parameter. A stale cached page can only offer an
+  apply that the fresh-data check then refuses.
 
 ## 8. Config additions (`config.py`)
 
@@ -662,7 +695,10 @@ tuning:                    # as built in step 4 (read-only proposals)
   guard_min_events: 2
   guard_dilate_cells: 1
   extra_guard_labels: []
-  # step 5 will add: apply_enabled (default false), trial_h (24)
+  apply_enabled: false     # step 5: one-tap apply / disable / enable / remove
+  backup_dir: null         # default <sidecar db dir>/frigate-config-backups
+  followup_h: 24
+  # threshold trials (§7.4) would add trial_h
 ```
 
 `change.cameras` is not separate: grids follow `scrub.cameras`.

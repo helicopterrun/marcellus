@@ -12,8 +12,11 @@
     Areas a camera sees changing all the time with nothing Frigate ever tracks there,
     such as foliage in the wind, sky or shadows, are candidates for a motion mask.
     Anywhere a person, vehicle or this camera's own tracked objects have been seen,
-    and every zone you've drawn, is ruled out. This page only suggests; nothing is
-    changed in Frigate.
+    and every zone you've drawn, is ruled out.
+    {% if tuning.apply_enabled %}Applying a proposal adds it to Frigate's config through Frigate's
+    own config API, takes effect without a restart, and can be disabled or removed again here.
+    {%- else %}This page only suggests; nothing is changed in Frigate
+    (<code>tuning.apply_enabled</code> is off).{% endif %}
   </p>
 
   {% if not enabled %}
@@ -155,6 +158,15 @@
             {{ (share * 100)|round(1) }}% of the {{ reg }} change{{ ', ' if not loop.last }}
           {% endfor %}
         </p>
+        {% if tuning.apply_enabled %}
+        <div class="mk-actions">
+          <button type="button" class="btn mk-apply" data-camera="{{ camera }}" data-proposal="{{ p.id }}"
+                  data-coordinates='{{ p.coordinates|tojson|forceescape }}'>Apply to Frigate</button>
+          <span class="mk-msg" role="status"></span>
+        </div>
+        {% endif %}
+        <details class="mk-yaml-wrap"{% if not tuning.apply_enabled %} open{% endif %}>
+        <summary>Config lines</summary>
         <pre class="mk-yaml">cameras:
   {{ camera }}:
     motion:
@@ -165,15 +177,59 @@
           enabled: true
           coordinates: "{{ coords }}"
 {%- endfor %}</pre>
+        </details>
       </article>
       {% endfor %}
     </div>
+    {% if not tuning.apply_enabled %}
     <p class="pp-lede">To try one, add it under the camera's <code>motion: mask:</code> in Frigate's config
-      (or draw the same shape in Frigate's mask editor), then watch the Motion tab. Applying from
-      this page is a later step.</p>
+      (or draw the same shape in Frigate's mask editor), then watch the Motion tab.</p>
+    {% endif %}
   {% elif r.status == 'ok' %}
     <div class="pp-empty">Nothing to propose. Every always-changing area here is somewhere
       objects have been seen or inside a zone, or it is smaller than {{ tuning.min_component_cells }} cells.</div>
+  {% endif %}
+
+  {% if view.actions %}
+  <h2 class="section-h">Applied from this page</h2>
+  <div class="mk-cards">
+    {% for a in view.actions %}
+    {% set f = a.followup %}
+    <article class="mk-card{{ ' mk-card-removed' if a.state == 'removed' }}">
+      <header>
+        <b>{{ a.masks|join(', ') }}</b>
+        <span class="pp-stat{{ ' pp-stat-bad' if a.state != 'active' }}"><span class="pp-dot"></span>{{ a.state }}</span>
+        <span class="pp-n">applied <time data-ts="{{ a.ts }}" data-fmt="ago">{{ fmt_ts(a.ts) }}</time></span>
+      </header>
+      {% if a.state != 'removed' %}
+      <p class="mk-card-body">
+        {% if f %}
+          After {{ f.hours|int }} h, same span before vs after:
+          Frigate motion {% if f.before.motion_rate is not none and f.after.motion_rate is not none and f.before.motion_rate > 0 %}
+            <b>{{ '%+.0f'|format((f.after.motion_rate / f.before.motion_rate - 1) * 100) }}%</b>{% else %}<b>n/a</b>{% endif %},
+          tracked objects <b>{{ f.before.objects }} → {{ f.after.objects }}</b>.
+          {% if 'objects_down' in f.check %}<br><b class="pp-err">Fewer tracked objects than before: check the mask isn't hiding something.</b>{% endif %}
+          {% if 'motion_not_down' in f.check %}<br><b class="pp-err">Frigate's motion did not go down.</b>{% endif %}
+        {% else %}
+          Follow-up after {{ tuning.followup_h|int }} h: Frigate motion and tracked objects, before vs after.
+        {% endif %}
+      </p>
+      {% if tuning.apply_enabled %}
+      <div class="mk-actions">
+        {% if a.state == 'active' %}
+        <button type="button" class="btn btn-neutral mk-state" data-action="{{ a.id }}" data-state="disabled">Disable</button>
+        {% else %}
+        <button type="button" class="btn mk-state" data-action="{{ a.id }}" data-state="active">Enable</button>
+        {% endif %}
+        <button type="button" class="btn btn-neutral mk-state" data-action="{{ a.id }}" data-state="removed">Remove</button>
+        <span class="mk-msg" role="status"></span>
+      </div>
+      {% endif %}
+      {% endif %}
+      <p class="pp-n" title="config.yml as it was just before this change">backup: {{ a.backup_path }}</p>
+    </article>
+    {% endfor %}
+  </div>
   {% endif %}
   {% endif %}
 </main>

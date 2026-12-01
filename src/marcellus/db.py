@@ -158,6 +158,25 @@ CREATE TABLE IF NOT EXISTS change_sheets (
     PRIMARY KEY (camera, start_ts, interval_s)
 );
 
+-- Motion masks marcellus wrote to Frigate from /tuning/masks (motion spec §7.6).
+-- One row per apply; `masks` is the JSON list of mask names it created;
+-- `state` is 'active' | 'disabled' | 'removed'. Never deleted: the audit trail.
+CREATE TABLE IF NOT EXISTS tuning_actions (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    ts             REAL NOT NULL,
+    camera         TEXT NOT NULL,
+    kind           TEXT NOT NULL,             -- 'mask'
+    masks          TEXT NOT NULL,             -- JSON list of mask names
+    payload        TEXT NOT NULL,             -- JSON: name -> coordinates
+    preview        TEXT,                      -- JSON: the preview at apply time
+    backup_path    TEXT,
+    state          TEXT NOT NULL DEFAULT 'active',
+    state_ts       REAL,
+    followup       TEXT,                      -- JSON, once measured
+    applied_by     TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_tuning_actions_cam ON tuning_actions(camera, ts);
+
 -- Hourly per-cell change counts, kept past scrub retention for tuning (§7).
 -- `counts` is little-endian uint16[levels][grid_h*grid_w]: frames whose cell
 -- was at >= that level. `frames` counts STATUS_OK frames only; the other two
