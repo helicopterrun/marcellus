@@ -931,6 +931,19 @@ class ChangeSection(BaseModel):
     rollup_retention_days: int = Field(default=120, ge=1)
     # Wall-clock budget for one `scrub change` run; the timer fires every minute.
     run_budget_s: float = Field(default=45.0, gt=0.0)
+    # Noise suppression for /v1/condensed (spec §5.3): a cell is noisy in a
+    # regime (day/night) when it changed in more than `noise_max_share` of that
+    # regime's frames over the trailing `noise_window_d` days. A camera whose
+    # noisy cells cover more than `noise_max_cover` of the frame is reported
+    # `noise_dominated` -- a threshold problem, not something to hide.
+    # 0.10 measured 2026-12-01: catches wind-blown foliage on five cameras
+    # (busiest cells 13-71% of frames) while a street's traffic (top cell 4%)
+    # and a walkway's people stay counted.
+    noise_max_share: float = Field(default=0.10, gt=0.0, le=1.0)
+    noise_max_cover: float = Field(default=0.6, gt=0.0, le=1.0)
+    noise_window_d: int = Field(default=7, ge=1)
+    # Longest window /v1/condensed scans in one request.
+    condensed_max_span_s: float = Field(default=172800.0, gt=0.0)
 
     @field_validator("levels")
     @classmethod

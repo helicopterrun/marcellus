@@ -33,6 +33,23 @@ may change behaviour). Numbers are pull requests.
 
 ### Added
 
+- **Change grids, a condensed timeline and a noise map under `/v1`** (step 2
+  of docs/motion-visibility-spec.md):
+  - **`GET /v1/scrub/{camera}/change`** indexes the grid blobs for a window,
+    keyed like the sheets they describe, and lists not-yet-gridded spans as
+    `missing`.
+  - **`GET /v1/scrub/{camera}/change/{start}-{interval}-{count}.chg`** serves
+    one blob. It is immutable and gzipped to clients that accept it.
+  - **`GET /v1/condensed/{camera}`** returns `change` / `static` / `unknown`
+    runs that tile the window. `unknown` is never shown as `static`. Options:
+    `region`, `level`, `min_cells`, `ignore_noisy`, `pad_s` and `merge_gap_s`.
+    Windows are capped at `change.condensed_max_span_s`.
+  - **`GET /v1/motion/{camera}/noise`** is the per-cell, per-regime change
+    share that `ignore_noisy` uses. A cell is noisy above
+    `change.noise_max_share`, default 0.10.
+  - **Capabilities** gain `change`, `condensed` and `motion.noise`.
+  - **Contract fixtures:** new fixtures for the three JSON endpoints, and
+    `capabilities.json` is regenerated. Additive.
 - **Per-frame change grids over the scrub cache** (step 1 of
   docs/motion-visibility-spec.md). A new `marcellus scrub change` command, run
   every minute by `contrib/marcellus-change.service` / `.timer` at low

@@ -295,6 +295,17 @@ async def capabilities(request: Request) -> dict[str, Any]:
             "intervals": intervals,
             "cells": settings.scrub.enabled,
         },
+        # Change grids + condensed timeline (docs/motion-visibility-spec.md
+        # §4). Additive; both blocks are absent on older sidecars.
+        "change": {
+            "enabled": settings.change.enabled,
+            "grid_w": settings.change.grid_w,
+            "levels": len(settings.change.levels),
+        },
+        "condensed": {
+            "enabled": settings.change.enabled,
+            "max_span_s": settings.change.condensed_max_span_s,
+        },
         "proxy": {"enabled": settings.proxy.enabled},
         "push": {
             "enabled": settings.push.enabled,
@@ -317,7 +328,7 @@ async def capabilities(request: Request) -> dict[str, Any]:
         # `/v1/motion` may carry the absolute series (`rate`, `recorded`,
         # `rate_reference`, `rate_unit`; §4.6). Best-effort per response, so
         # a client still checks for the keys. Additive.
-        "motion": {"rate": True},
+        "motion": {"rate": True, "noise": settings.change.enabled},
         # `/v1/highlights` items carry `id` (and `severity` when known).
         # Additive; the whole `highlights` block is absent on older sidecars.
         "highlights": {"id": True, "severity": True},

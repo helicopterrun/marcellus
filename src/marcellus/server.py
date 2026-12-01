@@ -37,6 +37,7 @@ from marcellus.push.mqtt import MqttReviewSubscriber, compute_backoff
 from marcellus.push.transport import AutoTransport, LogTransport, PushTransport, RelayTransport
 from marcellus.push.unifi_protect import ProtectRingSubscriber
 from marcellus.routes import analysis as analysis_routes
+from marcellus.routes import change as change_routes
 from marcellus.routes import debug as debug_routes
 from marcellus.routes import encounters as encounters_routes
 from marcellus.routes import enrich as enrich_routes
@@ -953,6 +954,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(wildlife_routes.router)
     app.include_router(enrich_routes.router)
     app.include_router(toybox_routes.router)
+    app.include_router(change_routes.router)
     app.include_router(scrub_routes.router)
     app.include_router(search_routes.router)
     app.include_router(push_routes.router)
