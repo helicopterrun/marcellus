@@ -1,8 +1,10 @@
 {
   "change": {
+    "activity": false,
     "enabled": false,
     "grid_w": 48,
-    "levels": 3
+    "levels": 3,
+    "sheet_fields": false
   },
   "condensed": {
     "enabled": false,

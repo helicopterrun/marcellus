@@ -1597,6 +1597,97 @@ def _build_v1_motion_heatmap() -> dict[str, Any]:
         body: dict[str, Any] = resp.json()
         return body
 
+
+def _build_v1_change_blob() -> dict[str, Any]:
+    """The `.chg` binary format, byte for byte (motion spec §3.3).
+
+    A deliberately tiny 5x3 grid: 15 cells pack into 4 grid bytes with the
+    last byte only three-quarters used, which is where a 2-bit decoder's
+    off-by-one would show. Records cover no basis, an ok day frame with every
+    level in every bit position, a global change at night, an ok night frame
+    whose only change is the very last cell, and an all-zero ok frame.
+    `decoded.records[i].grid_hex` is that record's raw grid bytes.
+    """
+    import base64
+
+    from marcellus.scrub import change as change_mod
+
+    gw, gh = 5, 3
+    cells_day = bytes([0, 1, 2, 3, 3, 2, 1, 0, 1, 1, 0, 0, 2, 0, 3])
+    cells_last = bytes([0] * 14 + [3])
+    records = [
+        change_mod.Record(change_mod.STATUS_NO_BASIS, False, b""),
+        change_mod.Record(change_mod.STATUS_OK, False, cells_day),
+        change_mod.Record(change_mod.STATUS_GLOBAL_CHANGE, True, b""),
+        change_mod.Record(change_mod.STATUS_OK, True, cells_last),
+        change_mod.Record(change_mod.STATUS_OK, False, bytes(gw * gh)),
+    ]
+    blob = change_mod.encode(records, gw, gh, 3)
+    assert change_mod.decode(blob).records == records
+    size = change_mod.record_size(gw, gh)
+    names = {0: "ok", 1: "no_basis", 2: "global_change"}
+    decoded = []
+    for i, r in enumerate(records):
+        off = change_mod.HEADER_SIZE + i * size
+        decoded.append({
+            "status_byte": blob[off],
+            "status": r.status,
+            "status_name": names[r.status],
+            "night": r.night,
+            "score": r.score,
+            "hot": r.hot,
+            "grid_hex": blob[off + change_mod.RECORD_HEAD_SIZE : off + size].hex(),
+            "cells": list(r.cells) if r.status == change_mod.STATUS_OK else None,
+        })
+    return {
+        "description": (
+            "Motion-visibility change-grid blob (.chg), raw (the HTTP response is this, "
+            "optionally gzip transfer-encoded). Little-endian. Header 16 bytes: magic 'MCHG', "
+            "version u8, grid_w u8, grid_h u8, levels u8, count u16, flags u16, reserved u32. "
+            "Then count records of 4 + ceil(grid_w*grid_h/4) bytes: status u8 (bits 0-1 "
+            "status, bit 7 night), score u8, hot u16, then 2 bits per cell row-major: "
+            "level(i) = (grid[i >> 2] >> ((i & 3) * 2)) & 3. Grid bytes are zero and "
+            "meaningless unless status is ok (0)."
+        ),
+        "blob_base64": base64.b64encode(blob).decode(),
+        "blob_length": len(blob),
+        "record_size": size,
+        "decoded": {
+            "magic": "MCHG",
+            "version": 1,
+            "grid_w": gw,
+            "grid_h": gh,
+            "levels": 3,
+            "count": len(records),
+            "flags": 0,
+            "records": decoded,
+        },
+    }
+
+
+def _build_v1_scrub_activity() -> dict[str, Any]:
+    with tempfile.TemporaryDirectory() as td:
+        client = _change_fixture_env(Path(td))
+        resp = client.get(
+            "/v1/scrub/doorbell/activity",
+            params={"start": _CHG_START, "end": _CHG_START + 30},
+        )
+        assert resp.status_code == 200, resp.text
+        body: dict[str, Any] = resp.json()
+        return body
+
+
+def _build_v1_scrub_sheets_with_change() -> dict[str, Any]:
+    with tempfile.TemporaryDirectory() as td:
+        client = _change_fixture_env(Path(td))
+        resp = client.get(
+            "/v1/scrub/doorbell/sheets",
+            params={"start": _CHG_START, "end": _CHG_START + 200},
+        )
+        assert resp.status_code == 200, resp.text
+        body: dict[str, Any] = resp.json()
+        return body
+
 #: fixture filename -> zero-arg builder. MANIFEST.json is derived, not built.
 FIXTURE_BUILDERS: dict[str, Callable[[], dict[str, Any]]] = {
     "la_content_state.json": _build_la_content_state,
@@ -1625,6 +1716,9 @@ FIXTURE_BUILDERS: dict[str, Callable[[], dict[str, Any]]] = {
     "v1_condensed.json": _build_v1_condensed,
     "v1_motion_noise.json": _build_v1_motion_noise,
     "v1_motion_heatmap.json": _build_v1_motion_heatmap,
+    "v1_change_blob.json": _build_v1_change_blob,
+    "v1_scrub_activity.json": _build_v1_scrub_activity,
+    "v1_scrub_sheets_with_change.json": _build_v1_scrub_sheets_with_change,
     "v1_highlights.json": _build_v1_highlights,
     "v1_events_search.json": _build_v1_events_search,
     "v1_events_related.json": _build_v1_events_related,

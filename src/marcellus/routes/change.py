@@ -19,6 +19,7 @@ while `change.enabled` is off, and `/v1/capabilities` says so up front.
 from __future__ import annotations
 
 import asyncio
+import base64
 import gzip
 import sqlite3
 import time
@@ -30,6 +31,7 @@ from fastapi import APIRouter, HTTPException, Query, Request, Response
 
 from marcellus import db
 from marcellus.models.wire import (
+    ActivityResponse,
     ChangeGridsResponse,
     CondensedResponse,
     HeatmapResponse,
@@ -176,6 +178,67 @@ async def change_blob(camera: str, spec: str, request: Request) -> Response:
     else:
         body = raw
     return Response(content=body, media_type="application/octet-stream", headers=headers)
+
+
+@router.get("/scrub/{camera}/activity", responses={200: {"model": ActivityResponse}})
+async def change_activity(
+    camera: str, start: float, end: float, request: Request, interval: float | None = None
+) -> Any:
+    """Per-frame "how much changed" for long spans: each gridded frame's
+    4-byte record head (status/night, score, hot) without its grid -- ~1% of
+    the blob bytes. The full grid is only needed for the frame on screen."""
+    settings = _require_enabled(request)
+    _require_window(start, end)
+    await _require_known_camera(request, camera)
+    cache_dir = Path(settings.scrub.cache_dir)
+
+    def _run(conn: Any) -> dict[str, Any] | None:
+        iv = interval if interval is not None else condensed.choose_interval(
+            conn, camera, start, end, max_frames=condensed.MAX_ACTIVITY_FRAMES
+        )
+        if iv is None:
+            finest = condensed.choose_interval(conn, camera, start, end)
+            if finest is None:
+                return None
+            raise _bad_range(
+                f"only the {finest:g} s tier has grids for this window, and it needs more "
+                f"than {condensed.MAX_ACTIVITY_FRAMES} frames; narrow the window"
+            )
+        if (end - start) / iv > condensed.MAX_ACTIVITY_FRAMES:
+            raise _bad_range(
+                f"window needs more than {condensed.MAX_ACTIVITY_FRAMES} frames at "
+                f"interval={iv:g}; narrow it or ask for a coarser interval"
+            )
+        runs, missing = condensed.activity(conn, cache_dir, camera, iv, start, end)
+        geo = conn.execute(
+            "SELECT grid_w, grid_h FROM change_sheets WHERE camera = ? AND interval_s = ? "
+            "ORDER BY start_ts DESC LIMIT 1",
+            (camera, iv),
+        ).fetchone()
+        if not runs and not missing:
+            return None
+        return {
+            "camera": camera,
+            "interval": iv,
+            "grid_w": geo["grid_w"] if geo else 0,
+            "grid_h": geo["grid_h"] if geo else 0,
+            "format": "status:u8,score:u8,hot:u16le",
+            "runs": [
+                {"start": r["start"], "count": r["count"],
+                 "heads": base64.b64encode(bytes(r["heads"])).decode()}
+                for r in runs
+            ],
+            "missing": missing,
+        }
+
+    async with _scan_sem:
+        body = await db.with_sidecar(settings.sidecar.db_path, _run)
+    if body is None:
+        raise _not_generated("no change grids cover this window")
+    ActivityResponse.model_validate(body)
+    response = _etagged(request, body)
+    response.headers["Cache-Control"] = "no-cache"
+    return response
 
 
 def _parse_regions(values: list[str]) -> list[tuple[float, float, float, float]]:

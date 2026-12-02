@@ -33,6 +33,18 @@ may change behaviour). Numbers are pull requests.
 
 ### Added
 
+- **For Elsinore's reel (motion visibility):**
+  - **`GET /v1/scrub/{camera}/activity`:** each gridded frame's 4-byte record
+    head (status/night, score, hot) for long spans. 48 h at 1 s is ~166 KB
+    gzipped, against ~58 MB of full grid files.
+  - **`/sheets` entries** carry `change_count` / `change_url` when change grids
+    are on.
+  - **Capabilities:** `change.activity`, `change.sheet_fields`.
+  - **New contract fixtures:**
+    - `v1_change_blob.json`: a golden `.chg` blob with its byte-level
+      decoding.
+    - `v1_scrub_activity.json`.
+    - `v1_scrub_sheets_with_change.json`.
 - **Apply, disable, enable and remove motion masks from `/tuning/masks`.** Step
   5 of docs/motion-visibility-spec.md, behind `tuning.apply_enabled`, which is
   off by default.

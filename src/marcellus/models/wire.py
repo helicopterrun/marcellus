@@ -139,6 +139,10 @@ class ChangeCapabilities(_Wire):
     enabled: bool
     grid_w: int
     levels: int
+    #: `/v1/scrub/{camera}/activity` (per-frame record heads) is served.
+    activity: bool = False
+    #: `/sheets` entries carry `change_count` / `change_url`.
+    sheet_fields: bool = False
 
 
 class CondensedCapabilities(_Wire):
@@ -194,6 +198,12 @@ class SheetItem(_Wire):
     cell_w: int
     cell_h: int
     count: int
+    #: With change grids enabled, on decode-tier sheets: how many of this
+    #: sheet's frames have a grid (can trail `count` for up to a minute), and
+    #: the blob for them when there is at least one. Absent on derived tiers
+    #: and on sidecars without change grids.
+    change_count: int | None = None
+    change_url: str | None = None
 
 
 class SheetsResponse(_Wire):
@@ -228,6 +238,31 @@ class ChangeGridsResponse(_Wire):
     camera: str
     grids: list[ChangeGridItem]
     #: Spans of published sheets that have no grid yet.
+    missing: list[ChangeSpan]
+
+
+# --------------------------------------------------------------------------
+# /v1/scrub/{camera}/activity  (motion spec §4.2a) -- validate-then-return
+# --------------------------------------------------------------------------
+
+
+class ActivityRun(_Wire):
+    #: Frames contiguous on the tier grid: frame k is at start + k*interval.
+    start: float
+    count: int
+    #: base64 of `count` 4-byte record heads, exactly as in the blob:
+    #: status u8 (bits 0-1 status, bit 7 night), score u8, hot u16 LE.
+    heads: str
+
+
+class ActivityResponse(_Wire):
+    camera: str
+    interval: float
+    grid_w: int
+    grid_h: int
+    format: str
+    runs: list[ActivityRun]
+    #: Spans of published sheets in the window with no grid yet.
     missing: list[ChangeSpan]
 
 

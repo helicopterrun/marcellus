@@ -1,6 +1,6 @@
 {
   "files": {
-    "capabilities.json": "a75b6e3c13a268479c0622bdaf37f0390268caba3bbb9eaa7e5b76221b757d42",
+    "capabilities.json": "0edb03c91294b1cf77a16cc7c8bd5a00dc7da35df2f3117de529c7426d308689",
     "card_push.json": "7dc801f6b51fcd6c04ebe3dd3a652db594f67cb72c7d8dff4f3312f113cb3403",
     "card_push_silent.json": "01e34308a82e9619fdecae5a551fdbd7feb8b3b8bdaf1b6de61f661c4dc33b9b",
     "card_push_test.json": "b3aa845223322fd9ebed4e7d4b7fdd7692f72e05382228a1d541f6ce722e6f9a",
@@ -17,6 +17,7 @@
     "push_settings_put.json": "ff430bbb364120cb38dae3fece28de6f61bb987a8b7117fd7cf0b77cbc29940a",
     "push_silence.json": "decbd6421a67d42d2a563f7f27ef6f5ee51ac1d0f626df3f71ed3fc1049fe552",
     "push_status.json": "1a8cbfca9ecd7ce0f3d08f0514344667561a39589dafe54a6e2bc2fb2e54e6a4",
+    "v1_change_blob.json": "437b3bd9fc39c530978a6d1f04be9ee7f600e5c88fcd42d2aabc7e3fce5b5eca",
     "v1_condensed.json": "cbe703125249ea88532e25c42d8f7fc549b4b2060400119c90d459f07106c433",
     "v1_coverage.json": "5c42781a60b9afe9dc624a91a932e2cfb781c68620c8ce8a1d7a2ad279e49556",
     "v1_encounters.json": "ad8b54566b63a019a125a317be1aefa33457cefa3e38ca18af9ad550edd8e4f9",
@@ -35,8 +36,10 @@
     "v1_push_map_live.json": "2e47b0076bc1ef11401ee23bb8169d767e1c8d072f9bd53a3621562fef0fad4b",
     "v1_push_map_track.json": "182a0fc275b48b10acf4dc951badc2fc64f83fb65a95e86bb7ed32cba753b2b1",
     "v1_reel.json": "65e5cea2fc766c0ccde3d57a5ed527f08d36aa90f4139edd807542dbd536d9ce",
+    "v1_scrub_activity.json": "51b5f675eaf2fc7ac6ba548815a96f0d9f5fbbbf4dc2be815129fdab476b6bce",
     "v1_scrub_change.json": "ceae8b84c34fee72c866d8866c43a496c2ec586d05522302b901952bd150d9ad",
     "v1_scrub_sheets.json": "bd27bcb8fa65ef057c090236ecbcd5a32b20f1c00be9287bb397af747fb9c038",
+    "v1_scrub_sheets_with_change.json": "f651d174a5dc39fb816abb2d784c321e2f3b4bd9e16f2a68f055968a3dd230f5",
     "v1_sighting_detail.json": "f2c812d4af9e696ac652acfcf7aaa413ff8394003f28100cb9fe38f5055e174c",
     "v1_sightings.json": "54260144eba3f404aac61de15474b6879bb7828ed00d08f601488026767bd3a0"
   },
