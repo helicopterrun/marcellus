@@ -50,7 +50,7 @@ from typing import Any, Protocol, cast
 from marcellus import db
 from marcellus.config import Settings, WildlifeSection
 from marcellus.scrub.mapping import map_recording_path
-from marcellus.wildlife import taxonomy
+from marcellus.wildlife import sightings, taxonomy
 from marcellus.wildlife.engine import Detection, Frame, iou, render_jpeg
 
 logger = logging.getLogger(__name__)
@@ -605,15 +605,30 @@ def scan(
     started = time.monotonic()
     conn = db.open_joined(settings.frigate.db_path, settings.sidecar.db_path)
     try:
+        # Loaded outside the per-segment try: a broken install is one loud
+        # failure, not an error row on every segment. Skipped when idle.
+        engine: Models | None = models
+
+        def _engine() -> Models:
+            nonlocal engine
+            if engine is None:
+                engine = _load_engine(cfg)
+            return engine
+
+        # External sightings first: a few a day, and someone is looking at them.
+        sc = db.open_sidecar(settings.sidecar.db_path)
+        try:
+            summary["sightings"] = sightings.run(
+                settings, sc, _engine, now=now, deadline=started + budget
+            )
+        finally:
+            sc.close()
         segs = find_segments(conn, cfg=cfg, now=now, lower=lower, upper=upper, cameras=cameras)
         summary["due"] = len(segs)
         if segs:
             summary["oldest_due_age_s"] = round(now - segs[0].start_ts)
-        # Loaded outside the per-segment try: a broken install is one loud
-        # failure, not an error row on every segment. Skipped when idle.
-        engine: Models | None = models
-        if segs and engine is None:
-            engine = _load_engine(cfg)
+        if segs:
+            _engine()
         for i, seg in enumerate(segs):
             assert engine is not None
             if time.monotonic() - started > budget:

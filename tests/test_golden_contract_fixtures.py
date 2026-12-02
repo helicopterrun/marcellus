@@ -1312,6 +1312,8 @@ _BERNARDO_ROWS = (
 
 
 def _bernardo_sightings() -> list[Any]:
+    import dataclasses
+
     from marcellus.config import BernardoSourceConfig
     from marcellus.external.bernardo import BernardoSource
 
@@ -1321,7 +1323,30 @@ def _bernardo_sightings() -> list[Any]:
         BernardoSourceConfig(id="bernardo", base_url="http://bernardo.invalid:8000"),
         clock=lambda: SENT_AT,
     )
-    return [source.parse_row(r) for r in rows]
+    parsed = [source.parse_row(r) for r in rows]
+    # The animal row as marcellus's SpeciesNet pass leaves it (wildlife/sightings.py).
+    return [
+        dataclasses.replace(s, species={
+            "verdict": "animal", "label": "raccoon", "score": 0.9942,
+            "common_name": "northern raccoon", "common_score": 0.994,
+            "candidates": [{"label": "raccoon", "score": 0.9942},
+                           {"label": "possum", "score": 0.0021},
+                           {"label": "cat", "score": 0.0009}],
+            "top_classes": [{"name": "northern raccoon", "score": 0.994},
+                            {"name": "blank", "score": 0.0031},
+                            {"name": "virginia opossum", "score": 0.0021}],
+            "model": "speciesnet-v4.0.3a-crop",
+            "boxes": [{"index": 0, "verdict": "animal", "label": "raccoon", "score": 0.9942,
+                       "common_name": "northern raccoon", "common_score": 0.994,
+                       "candidates": [{"label": "raccoon", "score": 0.9942},
+                                      {"label": "possum", "score": 0.0021},
+                                      {"label": "cat", "score": 0.0009}],
+                       "top_classes": [{"name": "northern raccoon", "score": 0.994},
+                                       {"name": "blank", "score": 0.0031},
+                                       {"name": "virginia opossum", "score": 0.0021}]}],
+        }) if s.subject == "animal" else s
+        for s in parsed
+    ]
 
 
 def _build_v1_sightings() -> dict[str, Any]:

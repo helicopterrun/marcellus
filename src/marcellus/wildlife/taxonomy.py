@@ -114,6 +114,29 @@ class Verdict:
     top_score: float
 
 
+def candidates(
+    top: Sequence[tuple[str, float]], *, n: int = 3
+) -> tuple[list[tuple[str, float]], list[tuple[str, float]]]:
+    """(rolled-up animal labels, raw top classes), each best first, at most `n`.
+
+    Rolled-up masses are summed the same way `decide` sums them; the raw list
+    is SpeciesNet's own classes by display name (blank/human/vehicle included,
+    since they are what it actually said)."""
+    animal: dict[str, float] = {}
+    for label, p in top:
+        t = parse(label)
+        if not (is_blank(t) or is_human(t) or is_vehicle(t)):
+            key = suggestion_for(t)
+            animal[key] = animal.get(key, 0.0) + p
+    rolled = sorted(animal.items(), key=lambda kv: kv[1], reverse=True)[:n]
+    raw = sorted(((display_name(parse(lb)), p) for lb, p in top),
+                 key=lambda kv: kv[1], reverse=True)[:n]
+    return (
+        [(k, round(v, 4)) for k, v in rolled],
+        [(k, round(float(v), 4)) for k, v in raw],
+    )
+
+
 def decide(top: Sequence[tuple[str, float]], *, reject_score: float) -> Verdict:
     """Verdict + suggestion from one crop's top-k `(class string, probability)`."""
     blank = human = vehicle = 0.0

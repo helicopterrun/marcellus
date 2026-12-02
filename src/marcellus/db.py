@@ -953,6 +953,21 @@ CREATE INDEX IF NOT EXISTS idx_doorbell_actions_camera_ts ON doorbell_actions(ca
 -- external.types.Sighting incl. UPSTREAM media paths, which never leave
 -- the server. Upsert rules live in external/store.py: a poll beats a hint,
 -- `final` never goes 1 -> 0, non-empty media never becomes empty.
+-- SpeciesNet's call on an external sighting's animal boxes
+-- (wildlife/sightings.py). Kept apart from external_sightings so the source's
+-- re-polls, which rewrite sighting_json, never drop it.
+-- status: 'done' | 'no_media' | 'error' (retried up to 3 attempts).
+CREATE TABLE IF NOT EXISTS external_species (
+    source_id     TEXT NOT NULL,
+    native_key    TEXT NOT NULL,
+    status        TEXT NOT NULL,
+    species_json  TEXT,
+    attempts      INTEGER NOT NULL DEFAULT 1,
+    detail        TEXT,
+    classified_at REAL NOT NULL,
+    PRIMARY KEY (source_id, native_key)
+);
+
 CREATE TABLE IF NOT EXISTS external_sightings (
     source_id     TEXT NOT NULL,
     native_key    TEXT NOT NULL,
