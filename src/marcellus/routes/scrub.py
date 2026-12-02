@@ -301,6 +301,8 @@ async def capabilities(request: Request) -> dict[str, Any]:
             "enabled": settings.change.enabled,
             "grid_w": settings.change.grid_w,
             "levels": len(settings.change.levels),
+            "activity": settings.change.enabled,
+            "sheet_fields": settings.change.enabled,
         },
         "condensed": {
             "enabled": settings.change.enabled,
@@ -454,10 +456,22 @@ async def scrub_sheets(
     _require_window(start, end)
     await _require_known_camera(request, camera)
 
-    sheet_rows = await db.with_sidecar(
-        settings.sidecar.db_path,
-        lambda conn: db.list_scrub_sheets(conn, camera, start, end, interval=interval),
-    )
+    def _read_sheets(conn: Any) -> tuple[list[dict[str, Any]], dict[tuple[float, float], int]]:
+        rows = db.list_scrub_sheets(conn, camera, start, end, interval=interval)
+        have: dict[tuple[float, float], int] = {}
+        if settings.change.enabled:
+            have = {
+                (r["start_ts"], r["interval_s"]): r["count"]
+                for r in conn.execute(
+                    "SELECT start_ts, interval_s, count FROM change_sheets WHERE camera = ? "
+                    "AND start_ts < ? AND start_ts + count * interval_s > ?",
+                    (camera, end, start),
+                ).fetchall()
+            }
+        return rows, have
+
+    sheet_rows, change_have = await db.with_sidecar(settings.sidecar.db_path, _read_sheets)
+    derived = set(settings.scrub.derived_intervals_s)
 
     sheets = [
         {
@@ -477,6 +491,9 @@ async def scrub_sheets(
             "cell_w": r["cell_w"],
             "cell_h": r["cell_h"],
             "count": r["count"],
+            **_sheet_change_fields(
+                camera, r, change_have, enabled=settings.change.enabled, derived=derived
+            ),
         }
         for r in sheet_rows
     ]
@@ -488,6 +505,26 @@ async def scrub_sheets(
     response = _etagged(request, sheets_body)
     response.headers["Cache-Control"] = "no-cache"
     return response
+
+
+def _sheet_change_fields(
+    camera: str,
+    row: dict[str, Any],
+    have: dict[tuple[float, float], int],
+    *,
+    enabled: bool,
+    derived: set[float],
+) -> dict[str, Any]:
+    """`change_count` (+ `change_url` when > 0) for a decode-tier sheet when
+    change grids are on: saves the client a `/change` index request and a
+    pairing step per window. Nothing on derived tiers, which have no grids."""
+    if not enabled or row["interval_s"] in derived:
+        return {}
+    n = min(have.get((row["start_ts"], row["interval_s"]), 0), row["count"])
+    out: dict[str, Any] = {"change_count": n}
+    if n:
+        out["change_url"] = grid.change_url(camera, row["start_ts"], row["interval_s"], n)
+    return out
 
 
 async def _resolve_sheet(request: Request, camera: str, spec: str) -> tuple[dict[str, Any], Path]:

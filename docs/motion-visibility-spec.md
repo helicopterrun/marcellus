@@ -219,7 +219,8 @@ All additive. Every one degrades to "absent" on older sidecars and bare Frigate.
 ### 4.1 Capabilities (as built, step 2)
 
 ```
-"change":    { "enabled": true, "grid_w": 48, "levels": 3 },
+"change":    { "enabled": true, "grid_w": 48, "levels": 3,
+               "activity": true, "sheet_fields": true },
 "condensed": { "enabled": true, "max_span_s": 172800.0 },
 "motion":    { "rate": true, "noise": true, "heatmap": true }
 ```
@@ -260,6 +261,58 @@ the §3.3 format truncated to `count` records. Records are append-only, so a
 `Content-Encoding: gzip` (with `Vary: Accept-Encoding`) to clients that accept
 gzip, raw otherwise, as `application/octet-stream`. A `count` beyond what has
 been computed is `404 not_generated`.
+
+**Grid info on `/sheets` (added 2026-12-02, at Elsinore's request).** With
+change grids enabled, every decode-tier entry in `/v1/scrub/{camera}/sheets`
+carries `change_count`: how many of that sheet's frames have a grid, at most
+`count`, and trailing it for up to a minute. It also carries `change_url`
+(the blob for those frames) when `change_count > 0`. Derived-tier entries
+carry neither, and neither does a sidecar without change grids. This saves the
+client a `/change` index request and a pairing step per window. Advertised by
+`change.sheet_fields`.
+
+### 4.2a Per-frame activity — `GET /v1/scrub/{camera}/activity?start=&end=[&interval=]`
+
+Added 2026-12-02 at Elsinore's request, advertised by `change.activity`. The
+reel tape and the Explore lanes need only "how much changed, and when", over
+long spans. Full blobs for that cost ~1.2 MB an hour per camera. This
+returns each gridded frame's **4-byte record head**, exactly as in the blob
+(status u8 with the night bit, score u8, hot u16 LE), and none of the grid.
+
+```
+200 → {
+  "camera": "doorbell", "interval": 1.0, "grid_w": 48, "grid_h": 27,
+  "format": "status:u8,score:u8,hot:u16le",
+  "runs": [ { "start": 1785380400.0, "count": 24, "heads": "<base64, 4*count bytes>" } ],
+  "missing": [ { "start": 1785380424.0, "end": 1785380430.0 } ]
+}
+```
+
+- **Runs:** contiguous on the tier grid; frame `k` of a run is at
+  `start + k·interval`. A gap (no recording, or a bucket split) starts a new
+  run.
+- **`missing`:** spans of published sheets in the window with no grid yet
+  (backlog, or the live edge's last minute).
+- **Tier:** one per response.
+  - **Auto:** the finest tier covering at least 90% as much as the
+    best-covered tier does, **and** within 250,000 frames, so a 7-day window
+    falls back from 1 s to 5 s.
+  - **When only a too-fine tier has grids:** `400 bad_range` saying so.
+  - **No grids at all:** `404 not_generated`.
+- **Measured on prod (2026-12-02):** 48 h at 1 s (134k frames) in ~0.9 s,
+  166 KB gzipped on gate-walkway and 95 KB on alley-wide (quiet frames are
+  all-zero heads). The same span as full blobs is ~58 MB.
+- **Caching:** ETagged, `no-cache`.
+
+**Golden blob fixture.** `fixtures/contract/v1_change_blob.json` carries a
+small `.chg` blob (base64) and its expected decoding.
+
+- **The grid:** a 5×3 grid, so the last grid byte is only three-quarters used.
+- **The records:** no basis, an ok day frame with every level in every bit
+  position, a global change at night, an ok night frame changed only in the
+  very last cell, and an all-zero ok frame.
+- **What a client can check byte for byte:** each record's `status_byte`,
+  `grid_hex` and unpacked `cells`.
 
 ### 4.3 Condensed timeline — `GET /v1/condensed/{camera}?start=&end=`
 

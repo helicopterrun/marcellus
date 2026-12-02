@@ -56,6 +56,11 @@ The `change:` config section:
 - `/v1/scrub/{camera}/change` lists the grid files for a time range, keyed
   like the sprite sheets they describe. Spans whose grids aren't computed yet
   are listed as `missing`.
+- `/v1/scrub/{camera}/activity` gives, for every gridded frame in a range,
+  only how much changed (status, strongest level, number of changed cells)
+  without the grid itself, about 1% of the bytes. It's for the reel's
+  activity strip over long spans. With change grids on, `/v1/scrub/{camera}/sheets`
+  also lists each sheet's grid file and how many of its frames are covered.
 - `/v1/condensed/{camera}` turns a range into runs: **change** (show every
   frame), **static** (show one frame) and **unknown** (no grid: not computed
   yet, a recording gap, or a whole-frame brightness jump). Unknown is never

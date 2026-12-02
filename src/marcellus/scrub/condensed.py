@@ -115,10 +115,19 @@ def noise_map(
 
 
 def choose_interval(
-    conn: sqlite3.Connection, camera: str, start: float, end: float
+    conn: sqlite3.Connection,
+    camera: str,
+    start: float,
+    end: float,
+    *,
+    max_frames: int | None = None,
 ) -> float | None:
     """The finest tier whose change coverage of the window is at least 90% of
-    the best-covered tier's (1 s inside its retention, 5 s beyond it)."""
+    the best-covered tier's (1 s inside its retention, 5 s beyond it).
+
+    With `max_frames`, a tier that would need more frames than that for the
+    window is skipped (a 7-day window falls back from 1 s to 5 s); None when
+    no gridded tier fits."""
     rows = conn.execute(
         "SELECT interval_s, SUM(MIN(start_ts + count * interval_s, ?) - MAX(start_ts, ?)) "
         "AS covered FROM change_sheets WHERE camera = ? AND start_ts < ? "
@@ -126,6 +135,8 @@ def choose_interval(
         (end, start, camera, end, start),
     ).fetchall()
     cover = {r["interval_s"]: r["covered"] or 0.0 for r in rows}
+    if max_frames is not None:
+        cover = {iv: c for iv, c in cover.items() if (end - start) / iv <= max_frames}
     if not cover or max(cover.values()) <= 0:
         return None
     best = max(cover.values())
@@ -312,3 +323,78 @@ def build_runs(
     if cursor < end - 1e-9:
         emit(UNKNOWN, cursor, end)
     return runs
+
+
+#: `activity` refuses windows with more frames than this (48 h at 1 s is
+#: 172,800; 7 days at 5 s is 120,960).
+MAX_ACTIVITY_FRAMES = 250_000
+
+
+def activity(
+    conn: sqlite3.Connection,
+    cache_dir: Path,
+    camera: str,
+    interval_s: float,
+    start: float,
+    end: float,
+) -> tuple[list[dict[str, Any]], list[dict[str, float]]]:
+    """Per-frame record heads (`status`, `score`, `hot`: 4 bytes each, as in
+    the blob) for every gridded frame of `interval_s` overlapping [start, end),
+    grouped into runs contiguous on the tier grid, plus the spans of published
+    sheets in the window that have no grid yet.
+
+    Returns (runs, missing); each run is `{"start", "count", "heads": bytes}`.
+    """
+    rows = conn.execute(
+        "SELECT start_ts, count, path FROM change_sheets WHERE camera = ? AND interval_s = ? "
+        "AND start_ts < ? AND start_ts + count * interval_s > ? ORDER BY start_ts",
+        (camera, interval_s, end, start),
+    ).fetchall()
+    eps = interval_s / 2
+    runs: list[dict[str, Any]] = []
+    covered: dict[float, int] = {}
+    for row in rows:
+        covered[row["start_ts"]] = row["count"]
+        try:
+            data = read_blob(cache_dir / row["path"])
+        except (OSError, EOFError):
+            covered[row["start_ts"]] = 0
+            continue
+        gw, gh, _, n_rec, _ = change.header(data)
+        size = change.record_size(gw, gh)
+        n = min(row["count"], n_rec)
+        heads = bytearray()
+        t0: float | None = None
+        for i in range(n):  # at most a sheet's worth (96)
+            t = row["start_ts"] + i * interval_s
+            if t >= end:
+                break
+            if t + interval_s <= start:
+                continue
+            if t0 is None:
+                t0 = t
+            off = change.HEADER_SIZE + i * size
+            heads += data[off : off + change.RECORD_HEAD_SIZE]
+        if t0 is None:
+            continue
+        count = len(heads) // change.RECORD_HEAD_SIZE
+        last = runs[-1] if runs else None
+        if last is not None and abs(last["start"] + last["count"] * interval_s - t0) < eps:
+            last["heads"] += heads
+            last["count"] += count
+        else:
+            runs.append({"start": t0, "count": count, "heads": heads})
+    missing: list[dict[str, float]] = []
+    for s in conn.execute(
+        "SELECT start_ts, MAX(count) AS count FROM scrub_sheets WHERE camera = ? "
+        "AND interval_s = ? AND start_ts < ? AND start_ts + count * interval_s > ? "
+        "GROUP BY start_ts ORDER BY start_ts",
+        (camera, interval_s, end, start),
+    ):
+        have = min(covered.get(s["start_ts"], 0), s["count"])
+        if have < s["count"]:
+            a = max(start, s["start_ts"] + have * interval_s)
+            b = min(end, s["start_ts"] + s["count"] * interval_s)
+            if b > a:
+                missing.append({"start": a, "end": b})
+    return runs, missing

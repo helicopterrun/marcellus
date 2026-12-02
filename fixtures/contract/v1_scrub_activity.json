@@ -1,0 +1,20 @@
+{
+  "camera": "doorbell",
+  "format": "status:u8,score:u8,hot:u16le",
+  "grid_h": 27,
+  "grid_w": 48,
+  "interval": 1.0,
+  "missing": [
+    {
+      "end": 1785380430.0,
+      "start": 1785380424.0
+    }
+  ],
+  "runs": [
+    {
+      "count": 24,
+      "heads": "AQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADAwAAAwMAAAMDAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAAAAAAAAAAAAAAAAAAAA",
+      "start": 1785380400.0
+    }
+  ]
+}
