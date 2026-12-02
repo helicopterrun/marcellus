@@ -33,6 +33,13 @@ may change behaviour). Numbers are pull requests.
 
 ### Added
 
+- **Suggested condensed settings per camera** on `/v1/motion/{camera}/noise`
+  (`suggested`, `suggestion`). Once a day the change pass replays each
+  camera's last 48 h of change grids under a ladder of `level`/`min_cells`
+  settings, measuring frames kept against Frigate object arrivals still seen,
+  and suggests the most sensitive setting keeping at most 20% of frames
+  without losing arrivals. Withheld until a week of history. New
+  `change.suggest_*` options; `v1_motion_noise.json` fixture updated.
 - **For Elsinore's reel (motion visibility):**
   - **`GET /v1/scrub/{camera}/activity`:** each gridded frame's 4-byte record
     head (status/night, score, hot) for long spans. 48 h at 1 s is ~166 KB

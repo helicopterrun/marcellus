@@ -434,6 +434,24 @@ what's being ignored. Query: `level` (default 2) and optional `interval`
 was at ≥ `level`. `baseline: false` means fewer than 1,000 frames in the window,
 in which case nothing is suppressed for that regime.
 
+The response also carries the camera's suggested condensed settings (§5.4),
+whatever `level` was asked for:
+
+```
+  "suggested": { "level": 3, "min_cells": 4, "kept_share": 0.2962,
+                 "event_recall": 1.0, "reason": "fewest_kept", "events": 21,
+                 "interval": 1.0, "window_h": 48.0, "computed_at": 1785380460.0 },
+  "suggestion": { "status": "ready", "computed_at": ..., "history_d": 9.5,
+                  "events": 21, "trials": [ { "level": 2, "min_cells": 2,
+                  "kept_share": 0.4322, "event_recall": 1.0 }, ... ] }
+```
+
+`suggested` is null unless `suggestion.status` is `ready`. The other statuses:
+`needs_history` (under `noise_window_d` days of rollup), `too_few_events`
+(under `change.suggest_min_events` arrivals in the replay window; the trials
+are still listed), `no_grids`, `error`, and `not_computed` (the change pass
+hasn't reached this camera yet).
+
 ## 5. Behaviour details
 
 ### 5.1 Overlay rendering (Elsinore notes)
@@ -492,6 +510,42 @@ the trailing `change.noise_window_d` (default 7) days, from `change_rollup`.
     37–52%. Every setting tried still caught all sampled Frigate events.
 - **Next step:** revisit the defaults once a full `noise_window_d` of rollup
   exists. Until then a client can tighten `min_cells` / `level` per camera.
+
+### 5.4 Suggested settings per camera (as built)
+
+One `level` / `min_cells` pair can't suit every camera (§5.3: gate-walkway
+keeps most frames at 2/2, a street a few percent), and a client-side camera
+exception goes stale as trees grow or masks go in. So the server measures.
+
+- **When:** the change pass, after its grid work, recomputes the stalest
+  camera whose suggestion is older than `change.suggest_every_h` (24). One
+  camera per run, ~2–8 s each on prod (`scrub/suggest.py`); stored in
+  `noise_suggestions`.
+- **Replay:** the last `change.suggest_window_h` (48) hours at the camera's
+  finest rolled-up tier, each frame's grid unpacked once, counting cells at
+  each level under that level's noise-reduced mask (the same suppression
+  `/condensed` applies), then for each ladder rung
+  (2/2, 2/4, 3/2, 2/8, 3/4, 3/8, 3/16) the frames `/condensed` would keep
+  with its default `pad_s=3`, `merge_gap_s=10`.
+- **Recall:** Frigate events for the guarded labels (§7.3: person, car,
+  motorcycle, bicycle, the camera's own `objects.track`, and
+  `tuning.extra_guard_labels`). An event is seen when a change frame falls in
+  `[start − 5 s, min(end, start + 30 s)]`, its arrival, so a parked car's
+  hours-long event can't count as seen on unrelated flicker. Events whose
+  arrival has no grid are left out.
+- **Choice:** the most sensitive rung keeping at most
+  `suggest_target_share` (0.2) of frames while its recall is at least
+  `suggest_min_recall` (0.98) × the 2/2 rung's recall. Relative, because some
+  arrivals show no change even at 2/2 (an object detected already standing
+  still); a rung should only answer for arrivals it loses. With no rung under
+  the target, the one keeping fewest frames at that recall (`fewest_kept`).
+- **Withheld** until `noise_window_d` (7) days of rollup and
+  `suggest_min_events` (10) judged arrivals.
+
+Dry run on prod data 2026-12-02 (history gate bypassed): stairway-wide 2/2
+(9% kept, target met); alley-wide 2/4 (29%, one of 74 arrivals missed by every
+rung); garden-animal 2/2 (39%: every tighter rung lost arrivals);
+gate-walkway 31% at best (3/8), too few events in 48 h to judge.
 
 ## 6. Elsinore contract summary
 
@@ -742,6 +796,12 @@ change:                    # as built in step 1
   noise_max_cover: 0.6
   noise_window_d: 7
   condensed_max_span_s: 172800
+  # §5.4 suggested settings per camera
+  suggest_window_h: 48
+  suggest_every_h: 24
+  suggest_target_share: 0.2
+  suggest_min_recall: 0.98
+  suggest_min_events: 10
 tuning:                    # as built in step 4 (read-only proposals)
   window_d: 30
   min_component_cells: 4

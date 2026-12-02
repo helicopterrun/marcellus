@@ -46,10 +46,33 @@ The `change:` config section:
 - `run_budget_s` — wall-clock limit for one run (default 45 s). Each run
   finishes the newest frames first, so a large backlog after enabling is
   worked through over the following runs.
-- `noise_max_share` — a grid cell that changed in more than this share of a regime's frames (day or night) over the noise window counts as noisy, and the condensed timeline leaves it out (default 0.25).
+- `noise_max_share` — a grid cell that changed in more than this share of a regime's frames (day or night) over the noise window counts as noisy, and the condensed timeline leaves it out (default 0.10).
 - `noise_window_d` — how many days of the hourly summary the noise map is built from (default 7).
 - `noise_max_cover` — when noisy cells cover more than this share of the frame, the camera is reported as `noise_dominated` for that regime (default 0.6). That usually means its motion threshold needs raising, not that its noise should be hidden.
 - `condensed_max_span_s` — the longest window one condensed-timeline request may cover (default 172800, two days).
+- `suggest_window_h` — how many recent hours are replayed to suggest a camera's condensed settings (default 48).
+- `suggest_every_h` — how often each camera's suggestion is recomputed (default 24).
+- `suggest_target_share` — the share of frames a suggested setting should keep at most (default 0.2).
+- `suggest_min_recall` — a suggested setting must still show at least this share of the object arrivals the default setting shows (default 0.98).
+- `suggest_min_events` — no suggestion until the replayed window holds at least this many object arrivals to judge by (default 10).
+
+## Suggested settings per camera
+
+One `level`/`min_cells` pair can't suit every camera: a quiet street keeps a
+few percent of its frames at the default, a walkway full of wind-blown trees
+keeps most of them. Once a day the change job replays each camera's last two
+days of grids under a short ladder of settings, from most to least sensitive
+(2/2, 2/4, 3/2, 2/8, 3/4, 3/8, 3/16). For each one it measures the share of
+frames the condensed timeline would show, and how many of Frigate's person,
+vehicle and tracked-object arrivals still have a change frame. It suggests
+the most sensitive setting that keeps at most `suggest_target_share` of frames
+without losing arrivals the default would show; when none gets that low, the
+one keeping the fewest.
+
+The suggestion is part of `/v1/motion/{camera}/noise` as `suggested`, and
+stays empty until the camera has `noise_window_d` days of history and enough
+arrivals to judge by. `suggestion.status` says which is missing, and
+`suggestion.trials` lists every setting tried.
 
 ## What the app reads
 
