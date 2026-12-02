@@ -944,6 +944,18 @@ class ChangeSection(BaseModel):
     noise_window_d: int = Field(default=7, ge=1)
     # Longest window /v1/condensed scans in one request.
     condensed_max_span_s: float = Field(default=172800.0, gt=0.0)
+    # Suggested level/min_cells per camera on /v1/motion/{camera}/noise
+    # (spec §5.4): the change pass replays the last `suggest_window_h` hours
+    # every `suggest_every_h` under a ladder of settings and picks the most
+    # sensitive one keeping at most `suggest_target_share` of frames while
+    # at least `suggest_min_recall` of the object arrivals the default (2/2)
+    # shows still show.
+    # Withheld below `noise_window_d` days of history or `suggest_min_events`.
+    suggest_window_h: float = Field(default=48.0, gt=0.0, le=168.0)
+    suggest_every_h: float = Field(default=24.0, gt=0.0)
+    suggest_target_share: float = Field(default=0.2, gt=0.0, le=1.0)
+    suggest_min_recall: float = Field(default=0.98, gt=0.0, le=1.0)
+    suggest_min_events: int = Field(default=10, ge=1)
 
     @field_validator("levels")
     @classmethod

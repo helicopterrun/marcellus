@@ -1549,12 +1549,37 @@ def _build_v1_condensed() -> dict[str, Any]:
         return body
 
 
+def _store_suggestion(client: TestClient) -> None:
+    """A ready suggestion as the change pass stores it (scrub/suggest.py):
+    a noisy camera where 3/4 keeps the fewest frames without losing arrivals."""
+    from marcellus import db as db_mod
+    from marcellus.scrub import suggest
+
+    trials = [
+        (2, 2, 0.4322, 1.0), (2, 4, 0.3701, 1.0), (3, 2, 0.3545, 1.0), (2, 8, 0.3075, 1.0),
+        (3, 4, 0.2962, 1.0), (3, 8, 0.2313, 0.9524), (3, 16, 0.1650, 0.8571),
+    ]
+    conn = db_mod.open_sidecar(client.app.state.settings.sidecar.db_path)
+    suggest.store(conn, "doorbell", {
+        "computed_at": _CHG_START + 60, "window_h": 48.0, "interval": 1.0,
+        "history_d": 9.5, "events": 21, "status": suggest.READY,
+        "reason": suggest.FEWEST_KEPT, "level": 3, "min_cells": 4,
+        "kept_share": 0.2962, "event_recall": 1.0,
+        "trials": [
+            {"level": lv, "min_cells": mc, "kept_share": k, "event_recall": r}
+            for lv, mc, k, r in trials
+        ],
+    })
+    conn.close()
+
+
 def _build_v1_motion_noise() -> dict[str, Any]:
     from marcellus.routes import change as change_routes
 
     change_routes._noise_cache.clear()
     with tempfile.TemporaryDirectory() as td:
         client = _change_fixture_env(Path(td))
+        _store_suggestion(client)
         with mock.patch("time.time", return_value=_CHG_START + 100):
             resp = client.get("/v1/motion/doorbell/noise", params={"level": 2})
         change_routes._noise_cache.clear()

@@ -346,6 +346,41 @@ class NoiseRegime(_Wire):
     baseline: bool
 
 
+class SuggestTrial(_Wire):
+    level: int
+    min_cells: int
+    #: Share of the replay window's frames /v1/condensed would show.
+    kept_share: float
+    #: Share of object arrivals with a change frame; null with none to judge.
+    event_recall: float | None
+
+
+class SuggestedSettings(_Wire):
+    """What to pass to /v1/condensed for this camera (spec §5.4)."""
+
+    level: int
+    min_cells: int
+    kept_share: float
+    event_recall: float | None
+    #: target_met | fewest_kept
+    reason: str
+    #: Object arrivals the recall was judged on.
+    events: int
+    interval: float
+    window_h: float
+    computed_at: float
+
+
+class SuggestionStatus(_Wire):
+    #: ready | needs_history | too_few_events | no_grids | error | not_computed
+    status: str
+    computed_at: float | None = None
+    #: Days of rollup so far (ready needs `window_d`).
+    history_d: float | None = None
+    events: int | None = None
+    trials: list[SuggestTrial] = Field(default_factory=list)
+
+
 class NoiseResponse(_Wire):
     camera: str
     interval: float
@@ -355,6 +390,9 @@ class NoiseResponse(_Wire):
     window_d: int
     max_share: float
     regimes: dict[str, NoiseRegime]
+    #: Null until the camera has `window_d` days of history and enough events.
+    suggested: SuggestedSettings | None = None
+    suggestion: SuggestionStatus | None = None
 
 
 # --------------------------------------------------------------------------

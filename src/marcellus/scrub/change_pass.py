@@ -95,6 +95,7 @@ class PassStats:
     pending_after: int = 0
     deadline_hit: bool = False
     pruned: dict[str, int] = field(default_factory=dict)
+    suggested: str | None = None
     elapsed_s: float = 0.0
 
     def as_dict(self) -> dict[str, Any]:
@@ -106,6 +107,7 @@ class PassStats:
             "pending_after": self.pending_after,
             "deadline_hit": self.deadline_hit,
             "pruned": self.pruned,
+            "suggested": self.suggested,
             "elapsed_s": round(self.elapsed_s, 2),
         }
 
@@ -385,6 +387,13 @@ def run_change_pass(
                     "change: %s %gs sheet %s failed: %s",
                     row["camera"], row["interval_s"], grid.fmt_time(row["start_ts"]), exc,
                 )
+        # After the grids, deadline or not: one camera, a few seconds, daily.
+        from marcellus.scrub import suggest
+
+        try:
+            stats.suggested = suggest.refresh_one(settings, conn, cameras=cameras, now=now)
+        except Exception:  # never let the suggestion cost the grids' run
+            logger.exception("change: suggestion refresh failed")
     finally:
         conn.close()
     stats.elapsed_s = time.monotonic() - started

@@ -6,7 +6,8 @@
   (binary, format in `scrub/change.py`), immutable, gzipped as stored.
 * `GET /v1/condensed/{camera}` -- the window as change / static / unknown runs.
 * `GET /v1/motion/{camera}/noise` -- per-cell "how often does this change",
-  the map `ignore_noisy` uses.
+  the map `ignore_noisy` uses, plus the camera's suggested `level`/`min_cells`
+  (computed by the change pass, `scrub/suggest.py`).
 * `GET /v1/motion/{camera}/heatmap` -- Frigate's own 16x16 per-segment
   heatmaps, bucketed: the coarse fallback where there are no change grids.
   Read from `frigate.db`, so it does not depend on `change.enabled`.
@@ -45,7 +46,7 @@ from marcellus.routes.scrub import (
     _require_known_camera,
     _require_window,
 )
-from marcellus.scrub import change, condensed, grid, heatmap, motion_rate
+from marcellus.scrub import change, condensed, grid, heatmap, motion_rate, suggest
 from marcellus.scrub.change_pass import read_blob
 
 router = APIRouter(prefix="/v1", tags=["v1"])
@@ -380,6 +381,7 @@ async def motion_noise(
             "window_d": change_cfg.noise_window_d,
             "max_share": change_cfg.noise_max_share,
             "regimes": regimes,
+            **_suggestion_fields(suggest.load(conn, camera)),
         }
 
     async with _scan_sem:
@@ -390,6 +392,25 @@ async def motion_noise(
     response = _etagged(request, body)
     response.headers["Cache-Control"] = "no-cache"
     return response
+
+
+def _suggestion_fields(stored: dict[str, Any] | None) -> dict[str, Any]:
+    """`suggested` (null unless ready) and `suggestion` (why, plus the trials)."""
+    if stored is None:
+        return {"suggested": None, "suggestion": {"status": "not_computed"}}
+    status = {
+        k: stored.get(k)
+        for k in ("status", "computed_at", "history_d", "events")
+    }
+    status["trials"] = stored.get("trials", [])
+    suggested = None
+    if stored["status"] == suggest.READY:
+        suggested = {
+            k: stored[k]
+            for k in ("level", "min_cells", "kept_share", "event_recall", "reason",
+                      "events", "interval", "window_h", "computed_at")
+        }
+    return {"suggested": suggested, "suggestion": status}
 
 
 #: Bound on the frigate.db read plus bucketing (SQLite interrupt + the loop's

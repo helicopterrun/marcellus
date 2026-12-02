@@ -177,6 +177,14 @@ CREATE TABLE IF NOT EXISTS tuning_actions (
 );
 CREATE INDEX IF NOT EXISTS idx_tuning_actions_cam ON tuning_actions(camera, ts);
 
+-- Suggested condensed settings per camera (scrub/suggest.py), one row each;
+-- payload is JSON (status, chosen level/min_cells, every trial).
+CREATE TABLE IF NOT EXISTS noise_suggestions (
+    camera         TEXT PRIMARY KEY,
+    computed_at    REAL NOT NULL,
+    payload        TEXT NOT NULL
+);
+
 -- Hourly per-cell change counts, kept past scrub retention for tuning (§7).
 -- `counts` is little-endian uint16[levels][grid_h*grid_w]: frames whose cell
 -- was at >= that level. `frames` counts STATUS_OK frames only; the other two
