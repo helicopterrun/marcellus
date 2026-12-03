@@ -597,6 +597,8 @@ Type=simple
 User=marcellus
 WorkingDirectory=$INSTALL_DIR
 Environment="MARCELLUS_CONFIG=/etc/marcellus/sidecar.yml"
+# Bound glibc's per-thread malloc arenas (see contrib/marcellus.service).
+Environment="MALLOC_ARENA_MAX=2"
 # Optional, 0600 root-owned file for secrets that shouldn't sit in this unit
 # file, e.g. MARCELLUS_PUSH__MQTT_PASSWORD. Leading "-" makes it fine if absent.
 EnvironmentFile=-/etc/marcellus-push.env

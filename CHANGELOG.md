@@ -191,6 +191,15 @@ may change behaviour). Numbers are pull requests.
   the wait into `pool_wait`, `connect`, `write` and `headers`.
 ### Fixed
 
+- **The service no longer grows to 4+ GB and pushes the host into swap.**
+  glibc gave each of its ~30 threads (scrub decoding, face enrichment,
+  onnxruntime, the web server) a 64 MB malloc arena and rarely returned freed
+  memory. On a 14-camera host the service reached 4.2 GB within an hour, 2.5 GB
+  of it in 39 such arenas, and filled swap until Frigate itself slowed. The
+  systemd unit, `install.sh` and the Docker image now set
+  `MALLOC_ARENA_MAX=2`. Existing installs: add it to the unit (or a drop-in)
+  and restart.
+
 - **`/v1/highlights` no longer stalls every other request, recorded video
   included.** It ran its Frigate-database read on the event loop, and that read
   sorted every event the camera ever had (`data` blobs included) to return one
