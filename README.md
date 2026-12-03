@@ -27,9 +27,9 @@ Runs as a single Docker container next to Frigate, bind-mounting Frigate's
 `config.yml` and `frigate.db` read-only and writing its own SQLite DB.
 
 Actively developed and running in production alongside one Frigate
-deployment (0.17 at first, 0.18.2 now), with the Elsinore iOS app as its main client (Marcellus is optional
-for Elsinore). It is still a
-single-deployment project at heart, so expect portability rough edges.
+deployment (0.17 at first, 0.18.2 now), with the Elsinore iOS app as its main
+client (Marcellus is optional for Elsinore). It is still a single-deployment
+project at heart, so expect portability rough edges.
 
 ### Tested Frigate versions
 
