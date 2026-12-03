@@ -7,6 +7,31 @@ may change behaviour). Numbers are pull requests.
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-03
+
+### Upgrade notes
+
+- **Event times now include a per-segment correction, on by default.**
+  `scrub.segment_clock_correction` (default `true`) adds `0.5 s − f` to the
+  per-camera event clock offset, where `f` is the recording segment's own
+  sub-second start error (Frigate names segments after whole seconds). Your
+  existing offsets — Frigate's `detect.annotation_offset` and the values
+  applied from Settings › Event alignment — are left exactly as they are and
+  keep their meaning: the shift that is right on average. Over the events any
+  offset was fitted on, `f` averages about 0.5 on a drifting camera, so the
+  average alignment does not move; only the spread around it shrinks. Where
+  the sidecar cannot pin `f` (no recordings rows, a gap, a camera whose clock
+  never drifts) the term is zero and the old offset applies alone. For the
+  best result, re-run **Measure cameras** (or the calibrator) once after
+  upgrading: both now measure with the correction in place, which removes the
+  small bias (up to a few hundred milliseconds) an older value can carry. Set
+  `scrub.segment_clock_correction: false` to get the previous behaviour
+  byte-for-byte.
+- **Proxy credentials:** proxied Frigate paths now need the caller's own
+  credential; see Security below.
+- **Memory:** an existing systemd install keeps its old unit file. Add
+  `Environment=MALLOC_ARENA_MAX=2` to it (or a drop-in) and restart; see Fixed.
+
 ### Security
 
 - **The proxy no longer lends one caller's Frigate session to another.** The
@@ -38,7 +63,7 @@ may change behaviour). Numbers are pull requests.
   animal box was drawn on and runs SpeciesNet on it (EXIF orientation applied:
   Bernardo's IR stills are stored upside down with an orientation tag, and its
   boxes match the displayed picture). The result is a new `species` object on
-  `/v1/sources/.../sightings` (summary and detail), and titles name the animal
+  `/v1/sightings` (summary and detail), and titles name the animal
   ("Raccoon · Stairway Low") from a rolled-up score of 0.5. It carries the
   label's confidence plus the top 3 rolled-up candidates and SpeciesNet's own
   top 3 classes. New
@@ -189,17 +214,46 @@ may change behaviour). Numbers are pull requests.
   changes the status or the 503), and a hold longer than 250 ms is logged, at
   most once every 30 s. The proxy's "slow upstream acquire" warning now splits
   the wait into `pool_wait`, `connect`, `write` and `headers`.
+- **`GET /analysis/segment-clock?camera=&ts=`** — read-only diagnostics: the
+  recording segments around `ts` with their estimated start error and how
+  tightly it is pinned, and the shift an event at `ts` gets.
+
+### Changed
+
+- **Installer pinned to its release:** one `MARCELLUS_VERSION` in `install.sh`
+  (default: the release it ships with) now decides the image train, the
+  `docker-compose.yml`/`.env.example` downloaded (from that tag, not `main`) and
+  the bare-metal install, which installs the release's wheel from the GitHub
+  release instead of `pip install git+https` from `main` (no git needed on the
+  host; a failed download stops with an error and does not fall back to `main`).
+  `MARCELLUS_VERSION=main` installs the development branch on purpose. The
+  README and guide one-liners now name the release tag. Upgrading Docker installs
+  replaces `docker-compose.yml` (the old one is kept as `.bak-*`). A test fails
+  if the script's version disagrees with `__version__`.
+- **Event, review and path times on the reel, highlights, `continues` links
+  and encounter linking are corrected for each recording segment's
+  sub-second start error** (`analysis/segment_clock.py`). A constant
+  per-camera offset left event bars up to about half a second ahead of or
+  behind the picture, in a sawtooth that drifts over hours; measured on the
+  reference deployment the per-event spread fell from 0.24–0.35 s to
+  0.03–0.09 s (standard deviation). Estimated read-only from Frigate's
+  `recordings` table, cached per camera in bounded memory, no schema change.
+  Times for recent windows can differ from what a client cached before the
+  upgrade by up to ±0.6 s; nothing on the wire changes shape.
+- **The annotation-offset measurement** (`fsc analysis annotation-offset`,
+  Settings › Measure cameras, the calibrator's frames) **measures with the
+  correction applied**, so its suggested value is the constant the corrected
+  shift expects; results carry `segment_clock_corrected`.
+
 ### Fixed
 
 - **The service no longer grows to 4+ GB and pushes the host into swap.**
-  glibc gave each of its ~30 threads (scrub decoding, face enrichment,
-  onnxruntime, the web server) a 64 MB malloc arena and rarely returned freed
-  memory. On a 14-camera host the service reached 4.2 GB within an hour, 2.5 GB
-  of it in 39 such arenas, and filled swap until Frigate itself slowed. The
-  systemd unit, `install.sh` and the Docker image now set
-  `MALLOC_ARENA_MAX=2`. Existing installs: add it to the unit (or a drop-in)
-  and restart.
-
+  With ~30 threads (scrub decoding, face enrichment, onnxruntime, the web
+  server), glibc's per-thread malloc arenas kept freed memory instead of
+  returning it. On a 14-camera host the service reached about 4.4 GB (RAM plus
+  swap) within an hour and filled swap until Frigate itself slowed. The
+  systemd unit, `install.sh` and the Docker image now set `MALLOC_ARENA_MAX=2`;
+  the same host then levels off at about 2.7 GB.
 - **`/v1/highlights` no longer stalls every other request, recorded video
   included.** It ran its Frigate-database read on the event loop, and that read
   sorted every event the camera ever had (`data` blobs included) to return one
@@ -239,60 +293,6 @@ may change behaviour). Numbers are pull requests.
   otherwise it stops with nothing started and says what to pass. Existing `.env`
   values are kept and re-checked on re-runs. `init` is now given the matching
   in-container paths instead of asking for them.
-
-### Changed
-
-- **Installer pinned to its release:** one `MARCELLUS_VERSION` in `install.sh`
-  (default: the release it ships with) now decides the image train, the
-  `docker-compose.yml`/`.env.example` downloaded (from that tag, not `main`) and
-  the bare-metal install, which installs the release's wheel from the GitHub
-  release instead of `pip install git+https` from `main` (no git needed on the
-  host; a failed download stops with an error and does not fall back to `main`).
-  `MARCELLUS_VERSION=main` installs the development branch on purpose. The
-  README and guide one-liners now name the release tag. Upgrading Docker installs
-  replaces `docker-compose.yml` (the old one is kept as `.bak-*`). A test fails
-  if the script's version disagrees with `__version__`.
-### Upgrade notes
-
-- **Event times now include a per-segment correction, on by default.**
-  `scrub.segment_clock_correction` (default `true`) adds `0.5 s − f` to the
-  per-camera event clock offset, where `f` is the recording segment's own
-  sub-second start error (Frigate names segments after whole seconds). Your
-  existing offsets — Frigate's `detect.annotation_offset` and the values
-  applied from Settings › Event alignment — are left exactly as they are and
-  keep their meaning: the shift that is right on average. Over the events any
-  offset was fitted on, `f` averages about 0.5 on a drifting camera, so the
-  average alignment does not move; only the spread around it shrinks. Where
-  the sidecar cannot pin `f` (no recordings rows, a gap, a camera whose clock
-  never drifts) the term is zero and the old offset applies alone. For the
-  best result, re-run **Measure cameras** (or the calibrator) once after
-  upgrading: both now measure with the correction in place, which removes the
-  small bias (up to a few hundred milliseconds) an older value can carry. Set
-  `scrub.segment_clock_correction: false` to get the previous behaviour
-  byte-for-byte.
-
-### Changed
-
-- **Event, review and path times on the reel, highlights, `continues` links
-  and encounter linking are corrected for each recording segment's
-  sub-second start error** (`analysis/segment_clock.py`). A constant
-  per-camera offset left event bars up to about half a second ahead of or
-  behind the picture, in a sawtooth that drifts over hours; measured on the
-  reference deployment the per-event spread fell from 0.24–0.35 s to
-  0.03–0.09 s (standard deviation). Estimated read-only from Frigate's
-  `recordings` table, cached per camera in bounded memory, no schema change.
-  Times for recent windows can differ from what a client cached before the
-  upgrade by up to ±0.6 s; nothing on the wire changes shape.
-- **The annotation-offset measurement** (`fsc analysis annotation-offset`,
-  Settings › Measure cameras, the calibrator's frames) **measures with the
-  correction applied**, so its suggested value is the constant the corrected
-  shift expects; results carry `segment_clock_corrected`.
-
-### Added
-
-- **`GET /analysis/segment-clock?camera=&ts=`** — read-only diagnostics: the
-  recording segments around `ts` with their estimated start error and how
-  tightly it is pinned, and the shift an event at `ts` gets.
 
 ## [0.5.0] - 2026-11-18
 

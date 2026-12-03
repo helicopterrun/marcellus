@@ -46,11 +46,11 @@ upstream source. What each release changed, and what Marcellus depends on, is in
 ## Quick install
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/helicopterrun/marcellus/v0.5.0/install.sh | sudo bash
+curl -fsSL https://raw.githubusercontent.com/helicopterrun/marcellus/v0.6.0/install.sh | sudo bash
 ```
 
-The script, its compose file, the image (`:0.5`) and the bare-metal wheel all
-come from that one release (`v0.5.0`), not from `main`. It uses Docker when
+The script, its compose file, the image (`:0.6`) and the bare-metal wheel all
+come from that one release (`v0.6.0`), not from `main`. It uses Docker when
 available, otherwise a venv plus systemd unit (no git needed). On Docker it
 finds Frigate's config, database and recordings folders (from a running Frigate
 container or common locations), checks them, and only then starts Marcellus;
@@ -71,7 +71,7 @@ with Docker or `install.sh`.
 ### Face recognition in Docker
 
 The default image omits the optional face-recognition packages. For People and
-identity clustering, use the `-full` image (`ghcr.io/helicopterrun/marcellus:0.5-full`,
+identity clustering, use the `-full` image (`ghcr.io/helicopterrun/marcellus:0.6-full`,
 amd64 only; the model downloads on first use). See
 [Docker image variants](docs/deployment.md#docker-image-variants).
 
@@ -82,7 +82,7 @@ arm64) and signed keylessly with [cosign](https://github.com/sigstore/cosign)
 by the release workflow. Signing starts with v0.4.0; earlier images are unsigned.
 
 ```sh
-cosign verify ghcr.io/helicopterrun/marcellus:0.5 \
+cosign verify ghcr.io/helicopterrun/marcellus:0.6 \
   --certificate-identity-regexp '^https://github.com/helicopterrun/marcellus/\.github/workflows/release\.yml@refs/tags/v' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # marcellus installer.
 #
-#   curl -fsSL https://raw.githubusercontent.com/helicopterrun/marcellus/v0.5.0/install.sh | sudo bash
+#   curl -fsSL https://raw.githubusercontent.com/helicopterrun/marcellus/v0.6.0/install.sh | sudo bash
 #
 # Docker present  -> compose deployment in $INSTALL_DIR (image from ghcr.io)
 # No Docker       -> bare-metal venv + systemd unit
@@ -34,7 +34,7 @@ set -euo pipefail
 
 # Bumped with __version__ on every release (tests/test_install_script.py fails
 # if they disagree). Override for testing, or MARCELLUS_VERSION=main.
-MARCELLUS_VERSION="${MARCELLUS_VERSION:-0.5.0}"
+MARCELLUS_VERSION="${MARCELLUS_VERSION:-0.6.0}"
 REPO="helicopterrun/marcellus"
 INSTALL_DIR="${INSTALL_DIR:-/opt/marcellus}"
 
@@ -94,7 +94,7 @@ version_valid() {
   printf '%s' "$(version_plain)" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+'
 }
 
-release_ref() { # git ref of the release: v0.5.0, or main
+release_ref() { # git ref of the release: v0.6.0, or main
   if [ "$(version_plain)" = main ]; then printf 'main'; else printf 'v%s' "$(version_plain)"; fi
 }
 raw_base()   { printf 'https://raw.githubusercontent.com/%s/%s' "$REPO" "$(release_ref)"; }

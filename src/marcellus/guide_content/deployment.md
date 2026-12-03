@@ -19,13 +19,13 @@ for push notifications.
 **Quick install (recommended):**
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/helicopterrun/marcellus/v0.5.0/install.sh | sudo bash
+curl -fsSL https://raw.githubusercontent.com/helicopterrun/marcellus/v0.6.0/install.sh | sudo bash
 ```
 
 It uses Docker (image `ghcr.io/helicopterrun/marcellus`) when available,
 otherwise a venv plus a systemd unit. Everything it installs comes from the one
-release named in the address (`v0.5.0`): the compose file, the image's minor
-train (`:0.5`), and, without Docker, that release's wheel (no git needed).
+release named in the address (`v0.6.0`): the compose file, the image's minor
+train (`:0.6`), and, without Docker, that release's wheel (no git needed).
 Re-run the same command to upgrade; with a newer release's address it moves to
 that release.
 
@@ -41,7 +41,7 @@ the container, waits for it to report healthy and prints the address. Piped from
 out, otherwise it stops with nothing started and tells you what to pass:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/helicopterrun/marcellus/v0.5.0/install.sh \
+curl -fsSL https://raw.githubusercontent.com/helicopterrun/marcellus/v0.6.0/install.sh \
   | sudo FRIGATE_CONFIG=/opt/frigate/config.yml FRIGATE_DB_DIR=/opt/frigate/database \
     FRIGATE_RECORDINGS=/opt/frigate/media/recordings bash
 ```
@@ -55,8 +55,8 @@ Values already in `.env` are kept on a re-run (and just re-checked).
 
 ```sh
 sudo mkdir -p /opt/marcellus && cd /opt/marcellus
-curl -fsSLO https://raw.githubusercontent.com/helicopterrun/marcellus/v0.5.0/docker-compose.yml
-curl -fsSL  https://raw.githubusercontent.com/helicopterrun/marcellus/v0.5.0/.env.example -o .env
+curl -fsSLO https://raw.githubusercontent.com/helicopterrun/marcellus/v0.6.0/docker-compose.yml
+curl -fsSL  https://raw.githubusercontent.com/helicopterrun/marcellus/v0.6.0/.env.example -o .env
 $EDITOR .env                                            # point the paths at YOUR Frigate
 mkdir -p data config && sudo chown -R 10001:10001 data  # container's non-root uid
 docker compose run --rm marcellus init -o /config/sidecar.yml
@@ -81,7 +81,7 @@ option (for example unprivileged LXCs):
 ```sh
 python3 -m venv /opt/marcellus/venv
 /opt/marcellus/venv/bin/pip install \
-  "https://github.com/helicopterrun/marcellus/releases/download/v0.5.0/marcellus-0.5.0-py3-none-any.whl"
+  "https://github.com/helicopterrun/marcellus/releases/download/v0.6.0/marcellus-0.6.0-py3-none-any.whl"
 sudo mkdir -p /opt/marcellus/data /etc/marcellus
 sudo /opt/marcellus/venv/bin/fsc init -o /etc/marcellus/sidecar.yml \
   --sidecar-db /opt/marcellus/data/marcellus.db
