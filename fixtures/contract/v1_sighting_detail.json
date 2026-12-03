@@ -27,6 +27,81 @@
   "poster_url": "/v1/sources/bernardo/sightings/20261015_210520/poster",
   "source": "bernardo",
   "source_name": "Wildlife camera",
+  "species": {
+    "boxes": [
+      {
+        "candidates": [
+          {
+            "label": "raccoon",
+            "score": 0.9942
+          },
+          {
+            "label": "possum",
+            "score": 0.0021
+          },
+          {
+            "label": "cat",
+            "score": 0.0009
+          }
+        ],
+        "common_name": "northern raccoon",
+        "common_score": 0.994,
+        "index": 0,
+        "label": "raccoon",
+        "score": 0.9942,
+        "top_classes": [
+          {
+            "name": "northern raccoon",
+            "score": 0.994
+          },
+          {
+            "name": "blank",
+            "score": 0.0031
+          },
+          {
+            "name": "virginia opossum",
+            "score": 0.0021
+          }
+        ],
+        "verdict": "animal"
+      }
+    ],
+    "candidates": [
+      {
+        "label": "raccoon",
+        "score": 0.9942
+      },
+      {
+        "label": "possum",
+        "score": 0.0021
+      },
+      {
+        "label": "cat",
+        "score": 0.0009
+      }
+    ],
+    "common_name": "northern raccoon",
+    "common_score": 0.994,
+    "label": "raccoon",
+    "model": "speciesnet-v4.0.3a-crop",
+    "named": true,
+    "score": 0.9942,
+    "top_classes": [
+      {
+        "name": "northern raccoon",
+        "score": 0.994
+      },
+      {
+        "name": "blank",
+        "score": 0.0031
+      },
+      {
+        "name": "virginia opossum",
+        "score": 0.0021
+      }
+    ],
+    "verdict": "animal"
+  },
   "start": 1792123520.9710348,
   "status": "complete",
   "streams": [
@@ -70,6 +145,6 @@
   "subject": "animal",
   "subject_conf": 0.927,
   "tag": "notable",
-  "title": "Animal \u00b7 Wildlife camera",
+  "title": "Raccoon \u00b7 Wildlife camera",
   "trigger": "pir"
 }

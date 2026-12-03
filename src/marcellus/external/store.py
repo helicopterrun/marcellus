@@ -34,9 +34,20 @@ def _hash(s: Sighting) -> str:
 
 
 def _row_to_sighting(row: sqlite3.Row) -> Sighting:
-    return sighting_from_json(
+    s = sighting_from_json(
         json.loads(row["sighting_json"]), raw=json.loads(row["raw_json"] or "{}")
     )
+    # sqlite3.Row's `in` tests values, not column names.
+    species = row["species_json"] if "species_json" in row.keys() else None  # noqa: SIM118
+    return dataclasses.replace(s, species=json.loads(species)) if species else s
+
+
+#: Reads join in the species (wildlife/sightings.py); only `done` rows carry one.
+_READ_COLS = (
+    "s.sighting_json, s.raw_json, x.species_json FROM external_sightings s "
+    "LEFT JOIN external_species x ON x.source_id = s.source_id "
+    "AND x.native_key = s.native_key AND x.status = 'done'"
+)
 
 
 def upsert_sighting(
@@ -118,8 +129,7 @@ def upsert_sighting(
 
 def get_sighting(conn: sqlite3.Connection, source_id: str, native_key: str) -> Sighting | None:
     row = conn.execute(
-        "SELECT sighting_json, raw_json FROM external_sightings "
-        "WHERE source_id = ? AND native_key = ?",
+        f"SELECT {_READ_COLS} WHERE s.source_id = ? AND s.native_key = ?",
         (source_id, native_key),
     ).fetchone()
     return None if row is None else _row_to_sighting(row)
@@ -147,22 +157,22 @@ def list_sightings(
     where: list[str] = []
     params: list[Any] = []
     if source_id is not None:
-        where.append("source_id = ?")
+        where.append("s.source_id = ?")
         params.append(source_id)
     wanted = list(subjects) if subjects is not None else ([subject] if subject else None)
     if wanted is not None:
-        where.append("subject IN (" + ",".join("?" * len(wanted)) + ")")
+        where.append("s.subject IN (" + ",".join("?" * len(wanted)) + ")")
         params.extend(wanted)
     if since is not None:
-        where.append("start_time >= ?")
+        where.append("s.start_time >= ?")
         params.append(since)
     if before is not None:
-        where.append("start_time < ?")
+        where.append("s.start_time < ?")
         params.append(before)
-    sql = "SELECT sighting_json, raw_json FROM external_sightings"
+    sql = f"SELECT {_READ_COLS}"
     if where:
         sql += " WHERE " + " AND ".join(where)
-    sql += " ORDER BY start_time DESC, native_key DESC LIMIT ?"
+    sql += " ORDER BY s.start_time DESC, s.native_key DESC LIMIT ?"
     params.append(max(1, min(500, limit)))
     return [_row_to_sighting(r) for r in conn.execute(sql, params).fetchall()]
 
@@ -197,6 +207,11 @@ def count_since(conn: sqlite3.Connection, source_id: str, since: float) -> int:
 
 def prune(conn: sqlite3.Connection, cutoff: float) -> int:
     cur = conn.execute("DELETE FROM external_sightings WHERE start_time < ?", (cutoff,))
+    conn.execute(
+        "DELETE FROM external_species WHERE NOT EXISTS (SELECT 1 FROM external_sightings s "
+        "WHERE s.source_id = external_species.source_id "
+        "AND s.native_key = external_species.native_key)"
+    )
     conn.commit()
     return cur.rowcount
 

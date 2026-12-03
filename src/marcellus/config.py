@@ -515,6 +515,14 @@ class WildlifeSection(BaseModel):
     # under the timer interval (10 min) so runs never queue up.
     max_runtime_s: float = 540.0
 
+    # Species for external sources' animal sightings (Bernardo says only
+    # "animal"): each run first classifies up to `sightings_per_run` final
+    # animal sightings from the last `sightings_lookback_d` days, on the stills
+    # their boxes were drawn on.
+    sightings: bool = True
+    sightings_lookback_d: float = 14.0
+    sightings_per_run: int = 50
+
     # onnxruntime intra-op threads. The host has 4 threads shared with
     # Frigate's ffmpeg decoders; the unit also runs at Nice=19.
     threads: int = 2

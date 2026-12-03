@@ -39,6 +39,7 @@ NON_FRIGATE_CLIENT_MODULES = {
     "push/transport.py": "push relay / APNs",
     "push/unifi_protect.py": "UniFi Protect console (unifi_protect.verify_tls)",
     "external/media.py": "external sources (their own base_url)",
+    "wildlife/sightings.py": "external sources' stills (their own base_url)",
 }
 _HTTPX_CONSTRUCTORS = {
     "Client", "AsyncClient", "get", "post", "put", "patch", "delete", "head",

@@ -69,8 +69,41 @@ def sighting_tag(s: Sighting) -> str:
     return TAG_NOTABLE if s.subject in _NOTABLE_SUBJECTS else TAG_BACKGROUND
 
 
+#: A species names the sighting (title, `species.named`) from this rolled-up score.
+SPECIES_NAME_MIN_SCORE = 0.5
+
+
+def species_name(s: Sighting) -> str | None:
+    """The species label worth naming the sighting by, if SpeciesNet was sure."""
+    sp = s.species
+    if not sp or sp.get("verdict") != "animal" or not sp.get("label"):
+        return None
+    if float(sp.get("score") or 0.0) < SPECIES_NAME_MIN_SCORE:
+        return None
+    return str(sp["label"])
+
+
+def species_wire(s: Sighting, *, boxes: bool = False) -> dict[str, Any] | None:
+    sp = s.species
+    if not sp:
+        return None
+    out = {
+        k: sp.get(k)
+        for k in ("verdict", "label", "score", "common_name", "common_score", "model")
+    }
+    out["candidates"] = list(sp.get("candidates") or [])
+    out["top_classes"] = list(sp.get("top_classes") or [])
+    out["named"] = species_name(s) is not None
+    if boxes:
+        out["boxes"] = list(sp.get("boxes") or [])
+    return out
+
+
 def sighting_title(s: Sighting, source_name: str) -> str:
     """"{who} · {source_name}", built like an encounter title."""
+    named = species_name(s)
+    if named is not None:
+        return f"{who([named], (), _TITLE_LABELS | {named})} · {source_name}"
     if not s.labels and s.subject == "none":
         who_part = "Nothing"
     else:
@@ -99,6 +132,7 @@ def sighting_summary(s: Sighting, source_name: str) -> dict[str, Any]:
         "labels": list(s.labels),
         "trigger": s.trigger,
         "is_dark": s.is_dark,
+        "species": species_wire(s),
         "poster_url": base + "/poster" if s.poster else None,
         "clip_url": base + f"/clip/{_q(clip_stream.name)}" if clip_stream else None,
         "detail_url": base,
@@ -139,6 +173,7 @@ def sighting_detail(s: Sighting, source_name: str) -> dict[str, Any]:
             "model": s.model,
             "streams": streams,
             "boxes": boxes,
+            "species": species_wire(s, boxes=True),
         }
     )
     return out

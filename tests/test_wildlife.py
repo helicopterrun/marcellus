@@ -65,6 +65,14 @@ def test_suggestion_rolls_up_by_family_or_order(label: str, want: str) -> None:
     assert taxonomy.suggestion_for(taxonomy.parse(label)) == want
 
 
+def test_candidates_roll_up_and_keep_raw_classes() -> None:
+    rolled, raw = taxonomy.candidates(
+        [(SQUIRREL, 0.35), (DOUGLAS, 0.3), (BLANK, 0.2), (RAT, 0.1), (CAT, 0.05)]
+    )
+    assert rolled == [("squirrel", 0.65), ("rodent", 0.1), ("cat", 0.05)]
+    assert raw == [("eastern gray squirrel", 0.35), ("douglas's squirrel", 0.3), ("blank", 0.2)]
+
+
 def test_parse_tolerates_missing_uuid() -> None:
     t = taxonomy.parse("mammalia;rodentia;sciuridae;sciurus;carolinensis;eastern gray squirrel")
     assert (t.family, t.common) == ("sciuridae", "eastern gray squirrel")

@@ -839,6 +839,55 @@ class ContinuationsResponse(_Wire):
 # --------------------------------------------------------------------------
 
 
+class SpeciesCandidate(_Wire):
+    #: A rolled-up label (raccoon, rodent, cat, ...).
+    label: str
+    #: Probability summed over every SpeciesNet class under `label` (0..1).
+    score: float
+
+
+class SpeciesClass(_Wire):
+    #: SpeciesNet's own class name ("northern raccoon", "blank", ...).
+    name: str
+    score: float
+
+
+class SightingSpeciesBox(_Wire):
+    #: Index into the detail's `boxes`.
+    index: int
+    verdict: str
+    label: str | None
+    score: float
+    common_name: str
+    common_score: float
+    candidates: list[SpeciesCandidate] = Field(default_factory=list)
+    top_classes: list[SpeciesClass] = Field(default_factory=list)
+
+
+class SightingSpecies(_Wire):
+    """SpeciesNet on the sighting's animal boxes (marcellus, not the source)."""
+
+    #: animal | blank | human | vehicle -- what SpeciesNet makes of the best box.
+    verdict: str
+    #: Rolled-up label (raccoon, squirrel, rodent, cat, bird, ...); null unless
+    #: verdict is animal.
+    label: str | None
+    #: Summed probability behind `label` (0..1).
+    score: float
+    #: SpeciesNet's single top class, e.g. "northern raccoon", and its probability.
+    common_name: str
+    common_score: float
+    #: Up to 3 rolled-up labels, best first; `candidates[0]` is `label`.
+    candidates: list[SpeciesCandidate] = Field(default_factory=list)
+    #: SpeciesNet's own top 3 classes, best first (may include "blank").
+    top_classes: list[SpeciesClass] = Field(default_factory=list)
+    model: str
+    #: `label` is confident enough to name the sighting by (the title uses it).
+    named: bool
+    #: Detail only: one entry per classified box.
+    boxes: list[SightingSpeciesBox] | None = None
+
+
 class SightingSummary(_Wire):
     id: str  # "<source_id>:<key>"
     source: str
@@ -860,6 +909,8 @@ class SightingSummary(_Wire):
     poster_url: str | None
     clip_url: str | None
     detail_url: str
+    #: Null until marcellus has classified the animal boxes (minutes after).
+    species: SightingSpecies | None = None
 
 
 class SightingsResponse(_Wire):

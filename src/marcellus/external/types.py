@@ -89,6 +89,9 @@ class Sighting:
     boxes: tuple[SightingBox, ...] = ()
     #: The source's raw record, kept for debugging/re-parsing. Never on the wire.
     raw: Mapping[str, Any] = field(default_factory=dict)
+    #: SpeciesNet's call on the animal boxes (wildlife/sightings.py), attached
+    #: when read from the journal; never part of `sighting_json`.
+    species: Mapping[str, Any] | None = None
 
     @property
     def wire_id(self) -> str:

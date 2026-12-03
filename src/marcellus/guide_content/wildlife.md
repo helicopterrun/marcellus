@@ -37,6 +37,21 @@ tracked object**. It runs two models that are built for animals over them.
 6. **Group into visits.** Hits on one camera close together in time become one
    visit.
 
+## Species for wildlife-camera sightings
+
+An external wildlife camera such as Bernardo runs its own detector, which says
+"animal" and nothing more. Each run of the finder first looks for that
+camera's finished animal sightings, fetches the still each animal box was
+drawn on, and runs SpeciesNet on the box. The result (for example raccoon,
+cat, rodent or bird, with SpeciesNet's own top species name) is attached to
+the sighting, and its title names the animal once the score reaches 50%. It
+appears within one run (10 minutes) of the sighting finishing, and costs a
+second or two per sighting.
+
+Stills are read the way a viewer shows them. Bernardo stores its upside-down
+IR camera's stills unrotated with an orientation tag, and its boxes match the
+rotated picture.
+
 ## Reviewing — [Wildlife](/wildlife)
 
 - **Scoreboard.** For each camera, the table at the top compares *Frigate
@@ -93,6 +108,9 @@ lot between cameras. Start with the cameras where animals actually go. Set
 | `process_delay_s` | 120 | Wait this long after a segment ends before scanning it, so the recording is committed. |
 | `lookback_s` | 86400 | How far back each run looks for unscanned segments. This lets a run that fell behind catch up. |
 | `max_runtime_s` | 540 | Time budget for one run. The rest waits for the next run. Keep it under the 10-minute timer interval. |
+| `sightings` | true | Also name the species of external sources' animal sightings (Bernardo), from the stills their boxes were drawn on. |
+| `sightings_lookback_d` | 14 | How many days back an unclassified animal sighting is still picked up. |
+| `sightings_per_run` | 50 | Most sightings classified in one run, newest first. |
 | `threads` | 2 | onnxruntime threads. The unit also runs at the lowest CPU and I/O priority. |
 | `output_dir` | /opt/marcellus/data/wildlife | Where crops and frame previews of animal hits are saved. Must be writable by the service. |
 | `retention_days` | 30 | Finder rows and images older than this are deleted. |

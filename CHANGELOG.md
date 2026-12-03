@@ -33,6 +33,18 @@ may change behaviour). Numbers are pull requests.
 
 ### Added
 
+- **Species on wildlife-camera sightings.** Bernardo's own detector says only
+  "animal"; each `marcellus wildlife scan` run now fetches the still each
+  animal box was drawn on and runs SpeciesNet on it (EXIF orientation applied:
+  Bernardo's IR stills are stored upside down with an orientation tag, and its
+  boxes match the displayed picture). The result is a new `species` object on
+  `/v1/sources/.../sightings` (summary and detail), and titles name the animal
+  ("Raccoon · Stairway Low") from a rolled-up score of 0.5. It carries the
+  label's confidence plus the top 3 rolled-up candidates and SpeciesNet's own
+  top 3 classes. New
+  `wildlife.sightings*` options, `external_species` table; sighting fixtures
+  updated. On two weeks of prod sightings: 33 of 34 named (12 raccoon, 8 cat,
+  8 rodent, ...), ~1.3 s each.
 - **Suggested condensed settings per camera** on `/v1/motion/{camera}/noise`
   (`suggested`, `suggestion`). Once a day the change pass replays each
   camera's last 48 h of change grids under a ladder of `level`/`min_cells`
