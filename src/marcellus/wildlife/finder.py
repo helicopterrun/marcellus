@@ -50,7 +50,7 @@ from typing import Any, Protocol, cast
 from marcellus import db
 from marcellus.config import Settings, WildlifeSection
 from marcellus.scrub.mapping import map_recording_path
-from marcellus.wildlife import sightings, taxonomy
+from marcellus.wildlife import events, sightings, taxonomy
 from marcellus.wildlife.engine import Detection, Frame, iou, render_jpeg
 
 logger = logging.getLogger(__name__)
@@ -623,6 +623,10 @@ def scan(
             )
         finally:
             sc.close()
+        # Then Frigate's own animal events: about as few, and on the reel.
+        summary["event_species"] = events.run(
+            settings, conn, _engine, now=now, deadline=started + budget
+        )
         segs = find_segments(conn, cfg=cfg, now=now, lower=lower, upper=upper, cameras=cameras)
         summary["due"] = len(segs)
         if segs:

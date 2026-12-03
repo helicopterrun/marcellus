@@ -52,6 +52,7 @@ from marcellus.push import policy_settings
 from marcellus.scrub import grid, heatmap, motion_rate
 from marcellus.scrub.motion import aggregate_motion, safe_fetch_scale
 from marcellus.scrub.motion_flight import MotionFlight
+from marcellus.wildlife import events as event_species
 
 router = APIRouter(prefix="/v1", tags=["v1"])
 logger = logging.getLogger(__name__)
@@ -1263,6 +1264,20 @@ async def compose_reel(
             _reel_motion(request, camera, start, end, motion_scale),
         )
     )
+
+    # SpeciesNet's second opinion, for the animal events classified so far.
+    animal_ids = [
+        e["id"] for e in events if e["label"] in settings.wildlife.event_labels
+    ]
+    species = (
+        await db.with_sidecar(
+            settings.sidecar.db_path, lambda conn: event_species.for_events(conn, animal_ids)
+        )
+        if animal_ids
+        else {}
+    )
+    for e in events:
+        e["species"] = species.get(e["id"])
 
     # Same exclusion `/v1/scrub/{camera}/coverage` applies -- without it, a
     # window covered by both a decode tier and an overlapping derived tier

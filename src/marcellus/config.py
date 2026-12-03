@@ -523,6 +523,24 @@ class WildlifeSection(BaseModel):
     sightings_lookback_d: float = 14.0
     sightings_per_run: int = 50
 
+    # A second opinion on Frigate's own animal events: SpeciesNet on each
+    # finished event's snapshot box, up to `events_per_run` a run from the last
+    # `events_lookback_d` days. Measured 2026-12-03 on 304 events: right where
+    # Frigate's model is weakest (night "raccoons" that were rats, a pumpkin
+    # tracked as a rabbit), wrong on dogs walked past on the street (12 called
+    # "cat" at up to 0.99). So it never overrules a label in
+    # `event_keep_labels`; for the rest a confident call names the event.
+    events: bool = True
+    events_lookback_d: float = 14.0
+    events_per_run: int = 100
+    event_labels: list[str] = Field(
+        default_factory=lambda: [
+            "bear", "bird", "cat", "coyote", "deer", "dog", "fox", "opossum",
+            "possum", "rabbit", "raccoon", "rodent", "skunk", "squirrel",
+        ]
+    )
+    event_keep_labels: list[str] = Field(default_factory=lambda: ["dog"])
+
     # onnxruntime intra-op threads. The host has 4 threads shared with
     # Frigate's ffmpeg decoders; the unit also runs at Nice=19.
     threads: int = 2

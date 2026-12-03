@@ -3,6 +3,61 @@
     {
       "camera": "doorbell",
       "data": {
+        "score": 0.66
+      },
+      "end_time": 1785952442.704,
+      "has_clip": true,
+      "has_snapshot": true,
+      "id": "se2",
+      "label": "raccoon",
+      "search_distance": null,
+      "search_source": "structured",
+      "species": {
+        "agrees": false,
+        "candidates": [
+          {
+            "label": "rodent",
+            "score": 0.8312
+          },
+          {
+            "label": "raccoon",
+            "score": 0.0911
+          },
+          {
+            "label": "animal",
+            "score": 0.0402
+          }
+        ],
+        "common_name": "brown rat",
+        "common_score": 0.6104,
+        "frigate_label": "raccoon",
+        "label": "rodent",
+        "model": "speciesnet-v4.0.3a-crop",
+        "named": true,
+        "score": 0.8312,
+        "top_classes": [
+          {
+            "name": "brown rat",
+            "score": 0.6104
+          },
+          {
+            "name": "rodent",
+            "score": 0.2208
+          },
+          {
+            "name": "northern raccoon",
+            "score": 0.0911
+          }
+        ],
+        "verdict": "animal"
+      },
+      "start_time": 1785952422.704,
+      "sub_label": null,
+      "zones": []
+    },
+    {
+      "camera": "doorbell",
+      "data": {
         "score": 0.91
       },
       "end_time": 1785952327.704,
@@ -12,6 +67,7 @@
       "label": "person",
       "search_distance": null,
       "search_source": "structured",
+      "species": null,
       "start_time": 1785952322.704,
       "sub_label": "amazon",
       "zones": [

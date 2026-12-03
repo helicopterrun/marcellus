@@ -26,6 +26,7 @@ from marcellus.errors import error_detail
 from marcellus.external import store
 from marcellus.external.types import SUBJECTS, MediaRef, Sighting, media_upstream_path
 from marcellus.models.wire import SightingDetail, SightingsResponse
+from marcellus.wildlife import sightings
 
 v1_router = APIRouter(prefix="/v1", tags=["v1"])
 
@@ -70,7 +71,7 @@ def sighting_tag(s: Sighting) -> str:
 
 
 #: A species names the sighting (title, `species.named`) from this rolled-up score.
-SPECIES_NAME_MIN_SCORE = 0.5
+SPECIES_NAME_MIN_SCORE = sightings.NAME_MIN_SCORE
 
 
 def species_name(s: Sighting) -> str | None:
@@ -321,8 +322,14 @@ async def list_sightings(
     since: float | None = None,
     before: float | None = None,
     limit: int = Query(50, ge=1, le=200),
+    species: str | None = Query(
+        None, description="Comma-separated animals SpeciesNet named, e.g. `raccoon,cat`."
+    ),
 ) -> dict[str, Any]:
     service = _service(request)
+    wanted_species = (
+        [v.strip().lower() for v in species.split(",") if v.strip()] if species else None
+    )
     if source is not None and service.source_name(source) is None:
         raise HTTPException(404, error_detail("unknown_source", f"Unknown source {source!r}."))
     subjects: list[str] | None = None
@@ -340,7 +347,8 @@ async def list_sightings(
     rows = await db.with_sidecar(
         service.db_path,
         lambda conn: store.list_sightings(
-            conn, source_id=source, subjects=subjects, since=since, before=before, limit=limit
+            conn, source_id=source, subjects=subjects, since=since, before=before,
+            limit=limit, species=wanted_species, species_min_score=SPECIES_NAME_MIN_SCORE,
         ),
     )
     kept = [s for s in rows if service.source_name(s.source_id) is not None]
