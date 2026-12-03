@@ -12,6 +12,11 @@ Type=simple
 User=marcellus
 WorkingDirectory=/opt/marcellus
 Environment="MARCELLUS_CONFIG=/opt/marcellus/config/sidecar.yml"
+# glibc gives each thread its own 64 MB malloc arena and rarely returns freed
+# memory to the OS. With ~30 threads (scrub decode, face enrichment,
+# onnxruntime, the web server) RSS reached 4+ GB within an hour on a 14-camera
+# host and pushed it -- and Frigate -- into full swap. Two arenas keep it bounded.
+Environment="MALLOC_ARENA_MAX=2"
 # Optional, 0600 root-owned file for secrets that shouldn't sit in this unit
 # file, e.g. MARCELLUS_PUSH__MQTT_PASSWORD. Leading "-" makes it fine if absent.
 EnvironmentFile=-/etc/marcellus-push.env

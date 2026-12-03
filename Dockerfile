@@ -4,6 +4,8 @@ ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     PIP_NO_CACHE_DIR=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1
+# Bound glibc's per-thread malloc arenas (see contrib/marcellus.service).
+ENV MALLOC_ARENA_MAX=2
 
 WORKDIR /app
 
