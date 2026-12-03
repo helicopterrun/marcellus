@@ -26,8 +26,8 @@ Live Activities, Encounters, the scrub reel and People.
 Runs as a single Docker container next to Frigate, bind-mounting Frigate's
 `config.yml` and `frigate.db` read-only and writing its own SQLite DB.
 
-Actively developed and running in production alongside one Frigate 0.17
-deployment, with the Elsinore iOS app as its main client (Marcellus is optional
+Actively developed and running in production alongside one Frigate
+deployment (0.17 until early November 2026, 0.18.2 since), with the Elsinore iOS app as its main client (Marcellus is optional
 for Elsinore). It is still a
 single-deployment project at heart, so expect portability rough edges.
 
@@ -35,8 +35,8 @@ single-deployment project at heart, so expect portability rough edges.
 
 | Frigate | Fixture tests (CI) | Verified on a live server |
 |---|---|---|
-| 0.17.2 | yes | yes |
-| 0.18.2 | yes | read-only checks only (no production run) |
+| 0.17.2 | yes | yes, ran in production until the 0.18 upgrade |
+| 0.18.2 | yes | yes, runs in production (build 0.18.2-cfa08c5, several weeks as of 2026-12-03) |
 
 Marcellus reads Frigate's database and API directly. CI runs its read paths and
 API calls against schema and route fixtures generated from each release's

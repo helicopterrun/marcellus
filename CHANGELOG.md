@@ -7,6 +7,13 @@ may change behaviour). Numbers are pull requests.
 
 ## [Unreleased]
 
+### Changed
+
+- **Frigate 0.18.2 is verified in production.** It has run on one server
+  (build 0.18.2-cfa08c5) for several weeks as of 2026-12-03, with Marcellus in
+  daily use. The compatibility tables in the README and
+  `docs/frigate-compatibility.md` say so (#203).
+
 ## [0.6.0] - 2026-12-03
 
 ### Upgrade notes

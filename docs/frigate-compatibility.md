@@ -11,8 +11,8 @@ and which Frigate releases they are checked against.
 
 | Frigate | Fixture tests (CI) | Live server |
 |---|---|---|
-| 0.17.2 | yes | yes, the reference deployment |
-| 0.18.2 | yes | read-only checks only |
+| 0.17.2 | yes | yes, the reference deployment until the 0.18 upgrade |
+| 0.18.2 | yes | yes, runs in production (build 0.18.2-cfa08c5, several weeks as of 2026-12-03) |
 
 **Fixture tests** run in the normal `pytest` job (`tests/test_frigate_compat.py`),
 once per version, against fixtures generated from that release's upstream
@@ -31,8 +31,9 @@ source by `tools/frigate_schema_fixture.py`:
   that release accepts.
 
 **Live server** means a running Frigate of that version has served a
-production Marcellus. Only 0.17 has done so. A 0.18 deployment is covered by the
-fixtures and the source review below, but has not served a production Marcellus. 0.18.2 has also been checked read-only against a live server: the schema of `event`, `reviewsegment`, `recordings`, `export`, `exportcase`, `timeline`, `user` and `previews` matched the fixture; export create answered 202; `DELETE /api/export/{id}` is gone; and the go2rtc HLS playlist path under `/api/go2rtc` is gone. Write paths were not exercised live.
+production Marcellus. Both 0.17.2 and 0.18.2 have done so. 0.18.2 has run in production
+on one server (build 0.18.2-cfa08c5, several weeks as of 2026-12-03) with Marcellus in daily use.
+That is production use on one deployment, not a formal test pass. 0.18.2 was also checked read-only against a live server: the schema of `event`, `reviewsegment`, `recordings`, `export`, `exportcase`, `timeline`, `user` and `previews` matched the fixture; export create answered 202; `DELETE /api/export/{id}` is gone; and the go2rtc HLS playlist path under `/api/go2rtc` is gone. Write paths were not exercised live.
 
 To add a release, run the generator for the new tag (its docstring has the
 command), add the tag to `FRIGATE_VERSIONS` in the test module, and update
