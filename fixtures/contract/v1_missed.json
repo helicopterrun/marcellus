@@ -1,0 +1,143 @@
+{
+  "next_before": null,
+  "t": 1785952622.704,
+  "visits": [
+    {
+      "camera": "garden",
+      "end": 1785951141.204,
+      "frames": [
+        {
+          "box": [
+            0.62,
+            0.08,
+            0.28,
+            0.15
+          ],
+          "det_score": 0.81,
+          "has_crop": true,
+          "has_frame": true,
+          "id": 1,
+          "offset_s": 0.0,
+          "plus_status": null,
+          "species": {
+            "boxes": null,
+            "candidates": [
+              {
+                "label": "raccoon",
+                "score": 0.93
+              }
+            ],
+            "common_name": "northern raccoon",
+            "common_score": 0.88,
+            "label": "raccoon",
+            "model": "speciesnet-v4.0.3a-crop",
+            "named": true,
+            "score": 0.93,
+            "top_classes": [
+              {
+                "name": "northern raccoon",
+                "score": 0.88
+              }
+            ],
+            "verdict": "animal"
+          },
+          "t": 1785951122.704
+        },
+        {
+          "box": [
+            0.62,
+            0.08,
+            0.28,
+            0.15
+          ],
+          "det_score": 0.61,
+          "has_crop": true,
+          "has_frame": true,
+          "id": 2,
+          "offset_s": 6.0,
+          "plus_status": null,
+          "species": {
+            "boxes": null,
+            "candidates": [
+              {
+                "label": "raccoon",
+                "score": 0.83
+              }
+            ],
+            "common_name": "northern raccoon",
+            "common_score": 0.78,
+            "label": "raccoon",
+            "model": "speciesnet-v4.0.3a-crop",
+            "named": true,
+            "score": 0.83,
+            "top_classes": [
+              {
+                "name": "northern raccoon",
+                "score": 0.78
+              }
+            ],
+            "verdict": "animal"
+          },
+          "t": 1785951128.704
+        }
+      ],
+      "hits": 2,
+      "id": 1,
+      "plus_sent": 0,
+      "review": "pending",
+      "reviewed_at": null,
+      "species": {
+        "boxes": null,
+        "candidates": [
+          {
+            "label": "raccoon",
+            "score": 0.93
+          }
+        ],
+        "common_name": "northern raccoon",
+        "common_score": 0.88,
+        "label": "raccoon",
+        "model": "speciesnet-v4.0.3a-crop",
+        "named": true,
+        "score": 0.93,
+        "top_classes": [
+          {
+            "name": "northern raccoon",
+            "score": 0.88
+          }
+        ],
+        "verdict": "animal"
+      },
+      "start": 1785951122.704
+    },
+    {
+      "camera": "garden",
+      "end": 1785948641.204,
+      "frames": [
+        {
+          "box": [
+            0.62,
+            0.08,
+            0.28,
+            0.15
+          ],
+          "det_score": 0.81,
+          "has_crop": true,
+          "has_frame": true,
+          "id": 3,
+          "offset_s": 0.0,
+          "plus_status": "sent",
+          "species": null,
+          "t": 1785948622.704
+        }
+      ],
+      "hits": 1,
+      "id": 2,
+      "plus_sent": 1,
+      "review": "kept",
+      "reviewed_at": 1785949200.0,
+      "species": null,
+      "start": 1785948622.704
+    }
+  ]
+}

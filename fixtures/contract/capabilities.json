@@ -48,6 +48,20 @@
     "id": true,
     "severity": true
   },
+  "inbox": {
+    "daily_budget": 15,
+    "enabled": true,
+    "plus": false,
+    "undo_window_s": 60.0
+  },
+  "labels": {
+    "enabled": true
+  },
+  "missed": {
+    "cameras": [],
+    "enabled": false,
+    "retention_days": 30
+  },
   "motion": {
     "heatmap": false,
     "noise": false,

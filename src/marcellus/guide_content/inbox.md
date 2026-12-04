@@ -91,6 +91,23 @@ match nothing are listed as retired cameras.
 `encounters.latitude` and `encounters.longitude` are set. Otherwise they use
 the clock.
 
+## In an app
+
+The same inbox is available to apps under `/v1`, with fixed field names and
+tests that pin them:
+
+- `GET /v1/inbox` lists today's picks. `POST /v1/inbox/verdict` answers one,
+  and `POST /v1/inbox/undo` takes it back while the upload is still waiting.
+- `PUT /v1/events/{id}/label` marks any event real or a false alarm, outside
+  the inbox too. `DELETE` on the same address removes the mark, and
+  `GET /v1/labels?event_ids=` fetches the marks for up to 200 events at once.
+- The wildlife finder's visits are under `/v1/missed`. See
+  [Wildlife finder](/guide/wildlife).
+
+`/v1/capabilities` lists `inbox`, `labels` and `missed` when the server
+offers them. These routes share the inbox's data, so a verdict given in an app
+shows here, and the other way round.
+
 ## Settings
 
 | key | default | |

@@ -381,6 +381,8 @@ def _visit_candidates(settings: Settings, now: float) -> list[Item]:
                     frames=[
                         {
                             "box_id": int(h["id"]),
+                            "t": float(h["frame_ts"]),
+                            "det_score": float(h["det_score"]),
                             "offset_s": round(float(h["frame_ts"]) - start, 1),
                             "box": [h["x1"], h["y1"], h["x2"] - h["x1"], h["y2"] - h["y1"]],
                         }

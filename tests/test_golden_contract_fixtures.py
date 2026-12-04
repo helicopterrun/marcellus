@@ -43,12 +43,16 @@ from marcellus.config import (
     ScrubSection,
     Settings,
     SidecarSection,
+    TriageSection,
+    WildlifeCamera,
+    WildlifeSection,
 )
 from marcellus.push import decision_trace, live_activities, policy_settings
 from marcellus.push.cards import CREATE, ESCALATE, RESOLVE, Card
 from marcellus.push.delivery import build_card_payload
 from marcellus.push.library import sound_file
 from marcellus.server import create_app
+from marcellus.triage import plusmeta
 from tests.conftest import FRIGATE_EVENT_SCHEMA
 from tests.test_scrub import FULL_EVENT_SCHEMA, RECORDINGS_SCHEMA, REVIEWSEGMENT_SCHEMA
 
@@ -1824,6 +1828,201 @@ def _build_v1_scrub_sheets_with_change() -> dict[str, Any]:
         body: dict[str, Any] = resp.json()
         return body
 
+# ---------------------------------------------------------------------------
+# /v1 review inbox, event labels and missed detections (routes/review_v1.py)
+# ---------------------------------------------------------------------------
+
+#: Off-centre and far from square, so a client that flips a box or reads
+#: corners as [x, y, w, h] draws it visibly wrong.
+_REVIEW_CORNERS = (0.62, 0.08, 0.9, 0.23)
+_REVIEW_EVENT_BOX = [0.55, 0.12, 0.2, 0.44]
+
+
+class _FixedRecorderDatetime(_dt.datetime):
+    @classmethod
+    def now(cls, tz: Any = None) -> _dt.datetime:  # type: ignore[override]
+        return _dt.datetime.fromtimestamp(SENT_AT, tz=tz or _dt.timezone.utc)
+
+
+def _review_meta() -> plusmeta.PlusMeta:
+    return plusmeta.PlusMeta(
+        ok=True,
+        default_thresholds={"person": 0.7, "raccoon": 0.7},
+        cameras=["doorbell", "garden"],
+        model_name="yolov9s",
+        train_date="2026-01-01T00:00:00Z",
+        labels={"person", "raccoon"},
+        verified_images={"doorbell": 500, "garden": 500},
+    )
+
+
+def _review_seed_events(frigate_db: Path) -> None:
+    conn = sqlite3.connect(frigate_db)
+    conn.executescript(FRIGATE_EVENT_SCHEMA)
+    for eid, cam, label, dt, top in (
+        ("rv-borderline", "doorbell", "person", -3000, 0.72),
+        ("rv-labeled", "garden", "raccoon", -2000, 0.95),
+    ):
+        conn.execute(
+            "INSERT INTO event (id, camera, label, start_time, end_time, top_score, zones, "
+            "has_clip, has_snapshot, data) VALUES (?, ?, ?, ?, ?, ?, '[]', 1, 1, ?)",
+            (eid, cam, label, SENT_AT + dt, SENT_AT + dt + 25, top,
+             json.dumps({"top_score": top, "box": _REVIEW_EVENT_BOX, "type": "object"})),
+        )
+    conn.commit()
+    conn.close()
+
+
+def _review_seed_visit(
+    sidecar_db: Path, *, start: float, suggestion: str | None, review: str = "pending",
+    reviewed_at: str | None = None, n: int = 2,
+) -> None:
+    conn = db.open_sidecar(sidecar_db)
+    try:
+        vid = int(conn.execute(
+            "INSERT INTO wildlife_visits (camera, start_ts, end_ts, hits, review, reviewed_at, "
+            "created_at) VALUES ('garden', ?, ?, ?, ?, ?, 'x')",
+            (start, start + 18.5, n, review, reviewed_at),
+        ).lastrowid or 0)
+        for i in range(n):
+            conn.execute(
+                "INSERT INTO wildlife_boxes (camera, segment_ts, frame_ts, x1, y1, x2, y2, "
+                "det_score, verdict, reject_score, suggestion, suggestion_score, top_class, "
+                "top_score, visit_id, crop_path, frame_path, plus_status, created_at) "
+                "VALUES ('garden', ?, ?, ?, ?, ?, ?, ?, 'animal', 0.04, ?, ?, ?, ?, ?, "
+                "'d/c.jpg', 'd/f.jpg', ?, 'x')",
+                (start, start + 6.0 * i, *_REVIEW_CORNERS, (0.81, 0.61)[i], suggestion,
+                 (0.93, 0.83)[i] if suggestion else None,
+                 "northern raccoon" if suggestion else None,
+                 (0.88, 0.78)[i] if suggestion else None, vid,
+                 "sent" if review == "kept" and i == 0 else None),
+            )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def _review_client(tmp: Path) -> TestClient:
+    frigate_db = tmp / "frigate.db"
+    _review_seed_events(frigate_db)
+    settings = Settings(
+        frigate=FrigateSection(base_url="http://frigate.test:5000", db_path=frigate_db,
+                               config_path=tmp / "frigate-config.yml"),
+        sidecar=SidecarSection(db_path=tmp / "marcellus.db", bind_port=5001,
+                               require_frigate_auth=False),
+        scrub=ScrubSection(enabled=False, cache_dir=tmp / "scrub"),
+        push=PushSection(enabled=False, push_settings_path=str(tmp / "push_settings.json")),
+        triage=TriageSection(plus_delay_s=60.0, timezone="UTC"),
+        wildlife=WildlifeSection(enabled=False, cameras={"garden": WildlifeCamera()},
+                                 output_dir=tmp / "wildlife"),
+    )
+    (tmp / "frigate-config.yml").write_text("cameras: {}\n")
+    app = create_app(settings)
+    client = TestClient(app)
+    app.state.plus_enabled = True
+    db.open_sidecar(settings.sidecar.db_path).close()
+    return client
+
+
+def _review_build(fn: Callable[[TestClient, Path], dict[str, Any]]) -> dict[str, Any]:
+    with tempfile.TemporaryDirectory() as td:
+        tmp = Path(td)
+        with (
+            mock.patch("time.time", return_value=SENT_AT),
+            mock.patch.object(plusmeta, "get", lambda s, refresh=False: _review_meta()),
+            mock.patch("marcellus.triage.recorder.datetime", _FixedRecorderDatetime),
+        ):
+            return fn(_review_client(tmp), tmp)
+
+
+def _ok(resp: Any) -> dict[str, Any]:
+    assert resp.status_code == 200, resp.text
+    body: dict[str, Any] = resp.json()
+    return body
+
+
+def _mark_sent(tmp: Path) -> None:
+    conn = db.open_sidecar(tmp / "marcellus.db")
+    try:
+        conn.execute("UPDATE plus_outbox SET status = 'sent', sent_at = ?", (SENT_AT,))
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def _build_v1_inbox() -> dict[str, Any]:
+    def build(client: TestClient, tmp: Path) -> dict[str, Any]:
+        _review_seed_visit(tmp / "marcellus.db", start=SENT_AT - 1500, suggestion="raccoon")
+        return _ok(client.get("/v1/inbox"))
+
+    return _review_build(build)
+
+
+def _build_v1_inbox_verdict() -> dict[str, Any]:
+    def build(client: TestClient, tmp: Path) -> dict[str, Any]:
+        return _ok(client.post(
+            "/v1/inbox/verdict", json={"key": "event:rv-borderline", "verdict": "tp"}
+        ))
+
+    return _review_build(build)
+
+
+def _build_v1_inbox_undo() -> dict[str, Any]:
+    def build(client: TestClient, tmp: Path) -> dict[str, Any]:
+        _ok(client.post("/v1/inbox/verdict", json={"key": "event:rv-borderline", "verdict": "tp"}))
+        _mark_sent(tmp)
+        return _ok(client.post("/v1/inbox/undo", json={"key": "event:rv-borderline"}))
+
+    return _review_build(build)
+
+
+def _build_v1_event_label() -> dict[str, Any]:
+    def build(client: TestClient, tmp: Path) -> dict[str, Any]:
+        return _ok(client.put(
+            "/v1/events/rv-labeled/label",
+            json={"label": "fp", "correct_label": "cat", "submit_plus": True},
+        ))
+
+    return _review_build(build)
+
+
+def _build_v1_labels() -> dict[str, Any]:
+    def build(client: TestClient, tmp: Path) -> dict[str, Any]:
+        _ok(client.post("/v1/inbox/verdict", json={"key": "event:rv-borderline", "verdict": "tp"}))
+        _mark_sent(tmp)
+        _ok(client.put("/v1/events/rv-labeled/label", json={"label": "skip"}))
+        return _ok(client.get(
+            "/v1/labels", params={"event_ids": "rv-borderline,rv-labeled,rv-unlabeled"}
+        ))
+
+    return _review_build(build)
+
+
+def _build_v1_missed() -> dict[str, Any]:
+    def build(client: TestClient, tmp: Path) -> dict[str, Any]:
+        _review_seed_visit(tmp / "marcellus.db", start=SENT_AT - 1500, suggestion="raccoon")
+        _review_seed_visit(
+            tmp / "marcellus.db", start=SENT_AT - 4000, suggestion=None, review="kept",
+            reviewed_at="2026-08-05T17:00:00+00:00", n=1,
+        )
+        return _ok(client.get("/v1/missed", params={"review": "all"}))
+
+    return _review_build(build)
+
+
+def _build_v1_missed_summary() -> dict[str, Any]:
+    def build(client: TestClient, tmp: Path) -> dict[str, Any]:
+        _review_seed_visit(tmp / "marcellus.db", start=SENT_AT - 1500, suggestion="raccoon")
+        _review_seed_visit(
+            tmp / "marcellus.db", start=SENT_AT - 4000, suggestion=None, review="kept",
+            reviewed_at="2026-08-05T17:00:00+00:00", n=1,
+        )
+        return _ok(client.get("/v1/missed/summary"))
+
+    return _review_build(build)
+
+
+
 #: fixture filename -> zero-arg builder. MANIFEST.json is derived, not built.
 FIXTURE_BUILDERS: dict[str, Callable[[], dict[str, Any]]] = {
     "la_content_state.json": _build_la_content_state,
@@ -1859,6 +2058,13 @@ FIXTURE_BUILDERS: dict[str, Callable[[], dict[str, Any]]] = {
     "v1_events_search.json": _build_v1_events_search,
     "v1_events_related.json": _build_v1_events_related,
     "v1_events_species.json": _build_v1_events_species,
+    "v1_inbox.json": _build_v1_inbox,
+    "v1_inbox_verdict.json": _build_v1_inbox_verdict,
+    "v1_inbox_undo.json": _build_v1_inbox_undo,
+    "v1_event_label.json": _build_v1_event_label,
+    "v1_labels.json": _build_v1_labels,
+    "v1_missed.json": _build_v1_missed,
+    "v1_missed_summary.json": _build_v1_missed_summary,
     "v1_push_map_live.json": _build_v1_push_map_live,
     "v1_push_map_track.json": _build_v1_push_map_track,
     "v1_people.json": _build_v1_people,

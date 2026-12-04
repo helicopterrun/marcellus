@@ -1,0 +1,16 @@
+{
+  "before": null,
+  "correct_label": "cat",
+  "event_id": "rv-labeled",
+  "label": "fp",
+  "labeled_at": 1785952622.704,
+  "plus": {
+    "frames": null,
+    "reason": null,
+    "send_in_s": 60,
+    "status": "queued"
+  },
+  "source": "triage",
+  "t": 1785952622.704,
+  "undo_until": 1785952682.704
+}

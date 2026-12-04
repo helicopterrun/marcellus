@@ -9,6 +9,24 @@ may change behaviour). Numbers are pull requests.
 
 ### Added
 
+- **`/v1` for the review inbox, event labels and missed detections**, so a
+  native app can triage without the web pages. Same logic and tables as
+  `/inbox`, `/label` and `/wildlife`, which are unchanged.
+  - **Inbox:** `GET /v1/inbox`, `POST /v1/inbox/verdict`, `POST /v1/inbox/undo`.
+    Times are epoch seconds. Frigate+ outcomes are one flat `plus` object, and
+    `undo_until` says when the upload leaves.
+  - **Labels:** `PUT`/`DELETE /v1/events/{id}/label` and
+    `GET /v1/labels?event_ids=` (1–200).
+  - **Missed detections:** `GET /v1/missed` (paged by `before`),
+    `/v1/missed/{id}`, `POST /v1/missed/{id}/review`, `/v1/missed/summary`, and
+    the frame and crop images (cached as immutable).
+  - **Shapes:** boxes are `[x, y, w, h]`, converted from the finder's stored
+    corners. `species` has the sightings' shape.
+  - **Stricter than the web routes:** a bad value is a 422 `invalid` (for
+    example `review=bogus`, which `/wildlife.json` quietly treats as pending),
+    and undoing an unanswered key is a 404.
+  - **Capabilities** gain `inbox`, `labels` and `missed`. Seven new contract
+    fixtures.
 - **A second opinion on Frigate's animal events.** The wildlife job now also
   runs SpeciesNet on the snapshot box of each finished Frigate animal event and
   stores the result beside it as `species` on reel events, on
