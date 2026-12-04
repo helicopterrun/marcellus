@@ -36,6 +36,8 @@ NO_MEDIA = "no_media"
 ERROR = "error"
 #: An `error` row is retried on later runs up to this many attempts.
 MAX_ATTEMPTS = 3
+#: A rolled-up label at or above this summed probability names the subject.
+NAME_MIN_SCORE = 0.5
 
 
 @dataclass(frozen=True)
@@ -82,6 +84,24 @@ def _frame(jpeg: bytes) -> Frame:
     return Frame(pts=0.0, width=rgb.width, height=rgb.height, rgb=rgb.tobytes())
 
 
+def box_species(
+    frame: Frame, box: tuple[float, float, float, float], models: Any, *, reject_score: float
+) -> dict[str, Any]:
+    """SpeciesNet on one normalised corner box, rolled up the finder's way."""
+    (top,) = models.classify(frame, [Detection(*box, score=1.0)])
+    v = taxonomy.decide(top, reject_score=reject_score)
+    rolled, raw = taxonomy.candidates(top)
+    return {
+        "verdict": v.verdict,
+        "label": v.suggestion if v.verdict == "animal" else None,
+        "score": v.suggestion_score,
+        "common_name": v.top_class,
+        "common_score": v.top_score,
+        "candidates": [{"label": k, "score": sc} for k, sc in rolled],
+        "top_classes": [{"name": k, "score": sc} for k, sc in raw],
+    }
+
+
 def classify(
     p: Pending,
     fetch: Callable[[str], bytes | None],
@@ -101,19 +121,9 @@ def classify(
         frame = frames[path]
         if frame is None:
             continue
-        (top,) = models.classify(frame, [Detection(*box, score=1.0)])
-        v = taxonomy.decide(top, reject_score=reject_score)
-        rolled, raw = taxonomy.candidates(top)
-        per_box.append({
-            "index": index,
-            "verdict": v.verdict,
-            "label": v.suggestion if v.verdict == "animal" else None,
-            "score": v.suggestion_score,
-            "common_name": v.top_class,
-            "common_score": v.top_score,
-            "candidates": [{"label": k, "score": sc} for k, sc in rolled],
-            "top_classes": [{"name": k, "score": sc} for k, sc in raw],
-        })
+        per_box.append(
+            {"index": index, **box_species(frame, box, models, reject_score=reject_score)}
+        )
     if not per_box:
         return NO_MEDIA, None
     animals = [b for b in per_box if b["verdict"] == "animal"]

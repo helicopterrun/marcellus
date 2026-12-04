@@ -152,8 +152,11 @@ def list_sightings(
     since: float | None = None,
     before: float | None = None,
     limit: int = 50,
+    species: Sequence[str] | None = None,
+    species_min_score: float = 0.5,
 ) -> list[Sighting]:
-    """Newest first. `since` is inclusive, `before` exclusive (cursor)."""
+    """Newest first. `since` is inclusive, `before` exclusive (cursor).
+    `species` keeps sightings SpeciesNet named as one of those labels."""
     where: list[str] = []
     params: list[Any] = []
     if source_id is not None:
@@ -163,6 +166,13 @@ def list_sightings(
     if wanted is not None:
         where.append("s.subject IN (" + ",".join("?" * len(wanted)) + ")")
         params.extend(wanted)
+    if species:
+        where.append(
+            "json_extract(x.species_json, '$.verdict') = 'animal' "
+            "AND json_extract(x.species_json, '$.score') >= ? "
+            "AND json_extract(x.species_json, '$.label') IN (" + ",".join("?" * len(species)) + ")"
+        )
+        params.extend([species_min_score, *species])
     if since is not None:
         where.append("s.start_time >= ?")
         params.append(since)

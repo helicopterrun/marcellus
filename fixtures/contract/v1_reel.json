@@ -10,11 +10,64 @@
       "label": "package",
       "path": null,
       "score": 0.91,
+      "species": null,
       "start": 1785952472.704,
       "sub_label": "amazon",
       "zones": [
         "front_door"
       ]
+    },
+    {
+      "continues": null,
+      "end": 1785952522.704,
+      "has_clip": true,
+      "has_snapshot": true,
+      "id": "e3",
+      "label": "raccoon",
+      "path": null,
+      "score": 0.66,
+      "species": {
+        "agrees": false,
+        "candidates": [
+          {
+            "label": "rodent",
+            "score": 0.8312
+          },
+          {
+            "label": "raccoon",
+            "score": 0.0911
+          },
+          {
+            "label": "animal",
+            "score": 0.0402
+          }
+        ],
+        "common_name": "brown rat",
+        "common_score": 0.6104,
+        "frigate_label": "raccoon",
+        "label": "rodent",
+        "model": "speciesnet-v4.0.3a-crop",
+        "named": true,
+        "score": 0.8312,
+        "top_classes": [
+          {
+            "name": "brown rat",
+            "score": 0.6104
+          },
+          {
+            "name": "rodent",
+            "score": 0.2208
+          },
+          {
+            "name": "northern raccoon",
+            "score": 0.0911
+          }
+        ],
+        "verdict": "animal"
+      },
+      "start": 1785952502.704,
+      "sub_label": null,
+      "zones": []
     },
     {
       "continues": null,
@@ -25,6 +78,7 @@
       "label": "person",
       "path": null,
       "score": 0.5,
+      "species": null,
       "start": 1785952572.704,
       "sub_label": null,
       "zones": []

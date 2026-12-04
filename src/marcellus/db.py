@@ -968,6 +968,24 @@ CREATE TABLE IF NOT EXISTS external_species (
     PRIMARY KEY (source_id, native_key)
 );
 
+-- SpeciesNet's second opinion on Frigate's own animal events
+-- (wildlife/events.py). named_label is the label the event goes by when
+-- SpeciesNet was sure enough to name it, else NULL (Frigate's label stands).
+-- status: 'done' | 'no_media' | 'error' (retried up to 3 attempts).
+CREATE TABLE IF NOT EXISTS event_species (
+    event_id      TEXT PRIMARY KEY,
+    camera        TEXT NOT NULL,
+    frigate_label TEXT NOT NULL,
+    start_time    REAL NOT NULL,
+    status        TEXT NOT NULL,
+    species_json  TEXT,
+    named_label   TEXT,
+    attempts      INTEGER NOT NULL DEFAULT 1,
+    detail        TEXT,
+    classified_at REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_event_species_named ON event_species(named_label);
+
 CREATE TABLE IF NOT EXISTS external_sightings (
     source_id     TEXT NOT NULL,
     native_key    TEXT NOT NULL,

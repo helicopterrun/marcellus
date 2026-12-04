@@ -1,0 +1,82 @@
+{
+  "species": {
+    "ev-dog": {
+      "agrees": false,
+      "candidates": [
+        {
+          "label": "cat",
+          "score": 0.9502
+        },
+        {
+          "label": "dog",
+          "score": 0.024
+        },
+        {
+          "label": "canid",
+          "score": 0.013
+        }
+      ],
+      "common_name": "domestic cat",
+      "common_score": 0.95,
+      "frigate_label": "dog",
+      "label": "cat",
+      "model": "speciesnet-v4.0.3a-crop",
+      "named": false,
+      "score": 0.9502,
+      "top_classes": [
+        {
+          "name": "domestic cat",
+          "score": 0.95
+        },
+        {
+          "name": "domestic dog",
+          "score": 0.024
+        },
+        {
+          "name": "canis species",
+          "score": 0.013
+        }
+      ],
+      "verdict": "animal"
+    },
+    "ev-rat": {
+      "agrees": false,
+      "candidates": [
+        {
+          "label": "rodent",
+          "score": 0.8312
+        },
+        {
+          "label": "raccoon",
+          "score": 0.0911
+        },
+        {
+          "label": "animal",
+          "score": 0.0402
+        }
+      ],
+      "common_name": "brown rat",
+      "common_score": 0.6104,
+      "frigate_label": "raccoon",
+      "label": "rodent",
+      "model": "speciesnet-v4.0.3a-crop",
+      "named": true,
+      "score": 0.8312,
+      "top_classes": [
+        {
+          "name": "brown rat",
+          "score": 0.6104
+        },
+        {
+          "name": "rodent",
+          "score": 0.2208
+        },
+        {
+          "name": "northern raccoon",
+          "score": 0.0911
+        }
+      ],
+      "verdict": "animal"
+    }
+  }
+}

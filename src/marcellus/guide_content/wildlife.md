@@ -52,6 +52,33 @@ Stills are read the way a viewer shows them. Bernardo stores its upside-down
 IR camera's stills unrotated with an orientation tag, and its boxes match the
 rotated picture.
 
+`GET /v1/sightings?species=raccoon,cat` keeps the sightings SpeciesNet named
+as one of those animals.
+
+## A second opinion on Frigate's animal events
+
+Frigate's own model names animals too (raccoon, rodent, rabbit, dog), and it
+mixes them up at night. After the sightings, each run classifies Frigate's
+finished animal events the same way: SpeciesNet on the box in the event's
+snapshot. Frigate's label is never changed; the result is stored beside the
+event as a second opinion, with two flags:
+
+- **agrees**: SpeciesNet's animal is Frigate's.
+- **named**: the event should go by SpeciesNet's animal. It is sure (50% or
+  more) and either agrees, or Frigate's label is not one it may overrule.
+
+On two weeks of events (304) it caught what Frigate's model gets wrong at
+night: "raccoons" that were rats, and a pumpkin tracked as a rabbit. It was
+wrong about dogs walked past on the street, calling some of them cats with
+high confidence. So dogs are on the list it may not overrule.
+
+The reel's events, `/v1/events/search` results and `GET /v1/events/species?ids=`
+(up to 200 Frigate event ids, for lists the app gets straight from Frigate)
+carry the `species` object. `/v1/events/search?species=rodent` matches the
+animal an event goes by: SpeciesNet's where it named the event, else
+Frigate's. A night "raccoon" SpeciesNet named a rat turns up as a rodent, not
+a raccoon.
+
 ## Reviewing — [Wildlife](/wildlife)
 
 - **Scoreboard.** For each camera, the table at the top compares *Frigate
@@ -111,6 +138,11 @@ lot between cameras. Start with the cameras where animals actually go. Set
 | `sightings` | true | Also name the species of external sources' animal sightings (Bernardo), from the stills their boxes were drawn on. |
 | `sightings_lookback_d` | 14 | How many days back an unclassified animal sighting is still picked up. |
 | `sightings_per_run` | 50 | Most sightings classified in one run, newest first. |
+| `events` | true | Also give Frigate's own animal events a second opinion, from their snapshots. |
+| `events_lookback_d` | 14 | How many days back an unclassified animal event is still picked up. |
+| `events_per_run` | 100 | Most events classified in one run, newest first. |
+| `event_labels` | bear, bird, cat, coyote, deer, dog, fox, opossum, possum, rabbit, raccoon, rodent, skunk, squirrel | Frigate labels that count as animal events. |
+| `event_keep_labels` | dog | Frigate labels SpeciesNet may agree with but never overrule. |
 | `threads` | 2 | onnxruntime threads. The unit also runs at the lowest CPU and I/O priority. |
 | `output_dir` | /opt/marcellus/data/wildlife | Where crops and frame previews of animal hits are saved. Must be writable by the service. |
 | `retention_days` | 30 | Finder rows and images older than this are deleted. |

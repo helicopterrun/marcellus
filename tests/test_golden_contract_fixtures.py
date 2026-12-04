@@ -34,6 +34,7 @@ import pytest
 import yaml
 from fastapi.testclient import TestClient
 
+from marcellus import db
 from marcellus.config import (
     ChangeSection,
     FaceEnrichSection,
@@ -992,6 +993,51 @@ def _build_v1_scrub_sheets() -> dict[str, Any]:
         return body
 
 
+#: SpeciesNet's second opinion on a night "raccoon" that was a rat, as
+#: wildlife/events.py stores it.
+_RAT_SPECIES = {
+    "verdict": "animal", "label": "rodent", "score": 0.8312,
+    "common_name": "brown rat", "common_score": 0.6104,
+    "candidates": [{"label": "rodent", "score": 0.8312},
+                   {"label": "raccoon", "score": 0.0911},
+                   {"label": "animal", "score": 0.0402}],
+    "top_classes": [{"name": "brown rat", "score": 0.6104},
+                    {"name": "rodent", "score": 0.2208},
+                    {"name": "northern raccoon", "score": 0.0911}],
+    "model": "speciesnet-v4.0.3a-crop",
+}
+#: And on a dog it called a cat: kept, but never names the event.
+_DOG_CAT_SPECIES = {
+    "verdict": "animal", "label": "cat", "score": 0.9502,
+    "common_name": "domestic cat", "common_score": 0.95,
+    "candidates": [{"label": "cat", "score": 0.9502},
+                   {"label": "dog", "score": 0.024},
+                   {"label": "canid", "score": 0.013}],
+    "top_classes": [{"name": "domestic cat", "score": 0.95},
+                    {"name": "domestic dog", "score": 0.024},
+                    {"name": "canis species", "score": 0.013}],
+    "model": "speciesnet-v4.0.3a-crop",
+}
+
+
+def _seed_event_species(
+    sidecar_db: Path, event_id: str, camera: str, frigate_label: str, start: float,
+    species: dict[str, Any],
+) -> None:
+    from marcellus.wildlife import events
+
+    sp = events.opinion(species, frigate_label, keep_labels=["dog"])
+    conn = db.open_sidecar(sidecar_db)
+    conn.execute(
+        "INSERT INTO event_species (event_id, camera, frigate_label, start_time, status, "
+        "species_json, named_label, classified_at) VALUES (?, ?, ?, ?, 'done', ?, ?, ?)",
+        (event_id, camera, frigate_label, start, json.dumps(sp),
+         sp["label"] if sp["named"] else None, SENT_AT),
+    )
+    conn.commit()
+    conn.close()
+
+
 def _build_v1_reel() -> dict[str, Any]:
     with tempfile.TemporaryDirectory() as td:
         tmp = Path(td)
@@ -1018,6 +1064,12 @@ def _build_v1_reel() -> dict[str, Any]:
             (SENT_AT - 50,),
         )
         conn.execute(
+            "INSERT INTO event (id, camera, label, start_time, end_time, top_score, zones, "
+            "sub_label, has_clip, has_snapshot, data) VALUES ('e3', 'doorbell', 'raccoon', ?, "
+            "?, 0.66, '[]', NULL, 1, 1, ?)",
+            (SENT_AT - 120, SENT_AT - 100, json.dumps({"top_score": 0.66})),
+        )
+        conn.execute(
             "INSERT INTO reviewsegment (id, camera, start_time, end_time, severity, data) "
             "VALUES ('r1', 'doorbell', ?, ?, 'alert', ?)",
             (
@@ -1028,6 +1080,9 @@ def _build_v1_reel() -> dict[str, Any]:
         )
         conn.commit()
         conn.close()
+        _seed_event_species(
+            tmp / "marcellus.db", "e3", "doorbell", "raccoon", SENT_AT - 120, _RAT_SPECIES
+        )
 
         client = _v1_client(tmp, frigate_db=frigate_db)
 
@@ -1170,17 +1225,48 @@ def _build_v1_events_search() -> dict[str, Any]:
             "?, NULL, '[\"front_door\"]', 'amazon', 1, 1, ?)",
             (SENT_AT - 300, SENT_AT - 295, json.dumps({"score": 0.91})),
         )
+        conn.execute(
+            "INSERT INTO event (id, camera, label, start_time, end_time, top_score, zones, "
+            "sub_label, has_clip, has_snapshot, data) VALUES ('se2', 'doorbell', 'raccoon', ?, "
+            "?, NULL, '[]', NULL, 1, 1, ?)",
+            (SENT_AT - 200, SENT_AT - 180, json.dumps({"score": 0.66})),
+        )
         conn.commit()
         conn.close()
+        _seed_event_species(
+            tmp / "marcellus.db", "se2", "doorbell", "raccoon", SENT_AT - 200, _RAT_SPECIES
+        )
 
         client = _v1_client(tmp, frigate_db=frigate_db)
         resp = client.get(
             "/v1/events/search",
-            params={"cameras": "doorbell", "labels": "person", "limit": 10},
+            params={"cameras": "doorbell", "labels": "person,raccoon", "limit": 10},
         )
         assert resp.status_code == 200, resp.text
         body: list[Any] = resp.json()
         return {"results": body}
+
+
+def _build_v1_events_species() -> dict[str, Any]:
+    with tempfile.TemporaryDirectory() as td:
+        tmp = Path(td)
+        frigate_db = tmp / "frigate.db"
+        conn = sqlite3.connect(frigate_db)
+        conn.executescript(FULL_EVENT_SCHEMA)
+        conn.close()
+        _seed_event_species(
+            tmp / "marcellus.db", "ev-rat", "garden", "raccoon", SENT_AT - 600, _RAT_SPECIES
+        )
+        _seed_event_species(
+            tmp / "marcellus.db", "ev-dog", "gate", "dog", SENT_AT - 300, _DOG_CAT_SPECIES
+        )
+        client = _v1_client(tmp, frigate_db=frigate_db)
+        resp = client.get(
+            "/v1/events/species", params={"ids": "ev-rat,ev-dog,ev-unclassified"}
+        )
+        assert resp.status_code == 200, resp.text
+        body: dict[str, Any] = resp.json()
+        return body
 
 
 def _build_v1_events_related() -> dict[str, Any]:
@@ -1772,6 +1858,7 @@ FIXTURE_BUILDERS: dict[str, Callable[[], dict[str, Any]]] = {
     "v1_highlights.json": _build_v1_highlights,
     "v1_events_search.json": _build_v1_events_search,
     "v1_events_related.json": _build_v1_events_related,
+    "v1_events_species.json": _build_v1_events_species,
     "v1_push_map_live.json": _build_v1_push_map_live,
     "v1_push_map_track.json": _build_v1_push_map_track,
     "v1_people.json": _build_v1_people,

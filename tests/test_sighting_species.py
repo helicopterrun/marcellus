@@ -177,3 +177,14 @@ def test_wire_and_title(env: tuple[Settings, sqlite3.Connection]) -> None:
     # Not classified yet: null.
     bare = dataclasses.replace(s, species=None)
     assert sighting_summary(bare, "Stairway Low")["species"] is None
+
+
+def test_species_filter(env: tuple[Settings, sqlite3.Connection]) -> None:
+    settings, conn = env
+    _run(settings, conn, Models([(RACCOON, 0.9), (BLANK, 0.1)]))
+    key = ROWS[0]["event_key"]
+    got = store.list_sightings(conn, species=["raccoon", "cat"])
+    assert [s.native_key for s in got] == [key]
+    assert store.list_sightings(conn, species=["cat"]) == []
+    # Below the naming bar it is not a raccoon yet.
+    assert store.list_sightings(conn, species=["raccoon"], species_min_score=0.95) == []

@@ -457,6 +457,8 @@ class ReelEvent(_Wire):
     has_snapshot: bool
     path: ReelPathSummary | None
     continues: ReelContinuation | None
+    #: Animal events only, once classified (minutes after the event ends).
+    species: EventSpecies | None = None
 
 
 class ReelReview(_Wire):
@@ -522,6 +524,8 @@ class SearchResultItem(_Wire):
     data: dict[str, Any]
     search_distance: float | None
     search_source: str
+    #: Animal events only, once classified.
+    species: EventSpecies | None = None
 
 
 # --------------------------------------------------------------------------
@@ -886,6 +890,35 @@ class SightingSpecies(_Wire):
     named: bool
     #: Detail only: one entry per classified box.
     boxes: list[SightingSpeciesBox] | None = None
+
+
+class EventSpecies(_Wire):
+    """SpeciesNet's second opinion on a Frigate animal event's snapshot box
+    (wildlife/events.py). Frigate's own `label` is untouched."""
+
+    #: animal | blank | human | vehicle -- what SpeciesNet makes of the box.
+    verdict: str
+    #: Rolled-up label; null unless verdict is animal.
+    label: str | None
+    #: Summed probability behind `label` (0..1).
+    score: float
+    common_name: str
+    common_score: float
+    candidates: list[SpeciesCandidate] = Field(default_factory=list)
+    top_classes: list[SpeciesClass] = Field(default_factory=list)
+    model: str
+    #: Frigate's label for the event, as classified.
+    frigate_label: str
+    #: SpeciesNet's `label` is Frigate's label (mapped to the same vocabulary).
+    agrees: bool
+    #: The event should go by `label`: SpeciesNet is sure and either agrees or
+    #: Frigate's label is not one it may overrule (dogs, by default).
+    named: bool
+
+
+class EventSpeciesResponse(_Wire):
+    #: Only the classified events among those asked for.
+    species: dict[str, EventSpecies]
 
 
 class SightingSummary(_Wire):

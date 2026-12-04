@@ -7,6 +7,20 @@ may change behaviour). Numbers are pull requests.
 
 ## [Unreleased]
 
+### Added
+
+- **A second opinion on Frigate's animal events.** The wildlife job now also
+  runs SpeciesNet on the snapshot box of each finished Frigate animal event and
+  stores the result beside it as `species` on reel events, on
+  `/v1/events/search` results and on the new `GET /v1/events/species?ids=`.
+  Frigate's label is never changed. `species.agrees` says whether the two
+  models match, and `species.named` says the event should go by SpeciesNet's
+  animal. Measured on 304 events, it catches night "raccoons" that were rats
+  and a pumpkin tracked as a rabbit, but calls some street dogs cats, so it
+  never overrules `dog` (`wildlife.event_keep_labels`). New `species=` filters
+  on `/v1/events/search` (the animal an event goes by) and `/v1/sightings`
+  (comma lists, case-insensitive).
+
 ### Changed
 
 - **Frigate 0.18.2 is verified in production.** It has run on one server
