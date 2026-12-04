@@ -1,0 +1,14 @@
+{
+  "budget": 15,
+  "done_today": 1,
+  "key": "event:rv-borderline",
+  "plus": {
+    "frames": null,
+    "reason": null,
+    "send_in_s": 60,
+    "status": "queued"
+  },
+  "t": 1785952622.704,
+  "undo_until": 1785952682.704,
+  "verdict": "tp"
+}

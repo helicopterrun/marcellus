@@ -1,0 +1,16 @@
+{
+  "cameras": [
+    {
+      "camera": "garden",
+      "discarded": 0,
+      "frigate_events": 1,
+      "kept": 1,
+      "missed_share": 0.5,
+      "pending": 1,
+      "visits": 2
+    }
+  ],
+  "days": 7.0,
+  "last_run": null,
+  "t": 1785952622.704
+}

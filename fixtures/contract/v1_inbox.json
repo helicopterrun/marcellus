@@ -1,0 +1,130 @@
+{
+  "budget": 15,
+  "by_reason": {
+    "borderline": 1,
+    "missed": 1,
+    "rare": 2
+  },
+  "candidates": 3,
+  "done_today": 0,
+  "items": [
+    {
+      "box": null,
+      "camera": "garden",
+      "end": 1785951141.204,
+      "event_id": null,
+      "frames": [
+        {
+          "box": [
+            0.62,
+            0.08,
+            0.28,
+            0.15
+          ],
+          "det_score": 0.81,
+          "id": 1,
+          "offset_s": 0.0,
+          "t": 1785951122.704
+        },
+        {
+          "box": [
+            0.62,
+            0.08,
+            0.28,
+            0.15
+          ],
+          "det_score": 0.61,
+          "id": 2,
+          "offset_s": 6.0,
+          "t": 1785951128.704
+        }
+      ],
+      "has_clip": false,
+      "key": "visit:1",
+      "kind": "visit",
+      "label": "raccoon",
+      "light": "day",
+      "priority": 95.0,
+      "reasons": [
+        {
+          "code": "missed",
+          "text": "Frigate missed this; the wildlife finder found it"
+        }
+      ],
+      "score": 0.81,
+      "start": 1785951122.704,
+      "threshold": null,
+      "verdict": null,
+      "visit_id": 1
+    },
+    {
+      "box": [
+        0.55,
+        0.12,
+        0.2,
+        0.44
+      ],
+      "camera": "doorbell",
+      "end": 1785949647.704,
+      "event_id": "rv-borderline",
+      "frames": [],
+      "has_clip": true,
+      "key": "event:rv-borderline",
+      "kind": "event",
+      "label": "person",
+      "light": "day",
+      "priority": 77.5,
+      "reasons": [
+        {
+          "code": "borderline",
+          "text": "scored 0.72, threshold 0.70"
+        },
+        {
+          "code": "rare",
+          "text": "person seen 1\u00d7 here in 7 days"
+        }
+      ],
+      "score": 0.72,
+      "start": 1785949622.704,
+      "threshold": 0.7,
+      "verdict": null,
+      "visit_id": null
+    },
+    {
+      "box": [
+        0.55,
+        0.12,
+        0.2,
+        0.44
+      ],
+      "camera": "garden",
+      "end": 1785950647.704,
+      "event_id": "rv-labeled",
+      "frames": [],
+      "has_clip": true,
+      "key": "event:rv-labeled",
+      "kind": "event",
+      "label": "raccoon",
+      "light": "day",
+      "priority": 60.0,
+      "reasons": [
+        {
+          "code": "rare",
+          "text": "raccoon seen 1\u00d7 here in 7 days"
+        }
+      ],
+      "score": 0.95,
+      "start": 1785950622.704,
+      "threshold": 0.7,
+      "verdict": null,
+      "visit_id": null
+    }
+  ],
+  "outbox": {
+    "errors": 0,
+    "next_send_in_s": null,
+    "queued": 0,
+    "sent_30d": 0
+  },
+  "t": 1785952622.704
+}

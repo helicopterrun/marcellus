@@ -151,6 +151,32 @@ class CondensedCapabilities(_Wire):
     max_span_s: float
 
 
+class InboxCapabilities(_Wire):
+    #: `/v1/inbox`, `/v1/inbox/verdict`, `/v1/inbox/undo` are served.
+    enabled: bool
+    #: Items offered per local day (`triage.daily_budget`).
+    daily_budget: int
+    #: Frigate+ is configured in Frigate, so a verdict can queue an upload.
+    plus: bool
+    #: Seconds a queued upload waits before it is sent (the undo window).
+    undo_window_s: float
+
+
+class LabelsCapabilities(_Wire):
+    #: `PUT/DELETE /v1/events/{id}/label` and `GET /v1/labels` are served.
+    enabled: bool
+
+
+class MissedCapabilities(_Wire):
+    #: The wildlife finder is on (`wildlife.enabled`); `/v1/missed*` is served
+    #: either way and is simply empty when it never ran.
+    enabled: bool
+    #: Cameras the finder scans.
+    cameras: list[str]
+    #: Visits and their images are deleted after this many days.
+    retention_days: int
+
+
 class CapabilitiesResponse(_Wire):
     version: str
     scrub_cache: ScrubCacheCapabilities
@@ -167,6 +193,11 @@ class CapabilitiesResponse(_Wire):
     encounters: EncountersCapabilities
     people: PeopleCapabilities
     external_sources: ExternalSourcesCapabilities
+    #: Review inbox, event labels and missed detections. Additive; absent
+    #: on older sidecars.
+    inbox: InboxCapabilities | None = None
+    labels: LabelsCapabilities | None = None
+    missed: MissedCapabilities | None = None
 
 
 # --------------------------------------------------------------------------
@@ -1096,3 +1127,196 @@ class PeopleByEventsResponse(_Wire):
     people: list[Person]
     #: Exactly one entry per distinct requested id, in request order.
     events: list[EventPersonEntry]
+
+
+# --------------------------------------------------------------------------
+# /v1/inbox, /v1/events/{id}/label, /v1/labels, /v1/missed  (routes/review_v1.py)
+#
+# Boxes everywhere below are [x, y, w, h], normalised 0-1, origin top-left,
+# in the displayed orientation of the frame they were drawn on.
+# --------------------------------------------------------------------------
+
+ReviewState = Literal["pending", "kept", "discarded"]
+ReasonCode = Literal["phone", "missed", "rare", "borderline", "coverage", "lookalike"]
+PlusStatus = Literal["none", "off", "not_sent", "queued"]
+
+
+class PlusOutcome(_Wire):
+    """What a verdict or label did about Frigate+. `none`: nothing asked for
+    or the verdict needs no upload; `off`: Frigate+ isn't configured;
+    `not_sent`: refused, `reason` says why; `queued`: sends in `send_in_s`."""
+
+    status: PlusStatus
+    reason: str | None
+    send_in_s: int | None
+    #: Frames queued (missed-detection visits only).
+    frames: int | None
+
+
+class InboxReason(_Wire):
+    code: ReasonCode
+    text: str
+
+
+class InboxFrame(_Wire):
+    #: Missed-detection frame id (`/v1/missed/frames/{id}/frame.jpg`).
+    id: int
+    t: float
+    #: Seconds after the visit's start.
+    offset_s: float
+    box: list[float]
+    det_score: float
+
+
+class InboxItem(_Wire):
+    key: str  # "event:<id>" | "visit:<int>"
+    kind: Literal["event", "visit"]
+    camera: str
+    label: str
+    start: float
+    end: float | None
+    light: Literal["day", "twilight", "night"]
+    reasons: list[InboxReason]
+    priority: float
+    score: float | None
+    threshold: float | None
+    box: list[float] | None
+    event_id: str | None
+    has_clip: bool
+    visit_id: int | None
+    #: Up to 4 for a visit, strongest first; empty for an event.
+    frames: list[InboxFrame]
+    #: Always null in the list.
+    verdict: None = None
+
+
+class OutboxSummary(_Wire):
+    queued: int
+    next_send_in_s: int | None
+    errors: int
+    sent_30d: int
+
+
+class InboxResponse(_Wire):
+    t: float
+    items: list[InboxItem]
+    budget: int
+    done_today: int
+    candidates: int
+    by_reason: dict[str, int]
+    outbox: OutboxSummary
+
+
+class InboxVerdictResponse(_Wire):
+    t: float
+    key: str
+    verdict: Literal["tp", "fp", "wrong", "skip"]
+    #: Until when `/v1/inbox/undo` can still stop the upload; null when
+    #: nothing was queued.
+    undo_until: float | None
+    plus: PlusOutcome
+    done_today: int
+    budget: int
+
+
+class InboxUndoResponse(_Wire):
+    t: float
+    key: str
+    undone: bool
+    #: Why not: the upload already left.
+    reason: Literal["already_sent"] | None
+    done_today: int
+
+
+class EventLabelResponse(_Wire):
+    t: float
+    event_id: str
+    label: Literal["tp", "fp", "skip"]
+    correct_label: str | None
+    labeled_at: float
+    source: Literal["inbox", "triage"]
+    #: The label this replaced, if any.
+    before: str | None
+    undo_until: float | None
+    plus: PlusOutcome
+
+
+class EventLabelClearResponse(_Wire):
+    t: float
+    event_id: str
+    #: A label was removed (any queued upload is cancelled either way).
+    cleared: bool
+
+
+class EventLabelEntry(_Wire):
+    label: Literal["tp", "fp", "skip"]
+    correct_label: str | None
+    labeled_at: float
+    source: Literal["inbox", "triage"]
+    #: Latest Frigate+ upload for the event, if any.
+    plus_status: Literal["queued", "sent", "error"] | None
+
+
+class LabelsResponse(_Wire):
+    t: float
+    #: Only events that have a label.
+    labels: dict[str, EventLabelEntry]
+
+
+class MissedFrame(_Wire):
+    id: int
+    t: float
+    offset_s: float
+    box: list[float]
+    det_score: float
+    #: Null when the classifier has no specific opinion.
+    species: SightingSpecies | None
+    has_crop: bool
+    has_frame: bool
+    plus_status: Literal["queued", "sent", "error"] | None
+
+
+class MissedVisit(_Wire):
+    id: int
+    camera: str
+    start: float
+    end: float
+    hits: int
+    review: ReviewState
+    reviewed_at: float | None
+    #: The vote winner across the visit's frames, same shape as sightings.
+    species: SightingSpecies | None
+    #: Frames of this visit sent to Frigate+.
+    plus_sent: int
+    #: Lists: up to 12, the strongest, in time order. Detail: all of them.
+    frames: list[MissedFrame]
+
+
+class MissedResponse(_Wire):
+    t: float
+    next_before: float | None
+    visits: list[MissedVisit]
+
+
+class MissedVisitResponse(MissedVisit):
+    """One visit (every frame), plus the server's `t`."""
+
+    t: float
+
+
+class MissedCameraSummary(_Wire):
+    camera: str
+    frigate_events: int
+    visits: int
+    pending: int
+    kept: int
+    discarded: int
+    #: kept / (kept + frigate_events); null until something was kept or caught.
+    missed_share: float | None
+
+
+class MissedSummaryResponse(_Wire):
+    t: float
+    days: float
+    cameras: list[MissedCameraSummary]
+    last_run: float | None

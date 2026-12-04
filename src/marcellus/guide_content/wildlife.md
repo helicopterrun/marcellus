@@ -95,6 +95,14 @@ a raccoon.
   recordings, so this only works while the recording still exists (7 days of
   continuous recording here).
 
+Apps read the same visits from `GET /v1/missed` (newest first, 7 days and
+pending by default) and `GET /v1/missed/{id}`. They keep or discard a visit
+with `POST /v1/missed/{id}/review`, and load images from
+`/v1/missed/frames/{id}/frame.jpg` and `crop.jpg`. `GET /v1/missed/summary`
+gives the scoreboard. Boxes there are `[x, y, w, h]` from 0 to 1, measured
+from the top-left of the saved frame. `species` has the same shape as on
+sightings, and is empty when the classifier only got as far as "animal".
+
 ## Setup
 
 The models are exported to ONNX once, offline, with

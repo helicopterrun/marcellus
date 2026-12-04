@@ -33,7 +33,7 @@ from marcellus.wildlife import finder
 router = APIRouter(tags=["wildlife"])
 
 _REVIEWS = ("pending", "kept", "discarded")
-_HITS_PER_VISIT = 12
+HITS_PER_VISIT = 12
 #: HTML page: first batch, and how much each "Show more" adds.
 _PAGE_BATCH = 20
 _MAX_LIMIT = 500
@@ -137,17 +137,18 @@ def _visits(
         v["sent"] = sum(1 for h in hits if h["plus_status"] == "sent")
         # Show the strongest hits, in time order: detector confidence times
         # "not rejected" confidence.
-        if len(hits) > _HITS_PER_VISIT:
+        if len(hits) > HITS_PER_VISIT:
             best = sorted(
                 hits,
                 key=lambda h: -(float(h["det_score"] or 0) * (1 - float(h["reject_score"] or 0))),
-            )[:_HITS_PER_VISIT]
+            )[:HITS_PER_VISIT]
             v["hits"] = sorted(best, key=lambda h: h["frame_ts"])
         out.append(v)
     return out
 
 
-def _resolve(settings: Settings, box_id: int, column: str) -> Path:
+def resolve_box_image(settings: Settings, box_id: int, column: str) -> Path:
+    """A wildlife box's crop or frame file (`column`), or 404."""
     conn = open_sidecar(settings.sidecar.db_path)
     try:
         row = conn.execute(
@@ -239,12 +240,14 @@ def wildlife_json(
 
 @router.get("/wildlife/boxes/{box_id}/crop.jpg")
 def box_crop(box_id: int, request: Request) -> FileResponse:
-    return FileResponse(_resolve(_settings(request), box_id, "crop_path"), media_type="image/jpeg")
+    path = resolve_box_image(_settings(request), box_id, "crop_path")
+    return FileResponse(path, media_type="image/jpeg")
 
 
 @router.get("/wildlife/boxes/{box_id}/frame.jpg")
 def box_frame(box_id: int, request: Request) -> FileResponse:
-    return FileResponse(_resolve(_settings(request), box_id, "frame_path"), media_type="image/jpeg")
+    path = resolve_box_image(_settings(request), box_id, "frame_path")
+    return FileResponse(path, media_type="image/jpeg")
 
 
 class VisitReviewPayload(BaseModel):

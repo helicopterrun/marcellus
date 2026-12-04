@@ -1,0 +1,19 @@
+{
+  "labels": {
+    "rv-borderline": {
+      "correct_label": null,
+      "label": "tp",
+      "labeled_at": 1785952622.704,
+      "plus_status": "sent",
+      "source": "inbox"
+    },
+    "rv-labeled": {
+      "correct_label": null,
+      "label": "skip",
+      "labeled_at": 1785952622.704,
+      "plus_status": null,
+      "source": "triage"
+    }
+  },
+  "t": 1785952622.704
+}

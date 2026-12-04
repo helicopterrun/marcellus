@@ -60,6 +60,7 @@ from marcellus.routes import push_floorplan as push_floorplan_routes
 from marcellus.routes import push_map as push_map_routes
 from marcellus.routes import push_settings as push_settings_routes
 from marcellus.routes import replay as replay_routes
+from marcellus.routes import review_v1 as review_v1_routes
 from marcellus.routes import score_histogram as score_histogram_routes
 from marcellus.routes import scrub as scrub_routes
 from marcellus.routes import search as search_routes
@@ -938,6 +939,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(zone_hits_routes.router)
     app.include_router(triage_routes.router)
     app.include_router(inbox_routes.router)
+    app.include_router(review_v1_routes.v1_router)
     app.include_router(encounters_routes.router)
     app.include_router(encounters_routes.v1_router)
     app.include_router(people_routes.v1_router)

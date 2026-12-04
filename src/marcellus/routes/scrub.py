@@ -344,6 +344,20 @@ async def capabilities(request: Request) -> dict[str, Any]:
         "encounters": _encounters_capabilities(settings),
         "people": _people_capabilities(settings),
         "external_sources": _external_sources_capabilities(settings, request.app.state),
+        # Review inbox, event labels and missed detections (routes/review_v1.py).
+        # Additive; absent on older sidecars.
+        "inbox": {
+            "enabled": True,
+            "daily_budget": settings.triage.daily_budget,
+            "plus": bool(getattr(request.app.state, "plus_enabled", False)),
+            "undo_window_s": settings.triage.plus_delay_s,
+        },
+        "labels": {"enabled": True},
+        "missed": {
+            "enabled": settings.wildlife.enabled,
+            "cameras": list(settings.wildlife.cameras),
+            "retention_days": settings.wildlife.retention_days,
+        },
     }
 
 
