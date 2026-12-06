@@ -9,6 +9,7 @@ the pipeline can detect it.
 from __future__ import annotations
 
 import asyncio
+import os
 import shutil
 import subprocess
 from pathlib import Path
@@ -81,3 +82,59 @@ def test_missing_file_raises_rather_than_returning_empty(tmp_path: Path) -> None
         asyncio.run(
             ffmpeg_io.extract_keyframes_with_pts(tmp_path / "nope.mp4", tmp_path)
         )
+
+
+# --- _spawn fd hygiene (2026-12-06 EMFILE incident) ---------------------------
+
+def _fd_count() -> int:
+    return len(os.listdir("/proc/self/fd"))
+
+
+@pytest.mark.skipif(not Path("/proc/self/fd").is_dir(), reason="needs /proc")
+@pytest.mark.skipif(shutil.which("true") is None, reason="needs `true`")
+def test_spawn_does_not_leak_pipes_when_devnull_unopenable(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """With /dev/null unopenable, `stdout=PIPE, stderr=DEVNULL` used to leak the
+    stdout pipe inside Popen on every call. `_spawn` must fail cleanly instead."""
+    real_open = os.open
+
+    def deny_devnull(path: object, *a: object, **k: object) -> int:
+        if path == os.devnull:
+            raise PermissionError(13, "Permission denied", os.devnull)
+        return real_open(path, *a, **k)  # type: ignore[arg-type]
+
+    async def attempt() -> None:
+        with pytest.raises(ffmpeg_io.FfmpegError, match="Permission denied"):
+            await ffmpeg_io._spawn(
+                "true", stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL
+            )
+
+    async def main() -> None:
+        before = _fd_count()
+        monkeypatch.setattr(os, "open", deny_devnull)
+        for _ in range(20):
+            await attempt()
+        monkeypatch.setattr(os, "open", real_open)
+        assert _fd_count() == before
+
+    asyncio.run(main())
+
+
+@pytest.mark.skipif(not Path("/proc/self/fd").is_dir(), reason="needs /proc")
+@pytest.mark.skipif(shutil.which("sh") is None, reason="needs `sh`")
+def test_spawn_devnull_still_discards_and_closes() -> None:
+    """The child's stderr still goes to /dev/null, and our copy of the fd is closed."""
+
+    async def main() -> None:
+        before = _fd_count()
+        proc = await ffmpeg_io._spawn(
+            "sh", "-c", "echo out; echo err >&2",
+            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
+        )
+        out, err = await proc.communicate()
+        assert out == b"out\n"
+        assert err is None
+        assert _fd_count() == before
+
+    asyncio.run(main())

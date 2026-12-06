@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import os
 import re
 from collections.abc import Sequence
 from pathlib import Path
@@ -45,11 +46,32 @@ async def _spawn(*argv: str, **kwargs: object) -> asyncio.subprocess.Process:
     instead of degrading to "this camera couldn't be measured". Startup already
     warns about the missing binary (`_check_scrub_inputs`); it shouldn't also
     fail in an unrecognisable shape.
+
+    `DEVNULL` is opened here, before any pipe exists, and handed to the child
+    as a plain fd. Left to `subprocess.Popen`, `stdout=PIPE, stderr=DEVNULL`
+    creates the stdout pipe first and then opens /dev/null; if that open fails
+    the pipe is never closed. On 2026-12-06 /dev/null lost its world-write bit
+    for ~7 minutes, and every keyframe probe leaked two fds until the service
+    hit its 1024-fd limit and failed everywhere (EMFILE on sqlite, work dirs,
+    sockets). Opening it first means a failure here has nothing to leak.
     """
+    devnull: int | None = None
     try:
+        if any(kwargs.get(k) == asyncio.subprocess.DEVNULL for k in _STDIO_KWARGS):
+            devnull = os.open(os.devnull, os.O_RDWR)
+            for k in _STDIO_KWARGS:
+                if kwargs.get(k) == asyncio.subprocess.DEVNULL:
+                    kwargs[k] = devnull
         return await asyncio.create_subprocess_exec(*argv, **kwargs)  # type: ignore[arg-type]
     except OSError as exc:
         raise FfmpegError(f"could not run {argv[0]}: {exc}") from exc
+    finally:
+        # The child has its own copy by now (or was never started).
+        if devnull is not None:
+            os.close(devnull)
+
+
+_STDIO_KWARGS = ("stdin", "stdout", "stderr")
 
 
 def _interrupted(returncode: int | None, stderr_tail: str) -> bool:
