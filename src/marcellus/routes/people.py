@@ -22,10 +22,13 @@ from pydantic import BaseModel
 
 from marcellus import db
 from marcellus.errors import error_detail
-from marcellus.faces import consolidate, enrich, people
+from marcellus.faces import consolidate, enrich, not_face, people
 from marcellus.models.wire import (
     MergeDismissResponse,
     MergeSuggestionsResponse,
+    NotFaceListResponse,
+    NotFaceMarkResponse,
+    NotFacePlan,
     PeopleByEventsResponse,
     PeopleOkResponse,
     PeopleResponse,
@@ -103,6 +106,14 @@ async def list_people(
 
     total, page = await _run(request, _do)
     return {"t": time.time(), "total": total, "people": page}
+
+
+@v1_router.get("/people/not-face", response_model=NotFaceListResponse)
+async def list_not_face(request: Request) -> dict[str, Any]:
+    """Identities marked "not a person", newest first: hidden everywhere else,
+    listed here so a mark can be reviewed and undone."""
+    marked = await _run(request, not_face.marked)
+    return {"t": time.time(), "marked": marked}
 
 
 @v1_router.get("/people/merge-suggestions", response_model=MergeSuggestionsResponse)
@@ -459,6 +470,74 @@ async def patch_person_sighting(
                     conn.commit()
         found = people.load_people(conn, zone, person_id=cid).get(cid)
         return {"person": found.wire() if found else None}
+
+    return await _run(request, _do)
+
+
+def _plan_or_error(conn: sqlite3.Connection, cid: int, threshold: float) -> not_face.MarkPlan:
+    try:
+        return not_face.plan(conn, cid, threshold=threshold)
+    except not_face.NamedCluster:
+        raise HTTPException(
+            status_code=409,
+            detail=error_detail("person_named", "a named person can't be marked not a person"),
+        ) from None
+    except LookupError:
+        raise _not_found() from None
+
+
+@v1_router.get("/people/{person_id}/not-face", response_model=NotFacePlan)
+async def preview_not_face(person_id: int, request: Request) -> dict[str, Any]:
+    """Dry run of marking this identity "not a person". Show
+    `person_sightings_at_risk` before confirming: non-zero means real faces
+    are mixed in."""
+    threshold = _settings(request).face_enrich.not_face_threshold
+
+    def _do(conn: sqlite3.Connection) -> dict[str, Any]:
+        return _plan_or_error(conn, _resolve(conn, person_id), threshold).wire()
+
+    return await _run(request, _do)
+
+
+@v1_router.post("/people/{person_id}/not-face", response_model=NotFaceMarkResponse)
+async def mark_not_face(person_id: int, request: Request) -> dict[str, Any]:
+    """Mark this identity "not a person" (wheels, gravel): it disappears from
+    People and faces like it are dropped from now on. Idempotent; undo with
+    DELETE."""
+    settings = _settings(request)
+    cfg = settings.face_enrich
+
+    def _do(conn: sqlite3.Connection) -> dict[str, Any]:
+        cid = _resolve(conn, person_id)
+        _plan_or_error(conn, cid, cfg.not_face_threshold)  # 404 / 409 before writing
+        result = not_face.mark(conn, cid, cfg=cfg)
+        conn.commit()
+        # Strays that matched a named person get that label, best-effort.
+        for event_id, name in result.labels:
+            if enrich.write_sub_labels(settings, [event_id], name):
+                conn.execute(
+                    "UPDATE face_enrichments SET sub_label_written = ? WHERE event_id = ?",
+                    (name, event_id),
+                )
+        conn.commit()
+        return {"ok": True, "plan": result.plan.wire()}
+
+    return await _run(request, _do)
+
+
+@v1_router.delete("/people/{person_id}/not-face", response_model=PeopleOkResponse)
+async def unmark_not_face(person_id: int, request: Request) -> dict[str, Any]:
+    """Undo a "not a person" mark. Sightings it re-homed stay where they went."""
+
+    def _do(conn: sqlite3.Connection) -> dict[str, Any]:
+        cid = _resolve(conn, person_id)
+        if not not_face.unmark(conn, cid):
+            raise HTTPException(
+                status_code=404,
+                detail=error_detail("not_marked", "this person isn't marked not a person"),
+            )
+        conn.commit()
+        return {"ok": True}
 
     return await _run(request, _do)
 

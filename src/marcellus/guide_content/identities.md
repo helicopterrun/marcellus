@@ -2,7 +2,7 @@
 title: Identities
 section: people
 order: 2
-routes: ["/enrich/clusters", "/enrich/accuracy", "/v1/people", "/v1/people/{person_id}", "/v1/people/{person_id}/sightings", "/v1/people/{person_id}/similar", "/v1/people/{person_id}/avatar.jpg", "/v1/people/{person_id}/name", "/v1/people/{person_id}/merge", "/v1/people/{person_id}/follow", "/v1/people/{person_id}/note", "/v1/people/{person_id}/sightings/{event_id}", "/v1/faces/{event_id}/{rank}.jpg", "/v1/people/for-event/{event_id}", "/v1/people/by-events", "/enrich/merge-proposals.json", "/v1/people/merge-suggestions", "/v1/people/merge-suggestions/dismiss", "/enrich/clusters/{cluster_id}/faces.json"]
+routes: ["/enrich/clusters", "/enrich/accuracy", "/v1/people", "/v1/people/{person_id}", "/v1/people/{person_id}/sightings", "/v1/people/{person_id}/similar", "/v1/people/{person_id}/avatar.jpg", "/v1/people/{person_id}/name", "/v1/people/{person_id}/merge", "/v1/people/{person_id}/follow", "/v1/people/{person_id}/note", "/v1/people/{person_id}/sightings/{event_id}", "/v1/faces/{event_id}/{rank}.jpg", "/v1/people/for-event/{event_id}", "/v1/people/by-events", "/enrich/merge-proposals.json", "/v1/people/merge-suggestions", "/v1/people/merge-suggestions/dismiss", "/enrich/clusters/{cluster_id}/faces.json", "/v1/people/not-face", "/v1/people/{person_id}/not-face", "/enrich/clusters/{cluster_id}/not-face.json", "/enrich/clusters/{cluster_id}/not-face", "/enrich/clusters/{cluster_id}/not-face/undo"]
 config: ["face_enrich"]
 ---
 
@@ -64,8 +64,22 @@ Unnamed clusters that stop appearing expire on their own after
   two clusters are suspiciously similar; accepting one keeps the named (or
   bigger) cluster.
 - **⋯ → Rename** — change a named identity's name (relabels again).
+- **⋯ → Not a person…** — for an unnamed identity that isn't a face at
+  all: a parked car's wheel, gravel, a bush. The detector keeps finding the
+  same junk, and it piles up into identities of its own. Marking one hides
+  it everywhere and turns its sightings into examples of what is *not* a
+  face: from then on, any detected face that looks like them (within
+  `not_face_threshold`) is dropped before recognition, so a real person
+  standing by that car is still matched on their own face. The confirm
+  dialog says how many sightings become examples, and how many look like a
+  real face swept in and get matched to people again instead. If it warns
+  that sightings of *other* people look like these too, the identity has
+  real faces mixed in: exclude those sightings first. Unlike Delete, the
+  junk can't come back as a new identity. The app lists marked identities
+  (`/v1/people/not-face`) so a mark can be undone.
 - **⋯ → Delete identity** — dissolve a cluster entirely (events keep their
-  history).
+  history). Junk deleted this way comes back the next time it's seen; use
+  **Not a person** for that.
 
 ## People in the app
 
@@ -180,6 +194,10 @@ sidecar is the sole author of `sub_label`, and two writers would fight.
   count as a face at all. Quality can't keep junk out on its own: leaves and
   wheel spokes are very sharp. `fsc face-enrich regate` applies it to older
   sightings.
+- `not_face_threshold` — how close (cosine distance, default 0.30) a face
+  must be to an example from an identity marked **Not a person** to be
+  dropped. The closest real face measured against wheel examples was 0.316
+  (a bike helmet); wheels sit within about 0.29 of each other.
 - `match_threshold` — cosine-distance threshold for matching a face to a
   NAMED cluster (default 0.45).
 - `cluster_threshold` — cosine-distance threshold for folding a face into

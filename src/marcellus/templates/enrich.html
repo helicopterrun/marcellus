@@ -139,6 +139,7 @@
             {% if single is none and c.observation_count > c.sightings|length %}
             <a href="?cluster={{ c.cluster_id }}">See more sightings</a>
             {% endif %}
+            {% if not c.name %}<button type="button" class="not-face-cluster" data-id="{{ c.cluster_id }}">Not a person…</button>{% endif %}
             <button type="button" class="delete-cluster id-danger" data-id="{{ c.cluster_id }}">Delete identity</button>
           </div>
         </details>

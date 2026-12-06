@@ -539,7 +539,12 @@ CREATE TABLE IF NOT EXISTS face_clusters (
     -- (NULL = not followed; followed ones skip the cluster_ttl_days reap) and
     -- their free-text note. Also in _ADDED_COLUMNS.
     followed_at       REAL,
-    note              TEXT
+    note              TEXT,
+    -- "Not a person" (faces/not_face.py): when someone marked this cluster as
+    -- junk the detector took for a face (wheels, gravel). NULL = a person.
+    -- Marked clusters are hidden everywhere, never matched or reaped, and
+    -- their sightings' embeddings are the reject examples. Also in _ADDED_COLUMNS.
+    not_face_at       REAL
 );
 CREATE INDEX IF NOT EXISTS idx_face_cluster_seen ON face_clusters(last_seen_at);
 
@@ -1135,6 +1140,8 @@ _ADDED_COLUMNS: dict[str, list[tuple[str, str]]] = {
         # People API (followed/note). Also in the CREATE TABLE literal.
         ("followed_at", "REAL"),
         ("note", "TEXT"),
+        # "Not a person" mark (faces/not_face.py). Also in the CREATE TABLE literal.
+        ("not_face_at", "REAL"),
     ],
     "face_crops": [
         # Detection confidence (min_det_score gate). Also in the CREATE TABLE literal.

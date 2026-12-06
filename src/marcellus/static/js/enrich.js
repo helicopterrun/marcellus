@@ -349,6 +349,56 @@ document.querySelectorAll('.delete-cluster').forEach(btn => {
   });
 });
 
+// "Not a person": wheels, gravel and other junk the detector took for a
+// face. Hidden from People, and faces like it are dropped from then on
+// (faces/not_face.py). The dry run warns when real faces are mixed in.
+document.querySelectorAll('.not-face-cluster').forEach(btn => {
+  btn.addEventListener('click', async () => {
+    btn.closest('details').removeAttribute('open');
+    const sec = section(btn.dataset.id);
+    if (!sec) return;
+    const title = sec.querySelector('.id-title').textContent;
+    let plan;
+    try {
+      plan = await SC.fetchJson('/enrich/clusters/' + btn.dataset.id + '/not-face.json');
+    } catch (e) {
+      SC.toast('not a person failed: ' + e.message, true);
+      return;
+    }
+    const lines = [
+      SC.el('p', { text: plan.examples + ' sighting(s) become examples of what is not a face. '
+        + 'New faces that look like them are ignored.' }, []),
+    ];
+    if (plan.rehome) {
+      lines.push(SC.el('p', { text: plan.rehome + ' sighting(s) look like a real face and will be '
+        + 'matched to people again.' }, []));
+    }
+    if (plan.person_sightings_at_risk) {
+      lines.push(SC.el('p', { class: 'id-warn', text: 'Careful: ' + plan.person_sightings_at_risk
+        + ' sighting(s) of other people (' + plan.named_at_risk + ' named) look like these too. '
+        + 'If this identity has real faces in it, remove those sightings first.' }, []));
+      lines.push(SC.el('div', { class: 'id-warn-faces' }, plan.at_risk_event_ids.map(eid =>
+        SC.el('img', { src: '/enrich/face/' + eid + '/0.jpg', alt: '', loading: 'lazy' }, []))));
+    }
+    SC.dialog('"' + title + '" is not a person?', lines, [
+      { label: 'Cancel' },
+      {
+        label: 'Not a person', kind: 'btn-danger',
+        onclick: async () => {
+          try {
+            await post('/enrich/clusters/' + btn.dataset.id + '/not-face');
+            sec.remove();
+            indexPromise = null;
+            SC.toast('marked ' + title + ' not a person');
+          } catch (e) {
+            SC.toast('not a person failed: ' + e.message, true);
+          }
+        },
+      },
+    ]);
+  });
+});
+
 // Overflow menus: one open at a time, close on outside click / Escape.
 document.addEventListener('click', ev => {
   document.querySelectorAll('details.id-menu[open]').forEach(d => {

@@ -1564,6 +1564,45 @@ def _build_v1_people_merge_suggestions_dismiss() -> dict[str, Any]:
         return body
 
 
+def _not_face_call(method: str, path: str, *, mark_first: bool = False) -> dict[str, Any]:
+    """Cluster 2 (two shed sightings) as the junk identity: give its sightings
+    embeddings so they become examples, then call `path`."""
+    from marcellus import db as db_mod
+    from marcellus.faces import enrich
+
+    with tempfile.TemporaryDirectory() as td:
+        client = _build_people_client(Path(td))
+        conn = db_mod.open_sidecar(Path(td) / "marcellus.db")
+        try:
+            for eid, vec in (("e2a", [0.0, 1.0]), ("e2b", [0.1, 1.0])):
+                conn.execute(
+                    "UPDATE face_enrichments SET embedding = ? WHERE event_id = ?",
+                    (enrich.pack_embedding(vec), eid),
+                )
+            conn.commit()
+        finally:
+            conn.close()
+        with mock.patch("time.time", return_value=SENT_AT):
+            if mark_first:
+                assert client.post("/v1/people/2/not-face").status_code == 200
+            resp = client.request(method, path)
+        assert resp.status_code == 200, resp.text
+        body: dict[str, Any] = resp.json()
+        return body
+
+
+def _build_v1_people_not_face_preview() -> dict[str, Any]:
+    return _not_face_call("GET", "/v1/people/2/not-face")
+
+
+def _build_v1_people_not_face_mark() -> dict[str, Any]:
+    return _not_face_call("POST", "/v1/people/2/not-face")
+
+
+def _build_v1_people_not_face_list() -> dict[str, Any]:
+    return _not_face_call("GET", "/v1/people/not-face", mark_first=True)
+
+
 #: Change-grid fixtures: blobs are written directly (no JPEG decode) so the
 #: golden files cannot move with the Pillow version.
 _CHG_START = 1_785_380_400.0
@@ -2073,6 +2112,9 @@ FIXTURE_BUILDERS: dict[str, Callable[[], dict[str, Any]]] = {
     "v1_people_by_events.json": _build_v1_people_by_events,
     "v1_people_merge_suggestions.json": _build_v1_people_merge_suggestions,
     "v1_people_merge_suggestions_dismiss.json": _build_v1_people_merge_suggestions_dismiss,
+    "v1_people_not_face_preview.json": _build_v1_people_not_face_preview,
+    "v1_people_not_face_mark.json": _build_v1_people_not_face_mark,
+    "v1_people_not_face_list.json": _build_v1_people_not_face_list,
     "v1_sightings.json": _build_v1_sightings,
     "v1_sighting_detail.json": _build_v1_sighting_detail,
 }
