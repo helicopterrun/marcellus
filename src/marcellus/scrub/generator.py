@@ -78,7 +78,7 @@ _FED_RETAIN_S = 300.0
 _DEAD_SPAN_TTL_S = 6 * 3600.0
 
 #: Consecutive hardware-decode failures (each recovered by a software retry)
-#: after which hwaccel is disabled for the rest of the process.
+#: after which hwaccel is disabled for that camera for the rest of the process.
 _HW_DISABLE_AFTER = 3
 
 _WORK_DIRNAME = ".work"
@@ -136,8 +136,8 @@ class SourceProfile:
     fed_segments: dict[tuple[str, float], _FedSegments]
     dead_aged_spans: dict[str, dict[tuple[float, float], float]]
     cache_sizing_logged: bool
-    hw_failures: int
-    hwaccel_disabled: bool
+    hw_failures: dict[str, int]
+    hwaccel_disabled: set[str]
 
     def __init__(self) -> None:
         self.gop_s = {}
@@ -159,10 +159,14 @@ class SourceProfile:
         # (camera, tier interval) -> segments the live edge has fed completely.
         self.fed_segments = {}
         self.cache_sizing_logged = False
-        # Consecutive hardware-decode failures that a software retry then
-        # recovered; at `_HW_DISABLE_AFTER` hwaccel is off for the process.
-        self.hw_failures = 0
-        self.hwaccel_disabled = False
+        # camera -> consecutive hardware-decode failures that a software retry
+        # then recovered; at `_HW_DISABLE_AFTER` hwaccel is off for THAT camera
+        # for the process. Per camera because decode support is per stream: one
+        # source the driver can't handle (bernardo-day's Constrained Baseline
+        # H.264 fails "Failed to sync surface" on iHD) used to switch every
+        # other camera back to software decode within seconds of each start.
+        self.hw_failures = {}
+        self.hwaccel_disabled = set()
         # Reset by `generate_cycle`; lives here because every generation entry
         # point already takes the profile.
         self.stats = CycleStats()
@@ -193,10 +197,13 @@ def _work_root(cache_dir: Path) -> Path:
     return work
 
 
-def hwaccel_input_args(scrub: ScrubSection, profile: SourceProfile) -> list[str]:
+def hwaccel_input_args(
+    scrub: ScrubSection, profile: SourceProfile, camera: str = ""
+) -> list[str]:
     """ffmpeg input options for hardware decode, or [] when it is off (not
-    configured, or disabled for this process after repeated failures)."""
-    if scrub.hwaccel == "none" or profile.hwaccel_disabled:
+    configured, or disabled for `camera` in this process after repeated
+    failures)."""
+    if scrub.hwaccel == "none" or camera in profile.hwaccel_disabled:
         return []
     return ["-hwaccel", scrub.hwaccel, "-hwaccel_device", scrub.hwaccel_device]
 
@@ -222,6 +229,7 @@ async def _sample_segment(
     stats: CycleStats | None = None,
     scrub: ScrubSection | None = None,
     profile: SourceProfile | None = None,
+    camera: str = "",
 ) -> list[grid.Frame]:
     """Extract frames from one segment into `work_dir`, returning achieved
     (timestamp, path) pairs. Chooses keyframe-only decode when GOP ~= interval,
@@ -266,7 +274,7 @@ async def _sample_segment(
             stats.extraction_started(spawned)
         try:
             hw_args = (
-                hwaccel_input_args(scrub, profile)
+                hwaccel_input_args(scrub, profile, camera)
                 if scrub is not None and profile is not None else []
             )
             if not hw_args:
@@ -286,16 +294,17 @@ async def _sample_segment(
                 frames = await _extract([])  # failure here: genuine, propagates
                 if stats is not None:
                     stats.ffmpeg_hw_fallbacks += 1
-                profile.hw_failures += 1
-                if profile.hw_failures >= _HW_DISABLE_AFTER and not profile.hwaccel_disabled:
-                    profile.hwaccel_disabled = True
+                failures = profile.hw_failures.get(camera, 0) + 1
+                profile.hw_failures[camera] = failures
+                if failures >= _HW_DISABLE_AFTER and camera not in profile.hwaccel_disabled:
+                    profile.hwaccel_disabled.add(camera)
                     logger.error(
-                        "scrub: hardware decode failed %d times in a row; disabling "
-                        "hwaccel until the process restarts",
-                        profile.hw_failures,
+                        "scrub: hardware decode failed %d times in a row for %s; "
+                        "disabling hwaccel for that camera until the process restarts",
+                        failures, camera or "<unknown>",
                     )
                 return frames
-            profile.hw_failures = 0
+            profile.hw_failures[camera] = 0
             return frames
         finally:
             if stats is not None:
@@ -1304,7 +1313,7 @@ async def _generate_tiers(
                     _sample_segment(
                         seg_path, row["start_time"], drive_interval_s, gop_s, sem, work_dir,
                         cell_w=cell_w, cell_h=cell_h, stats=profile.stats,
-                        scrub=scrub, profile=profile,
+                        scrub=scrub, profile=profile, camera=camera,
                     )
                     for (row, seg_path), work_dir in zip(runnable, work_dirs, strict=True)
                 ),
