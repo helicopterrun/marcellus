@@ -41,8 +41,9 @@ def test_hwaccel_input_args_helper() -> None:
     assert generator.hwaccel_input_args(ScrubSection(), profile) == []
     on = ScrubSection(hwaccel="vaapi")
     assert generator.hwaccel_input_args(on, profile) == HW
-    profile.hwaccel_disabled = True
-    assert generator.hwaccel_input_args(on, profile) == []
+    profile.hwaccel_disabled.add("bad")
+    assert generator.hwaccel_input_args(on, profile, "bad") == []
+    assert generator.hwaccel_input_args(on, profile, "good") == HW
 
 
 # --- ffmpeg_io argv ----------------------------------------------------------
@@ -93,7 +94,7 @@ def test_fps_argv_with_hwaccel(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) 
 
 def _run(
     work: Path, scrub: ScrubSection, profile: SourceProfile, monkeypatch: pytest.MonkeyPatch,
-    behaviour: list[str],
+    behaviour: list[str], camera: str = "cam",
 ) -> tuple[list[generator.grid.Frame] | BaseException, list[list[str]]]:
     """Run `_sample_segment` once. `behaviour` is a queue of outcomes, one per
     ffmpeg call: "ok", "fail" (FfmpegError) or "interrupt"."""
@@ -117,6 +118,7 @@ def _run(
             generator._sample_segment(
                 Path("s.mp4"), 100.0, 1.0, 1.0, asyncio.Semaphore(1), work,
                 cell_w=320, cell_h=180, stats=profile.stats, scrub=scrub, profile=profile,
+                camera=camera,
             )
         )
     except Exception as exc:
@@ -147,7 +149,7 @@ def test_three_consecutive_failures_disable_hwaccel(
         for _ in range(3):
             out, _ = _run(tmp_path, scrub, profile, monkeypatch, ["fail", "ok"])
             assert isinstance(out, list)
-        assert profile.hwaccel_disabled
+        assert profile.hwaccel_disabled == {"cam"}
         out, seen = _run(tmp_path, scrub, profile, monkeypatch, ["ok"])
     assert seen == [[]]
     assert profile.stats.ffmpeg_hw_fallbacks == 3
@@ -162,7 +164,7 @@ def test_hw_success_resets_consecutive_count(
     for plan in (["fail", "ok"], ["fail", "ok"], ["ok"], ["fail", "ok"], ["fail", "ok"]):
         _run(tmp_path, scrub, profile, monkeypatch, plan)
     assert not profile.hwaccel_disabled
-    assert profile.hw_failures == 2
+    assert profile.hw_failures["cam"] == 2
 
 
 def test_software_retry_failure_propagates_without_counting(
@@ -173,7 +175,7 @@ def test_software_retry_failure_propagates_without_counting(
                      ["fail", "fail"])
     assert isinstance(out, ffmpeg_io.FfmpegError)
     assert seen == [HW, []]
-    assert profile.hw_failures == 0
+    assert profile.hw_failures.get("cam", 0) == 0
     assert profile.stats.ffmpeg_hw_fallbacks == 0
 
 
@@ -183,4 +185,22 @@ def test_interrupt_does_not_retry(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
                      ["interrupt"])
     assert isinstance(out, ffmpeg_io.FfmpegInterrupted)
     assert seen == [HW]
-    assert profile.hw_failures == 0
+    assert profile.hw_failures.get("cam", 0) == 0
+
+
+def test_failing_camera_does_not_disable_hwaccel_for_others(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """One undecodable source (bernardo-day's Constrained Baseline on iHD) must
+    leave every other camera on the GPU, and its failures interleaved with other
+    cameras' successes must still count as consecutive for it."""
+    profile = SourceProfile()
+    scrub = ScrubSection(hwaccel="vaapi")
+    for _ in range(3):
+        _run(tmp_path, scrub, profile, monkeypatch, ["fail", "ok"], camera="bad")
+        _run(tmp_path, scrub, profile, monkeypatch, ["ok"], camera="good")
+    assert profile.hwaccel_disabled == {"bad"}
+    _, seen_bad = _run(tmp_path, scrub, profile, monkeypatch, ["ok"], camera="bad")
+    _, seen_good = _run(tmp_path, scrub, profile, monkeypatch, ["ok"], camera="good")
+    assert seen_bad == [[]]
+    assert seen_good == [HW]
