@@ -871,6 +871,31 @@ def _resolve_card_for_track(
                         enc_card.card_key, enc_card,
                         enc_ctx.get("camera") or camera, False, True,
                     )
+        elif encounter_merge:
+            # The encounter's card already resolved, and the same visit is
+            # now on another camera: reopen that card rather than start a
+            # second row. This track keeps it open from here (`drives`).
+            ended = card_store.find_resolved_card_by_encounter(
+                conn, encounter_id, exclude_key=natural_key, now=now,
+                window_s=reentry_window_s,
+            )
+            if ended is not None:
+                ended_ctx = card_store.get_card_context(conn, ended.card_key) or {}
+                if _encounter_family_compatible(
+                    ended_ctx, label=label, subject_kind=subject_kind,
+                ):
+                    card_store.set_track_alias(
+                        conn, camera, track_id, ended.card_key, now, drives=True,
+                    )
+                    STATS.incr("push.encounter_merge.reopened")
+                    logger.info(
+                        "encounter_merge: reopened card=%s for %s/%s (encounter=%s)",
+                        ended.card_key, camera, track_id, encounter_id,
+                    )
+                    return (
+                        ended.card_key, replace(ended, resolved=False, closed=False),
+                        ended_ctx.get("camera") or camera, False, True,
+                    )
 
     # Re-entry: a brand-new track on a camera whose last story for this
     # subject resolved moments ago is the same visit under a new Frigate id.
@@ -2173,6 +2198,18 @@ async def handle_delivery_resolve(
     for kind, card_key in targets:
         existing = card_store.get_card(conn, card_key)
         if existing is None or existing.closed:
+            continue
+        # The visit owns the row (`push.encounter_merge`): a card stays open
+        # until its LAST contributing track ends. The founding track leaving
+        # while another camera still has the subject hands the card over.
+        if (
+            config.encounter_merge
+            and alias_key is None
+            and card_store.hand_over_to_aliases(conn, card_key)
+        ):
+            logger.info(
+                "push: card=%s stays open, other tracks still contribute", card_key,
+            )
             continue
         card, mutation, sound = _advance_card(
             existing, existing.level, card_key=card_key, now=now, resolved=True,

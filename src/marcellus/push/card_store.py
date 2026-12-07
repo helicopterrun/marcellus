@@ -226,6 +226,36 @@ def find_open_card_by_encounter(
     return _row_to_card(row) if row is not None else None
 
 
+def find_resolved_card_by_encounter(
+    conn: sqlite3.Connection, encounter_id: str, *, exclude_key: str = "",
+    now: float, window_s: float,
+) -> Card | None:
+    """The most recently resolved card of this encounter that was ever
+    delivered and whose last activity is within `window_s` -- the card to
+    reopen when the encounter continues on another camera after its first
+    card has ended (`push.encounter_merge`)."""
+    if not encounter_id or window_s <= 0:
+        return None
+    row = conn.execute(
+        "SELECT * FROM push_cards WHERE encounter_id = ? AND closed = 1 AND resolved = 1 "
+        "AND card_key != ? AND updated_at >= ? AND peak_level != 'log' "
+        "AND level != 'suppressed' ORDER BY updated_at DESC LIMIT 1",
+        (encounter_id, exclude_key, now - window_s),
+    ).fetchone()
+    return _row_to_card(row) if row is not None else None
+
+
+def hand_over_to_aliases(conn: sqlite3.Connection, card_key: str) -> int:
+    """The card's founding track ended while other tracks are still routed
+    onto it: they now keep it open, and the last of them to end resolves it.
+    Returns how many tracks took over (0 = nobody left, resolve now)."""
+    cur = conn.execute(
+        "UPDATE push_card_track_aliases SET drives = 1 WHERE card_key = ?", (card_key,)
+    )
+    conn.commit()
+    return cur.rowcount
+
+
 def mark_kept_rows(
     conn: sqlite3.Connection, card_key: str, *, kept_row: bool, fallback_row: bool
 ) -> None:
