@@ -116,9 +116,12 @@ def test_create_secondary_omits_elapsed_zero():
 
 
 def test_enrich_secondary_includes_elapsed():
-    # Friendly elapsed: sub-minute reads "just now", minutes read "N min".
+    # Real elapsed, like the resolve copy: nothing under 5 s, then seconds,
+    # then minutes. Never "just now".
+    _, secondary = _copy("stranger", "person", "doorbell", "front_garden", 3.0)
+    assert secondary == "Doorbell camera"
     _, secondary = _copy("stranger", "person", "doorbell", "front_garden", 45.0)
-    assert secondary == "Doorbell camera · just now"
+    assert secondary == "Doorbell camera · 45 s"
     _, secondary = _copy("stranger", "person", "doorbell", "front_garden", 190.0)
     assert secondary == "Doorbell camera · 3 min"
 
@@ -159,7 +162,7 @@ def test_secondary_empty_when_title_already_used_camera():
     assert primary == "Person · Doorbell camera"
     assert secondary == ""
     _, secondary = _copy("stranger", "person", "doorbell", "", 30.0)
-    assert secondary == "just now"
+    assert secondary == "30 s"
 
 
 def test_story_leads_the_secondary():

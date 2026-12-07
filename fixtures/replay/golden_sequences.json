@@ -77,7 +77,7 @@
       {
         "sends": [
           {
-            "body": "Doorbell camera \u00b7 just now",
+            "body": "Doorbell camera \u00b7 10 s",
             "collapse_id": "doorbell:person:replay-card-escalate-urgent-golden-t1",
             "interruption_level": "passive",
             "level": "urgent",
@@ -124,7 +124,7 @@
       {
         "sends": [
           {
-            "body": "Doorbell camera \u00b7 just now",
+            "body": "Doorbell camera \u00b7 15 s",
             "collapse_id": "doorbell:person:replay-card-la-person-doors-golden-t1",
             "interruption_level": "passive",
             "level": "urgent",
@@ -163,7 +163,7 @@
       {
         "sends": [
           {
-            "body": "Stairway-Tight camera \u00b7 just now",
+            "body": "Stairway-Tight camera \u00b7 18 s",
             "collapse_id": "stairway-tight:person:replay-card-la-person-restricted-golden-t1",
             "interruption_level": "passive",
             "level": "urgent",
@@ -179,7 +179,7 @@
       {
         "sends": [
           {
-            "body": "Stairway-Tight camera \u00b7 just now",
+            "body": "Stairway-Tight camera \u00b7 45 s",
             "collapse_id": "stairway-tight:person:replay-card-la-person-restricted-golden-t1",
             "interruption_level": "passive",
             "level": "urgent",

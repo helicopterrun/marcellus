@@ -194,7 +194,7 @@ def _event_card(**kw):
     base = dict(
         sound=True, subject_kind="person", place_class="doors", camera="front",
         zone_name="doors", glyph="figure.walk", primary="Person at Front Door",
-        secondary="Front Door · just now", event_ts=5.0,
+        secondary="Front Door · 45 s", event_ts=5.0,
     )
     base.update(kw)
     return build_card_payload(card, "create", **base)

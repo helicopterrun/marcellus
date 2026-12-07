@@ -285,11 +285,14 @@ def snapshot_from_review(
 
 
 def _fmt_elapsed(elapsed_s: float) -> str:
-    """Human elapsed for notification copy: "just now" under a minute, then
-    minutes, then h/m — raw "137s" read like debug output."""
+    """Human elapsed for live notification copy, the same shape as the
+    resolve copy: nothing under `_BRIEF_VISIT_S` (a second or two is noise),
+    then seconds, minutes, hours. Never "just now", which said nothing."""
     s = int(elapsed_s)
+    if s < _BRIEF_VISIT_S:
+        return ""
     if s < 60:
-        return "just now"
+        return f"{s} s"
     if s < 3600:
         return f"{s // 60} min"
     return f"{s // 3600} hr {(s % 3600) // 60} min"
