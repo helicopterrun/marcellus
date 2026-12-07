@@ -89,9 +89,16 @@ class VisitClass:
     reason: str
 
 
-def rig_from_settings(cfg: VisitClassSection) -> Rig | None:
-    """The configured rig, or None when the feature is off, the line is
-    malformed, or the edge camera has no optics facts to project with."""
+def rig_from_settings(raw: Mapping[str, Any] | VisitClassSection) -> Rig | None:
+    """The configured rig (`encounters.visit_class`), or None when the
+    feature is off, the section or line is malformed, or the edge camera has
+    no optics facts to project with."""
+    from marcellus.config import VisitClassSection as _Section
+
+    try:
+        cfg = raw if isinstance(raw, _Section) else _Section.model_validate(dict(raw))
+    except ValueError:
+        return None
     if not cfg.enabled or not cfg.edge_camera:
         return None
     try:

@@ -130,6 +130,9 @@ def test_rig_from_settings_off_or_unprojectable(monkeypatch: pytest.MonkeyPatch)
     assert rig is not None and rig.cameras == frozenset({"edge-cam", "shed"})
     bad = VisitClassSection(enabled=True, edge_camera="edge-cam", edge=[[0.1], [0.2, 0.3]])
     assert vc.rig_from_settings(bad) is None
+    assert vc.rig_from_settings({"enabled": True, "edge_camera": "edge-cam"}) is not None
+    assert vc.rig_from_settings({"enabled": "sometimes"}) is None
+    assert vc.rig_from_settings({}) is None
 
 
 # --------------------------------------------------------------------------

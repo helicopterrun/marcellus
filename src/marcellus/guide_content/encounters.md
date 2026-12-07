@@ -274,7 +274,7 @@ cycle, with no restart; the others need a restart.
 | `linger_s` | `60.0` | no | Seconds an encounter must last to be tagged notable ("lingered") rather than a passer-by. |
 | `latitude` | unset | no | Property latitude (-90 to 90), used with `longitude` to decide when it is night. Unset: night is 22:00-06:00 server time. |
 | `longitude` | unset | no | Property longitude (-180 to 180); see `latitude`. |
-| `visit_class` | off | no | Record-only labelling of person visits by distance to a boundary line; see the Visit class section above. |
+| `visit_class` | `{}` | no | Record-only labelling of person visits by distance to a boundary line; see the Visit class section above. |
 | `retention_days` | `30` | no | Age at which the hourly prune drops sealed encounters; unsealed ones are never pruned. |
 | `transitions_enabled` | `false` | no | Whether the learner writes per-camera-pair transition times into `camera_transitions`. |
 | `transition_min_samples` | `8` | yes | Samples an edge needs before its own percentiles are trusted (`learned`) rather than defaulted. |

@@ -1151,8 +1151,10 @@ class EncountersSection(BaseModel):
 
     enabled: bool = False
 
-    # Record-only visit classification by distance to a boundary line.
-    visit_class: VisitClassSection = Field(default_factory=VisitClassSection)
+    # Record-only visit classification by distance to a boundary line: the
+    # fields of `VisitClassSection`, validated when read (a nested model
+    # would not fit the tuning knobs, which compare plain values).
+    visit_class: dict[str, Any] = Field(default_factory=dict)
 
     # Reconciler cadence. Encounters are a browsing/triage aid, not a live
     # alert path, so seconds of staleness is fine.
