@@ -233,6 +233,7 @@ The `push:` config section:
 | `delivery_urgent_resound_enabled` | `true` | Lets an unhandled urgent card re-alert once after `delivery_urgent_resound_s`. |
 | `delivery_urgent_resound_s` | `120.0` | How long, in seconds, an unhandled urgent card waits since its last sound before it may re-alert. |
 | `delivery_urgent_resound_max` | `5` | Cap on the number of times a single card may re-sound. |
+| `delivery_quiet_brief_resolve_s` | `20.0` | A Quiet row whose visit ends within this many seconds is removed from Notification Center when the visit ends. `0` keeps every Quiet row. Urgent rows are never removed. |
 | `delivery_resound_sweep_interval_s` | `15.0` | How often, in seconds, the urgent re-sound sweep runs. |
 
 ### Live Activity lifecycle

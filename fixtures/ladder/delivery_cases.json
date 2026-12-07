@@ -287,32 +287,33 @@
   },
   {
     "id": 7,
-    "name": "Quiet: Ignore nudged to Quiet at night pushes passive, never sounds, calms back to Ignore",
-    "card_key": "street:stranger:track-12",
+    "name": "Quiet: a Quiet cell pushes passive, never sounds, calms to Ignore when the subject leaves",
+    "card_key": "yard:vehicle:track-12",
     "steps": [
       {
         "kind": "snapshot",
         "now": 0,
         "inputs": {
-          "subject": "stranger",
-          "place": "street",
-          "night": true
+          "subject": "vehicle",
+          "place": "yard"
         }
       },
       {
         "kind": "snapshot",
         "now": 20,
         "inputs": {
-          "subject": "stranger",
-          "place": "street"
+          "subject": "vehicle",
+          "place": "yard",
+          "leaving_scene": true
         }
       },
       {
         "kind": "snapshot",
         "now": 30,
         "inputs": {
-          "subject": "stranger",
-          "place": "street"
+          "subject": "vehicle",
+          "place": "yard",
+          "leaving_scene": true
         },
         "resolved": true
       }

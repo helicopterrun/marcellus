@@ -267,6 +267,9 @@ def build_card_payload(
     thread_by_encounter: bool = False,
     event_id: str = "",
     event_label: str = "",
+    duration_s: float | None = None,
+    started_ts: float | None = None,
+    ended_ts: float | None = None,
 ) -> dict[str, Any]:
     """The full APNs body for one card mutation (`docs/apns-payload-spec.md`).
 
@@ -339,6 +342,14 @@ def build_card_payload(
             payload["label"] = event_label
     if cameras_path:
         payload["cameras_path"] = list(cameras_path)
+    # Additive, optional (no `v` bump): the visit's bounds and length, sent
+    # on the resolve so the app can show a real duration of its own.
+    if duration_s is not None:
+        payload["duration_s"] = round(duration_s, 1)
+    if started_ts is not None:
+        payload["started_ts"] = round(started_ts, 3)
+    if ended_ts is not None:
+        payload["ended_ts"] = round(ended_ts, 3)
     if media:
         payload["media"] = media
     if deep_link:
@@ -462,6 +473,7 @@ async def send_card_mutation(
     summary_row: bool = True,
     fallback_out: list[str] | None = None,
     la_available: bool = True,
+    brief_quiet_s: float = 0.0,
 ) -> int:
     """Persist `card` and send to eligible devices, honoring per-device
     filtering, snooze, quiet resolves, and the global sounding rate cap.
@@ -518,6 +530,16 @@ async def send_card_mutation(
         # sidecar" and falls back to its 24 h sweep, while an explicit false
         # means "kept row, keep indefinitely".
         payload["ephemeral"] = not ephemeral_exempt(card)
+        # A Quiet story that came and went inside `brief_quiet_s` is not worth
+        # a kept row: its resolve removes it. Urgent rows, Glance fallbacks
+        # and zone-override stories are untouched.
+        if (
+            brief_quiet_s > 0
+            and card.peak_level == "silent"
+            and not card.zone_override_hit
+            and now - card.created_at < brief_quiet_s
+        ):
+            payload["ephemeral"] = True
 
     # Glance (§5.3): a `quiet` card is a Live Activity and pushes no card --
     # except to a device that can't show one (no push-to-start token, or
@@ -540,11 +562,10 @@ async def send_card_mutation(
         # No card reached this device, so there is no row to update, and an
         # alert push can't be silent: iOS would file it in Notification Center
         # and the NSE can't drop it. That left a row behind every Glance story
-        # (its Live Activity is the whole surface, §5.3) and every Log one. A
-        # zone override still leaves its kept row, its one durable record.
+        # (its Live Activity is the whole surface, §5.3) and every Log one. No
+        # exception: a resolve never creates a row, zone override or not.
         if (
             mutation == RESOLVE
-            and not card.zone_override_hit
             and not store.has_delivered_card(
                 conn, apns_token=device.apns_token, card_key=card.card_key
             )

@@ -1468,6 +1468,10 @@ class PushSection(BaseModel):
     delivery_urgent_resound_s: float = 120.0
     delivery_urgent_resound_enabled: bool = True
     delivery_urgent_resound_max: int = 5
+    # A Quiet story that resolves within this many seconds of its first row
+    # is removed from Notification Center (its resolve is sent ephemeral)
+    # instead of kept. 0 keeps every Quiet row. Urgent rows are never removed.
+    delivery_quiet_brief_resolve_s: float = 20.0
     # How often the urgent re-sound sweep runs. Only ever emits the one
     # re-sound a card is owed -- not a keep-alive.
     delivery_resound_sweep_interval_s: float = 15.0

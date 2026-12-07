@@ -294,6 +294,40 @@ def _fmt_elapsed(elapsed_s: float) -> str:
     return f"{s // 3600} hr {(s % 3600) // 60} min"
 
 
+#: A visit shorter than this (or of unknown length) reads "brief visit": a
+#: duration of a second or two is noise, and "left after 0 s" reads broken.
+_BRIEF_VISIT_S = 5.0
+#: A track id's embedded start is trusted only this far before the card.
+_TRACK_START_MAX_LEAD_S = 3600.0
+
+
+def _visit_story(duration_s: float | None) -> str:
+    """Resolve body: how long the visit lasted, as a real duration. Never a
+    relative-time phrase ("just now" said nothing about a 40 s visit)."""
+    if duration_s is None or duration_s < _BRIEF_VISIT_S:
+        return "brief visit"
+    s = int(duration_s)
+    if s < 60:
+        return f"left after {s} s"
+    if s < 3600:
+        return f"left after {s // 60} min"
+    return f"left after {s // 3600} hr {(s % 3600) // 60} min"
+
+
+def _visit_started(track_id: str, created_at: float) -> float:
+    """When the visit began: Frigate's own start for the track (the epoch a
+    track id leads with) when it is sane, else the card's creation. The card
+    is created at the first *review* that lists the track, seconds after the
+    subject appeared, so `created_at` alone understates every visit."""
+    try:
+        started = float(track_id.split("-", 1)[0])
+    except ValueError:
+        return created_at
+    if 0.0 <= created_at - started <= _TRACK_START_MAX_LEAD_S:
+        return started
+    return created_at
+
+
 def _copy(
     subject_kind: str, label: str, camera: str, zone_name: str, elapsed_s: float,
     story: str = "",
@@ -1516,11 +1550,15 @@ async def handle_delivery_event(
 
     # Build reasons for decision trace.
     from marcellus.push import ladder_policy as _lp
-    _zone_override_hit = bool(
-        _lp.ZONE_OVERRIDES.get(snapshot.zone, {}).get(snapshot.subject)
-    )
+    _zone_override = _lp.ZONE_OVERRIDES.get(snapshot.zone, {}).get(snapshot.subject)
+    # Sticky "this story keeps its row" flag: only an override that delivers
+    # (Quiet or above). An override *to Ignore* left nothing to keep, and
+    # used to send the resolve to every device as a brand-new row.
+    _zone_override_hit = bool(_zone_override) and _lp.canonical_level(
+        str(_zone_override)
+    ) in ("silent", "quiet", "urgent")
     trace_reasons: list[str] = []
-    if _zone_override_hit:
+    if _zone_override:
         trace_reasons.append("zone_override")
     else:
         trace_reasons.append("routing_table")
@@ -1628,7 +1666,7 @@ async def handle_delivery_event(
         # Notable verbs only (content design 2026-08-15): one story phrase
         # when something is actually happening, silence otherwise.
         if mutation == RESOLVE:
-            story = f"left after {_fmt_elapsed(elapsed)}"
+            story = _visit_story(elapsed)
         elif approaching_secure:
             story = _approach_story(nearest_ft, speed_words)
         elif moving_fast:
@@ -1946,6 +1984,7 @@ async def handle_delivery_resolve(
     subject_kind: str = "",
     label: str = "",
     now: float | None = None,
+    engine: PushEngine | None = None,
 ) -> int:
     """A tracked object ended (`frigate/events` `msg_type == "end"`) -- the
     faster, authoritative resolution signal `advance_card`'s `resolved=True`
@@ -1989,12 +2028,26 @@ async def handle_delivery_resolve(
         card, mutation, sound = _advance_card(
             existing, existing.level, card_key=card_key, now=now, resolved=True,
         )
-        elapsed = max(
-            0.0, now - (card.created_at if mutation == RESOLVE else card.state_since_at)
-        )
-        story = f"left after {_fmt_elapsed(elapsed)}" if mutation == RESOLVE else ""
+        # The resolve REPLACES the story's row (kept since ladder v3 §5.2), so
+        # it is built from the stored card context and says everything the
+        # row it replaces said: zone title, specific label, encounter, picture.
+        ctx = card_store.get_card_context(conn, card_key) or {}
+        zone = zone_name or ctx.get("zone_name") or ""
+        ctx_label = ctx.get("label") or ""
+        place_class = ctx.get("place_class") or ""
+        encounter_id = ctx.get("encounter_id") or ""
+        cameras_path = card_store.parse_cameras_path(ctx.get("cameras_path_json"))
+        started = _visit_started(track_id, card.created_at)
+        duration: float | None = None
+        if mutation == RESOLVE:
+            duration = max(0.0, now - started)
+            elapsed = duration
+            story = _visit_story(duration)
+        else:
+            elapsed = max(0.0, now - card.state_since_at)
+            story = ""
         primary, secondary = _copy(
-            kind, "", camera, zone_name, 0.0 if mutation == RESOLVE else elapsed,
+            kind, ctx_label, camera, zone, 0.0 if mutation == RESOLVE else elapsed,
             story=story,
         )
         # End the LA first; if the end landed on a confirmed activity, the
@@ -2015,26 +2068,60 @@ async def handle_delivery_resolve(
         # ongoing-mutation demotion above does.
         demote_resolve: set[str] = set(la_covered)
         payload = None
+        warm_task: asyncio.Task[bool] | None = None
         if needs_card_payload(card.level, mutation):
+            # Picture: the event's snapshot is final once the track has
+            # ended, so fetch it fresh; without an engine to fetch through,
+            # fall back to the story's last minted handle.
+            media = None
+            if config.external_base_url:
+                handle = ctx.get("media_handle") or ""
+                if engine is not None:
+                    handle = store.mint_handle(
+                        conn, camera=camera, event_id=track_id, review_id="",
+                        ttl_s=config.situation_handle_ttl_s,
+                    )
+                    conn.commit()
+                    warm_task = asyncio.create_task(
+                        engine.prewarm_thumbnail(handle, camera=camera, event_id=track_id)
+                    )
+                    card.media_handle = handle
+                if handle:
+                    media = f"{config.external_base_url.rstrip('/')}/v1/push/thumbnail/{handle}"
             # The card is keyed on this camera's own natural key (aliases
             # returned above), so the ended track IS its event.
             payload = build_card_payload(
                 card, mutation, sound=sound and not la_only, subject_kind=kind,
-                place_class="", camera=camera, zone_name=zone_name,
-                glyph=_glyph_for(kind, ""),
-                primary=primary, secondary=secondary, event_ts=now,
+                place_class=place_class, label=ctx_label, camera=camera, zone_name=zone,
+                glyph=_glyph_for(kind, ctx_label),
+                primary=primary, secondary=secondary, event_ts=now, media=media,
                 la_active=la_only,
                 escalation_sound=policy.get("escalation_sound", "urgent"),
-                event_id=track_id, event_label=label,
+                encounter_id=encounter_id,
+                cameras_path=cameras_path if len(cameras_path) >= 2 else None,
+                # Same rule the create used: a resolve must not move the row
+                # to another Notification Center group.
+                thread_by_encounter=bool(config.encounter_threading),
+                event_id=track_id, event_label=label or ctx_label,
+                duration_s=duration,
+                started_ts=started if mutation == RESOLVE else None,
+                ended_ts=now if mutation == RESOLVE else None,
             )
         await send_card_mutation(
             conn, transport, devices, card, mutation, payload,
-            subject_kind=kind, camera=camera, zone_name=zone_name,
+            subject_kind=kind, place_class=place_class, camera=camera, zone_name=zone,
+            label=ctx_label, family=ctx.get("family") or "",
+            encounter_id=encounter_id, cameras_path=cameras_path or None,
             now=now, demote_tokens=demote_resolve,
             suppress_demoted=delivery_mode == "la_first" and not la_only,
             summary_row=bool(policy.get("live_activities", {}).get("summary_row", True)),
             la_available=config.delivery_la_enabled,
+            brief_quiet_s=config.delivery_quiet_brief_resolve_s,
         )
+        if warm_task is not None:
+            # Concurrent with the sends, never in series (same rule as create).
+            with contextlib.suppress(Exception):
+                await warm_task
         conn.commit()
         resolved += 1
     return resolved

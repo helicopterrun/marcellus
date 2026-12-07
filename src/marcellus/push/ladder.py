@@ -26,11 +26,13 @@ Evaluation order (v3 §4.1):
    time-of-day preference, not a per-cell policy, and §2.5 names only
    off-limits and safety as exempt.
 6. Ignore for a non-person subject (`ladder_policy.OFF_CELLS`) -> suppressed,
-   never escalates. Ignore for a person is `log` and stays nudgeable.
+   never escalates. Ignore for a person is `log`.
 7. Base table lookup (`subject` x `place`; `private` reads as `yard`).
 8. One nudge: net worry vs. calm reasons moves the result at most one step.
    `animal` subjects never nudge; `known` subjects never nudge up. A worry
    nudge never produces `urgent`: behaviour alone stops at Glance (`quiet`).
+   A worry nudge never lifts an Ignore cell (`log`) either: Ignore means no
+   delivery, and the row records `nudge_up_ignored` instead.
 9. Floor: a person subject in a `child_hazard_zone` is at least `quiet`.
 10. Caps: `street` caps at `quiet`; an unconfirmed detector caps at `quiet`.
 11. Quiet hours `hold_urgent` (`Snapshot.quiet_hours_hold`): `urgent` is held
@@ -211,6 +213,12 @@ def _evaluate(snapshot: Snapshot) -> LadderResult:
         # urgent (only calm can lower it).
         if step == 1 and idx + 1 > quiet_idx:
             step = 0
+        # Ignore means no delivery: a worry nudge never lifts an Ignore cell
+        # (`log`) to a delivered level. The nudge stays in the decision row
+        # (`nudge_up_ignored`) so Recent Decisions still shows what it saw.
+        if step == 1 and level == "log":
+            step = 0
+            modifiers.append("nudge_up_ignored")
         if step == 1:
             modifiers.append("nudge_up")
         elif step == -1:

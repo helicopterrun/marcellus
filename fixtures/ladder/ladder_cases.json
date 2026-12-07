@@ -226,13 +226,13 @@
   },
   {
     "id": 22,
-    "name": "Stranger on the street at night (Ignore nudges to Quiet)",
+    "name": "Stranger on the street at night (Ignore stays Ignore: a worry nudge never delivers)",
     "inputs": {
       "subject": "stranger",
       "place": "street",
       "night": true
     },
-    "expected": "silent"
+    "expected": "log"
   },
   {
     "id": 23,

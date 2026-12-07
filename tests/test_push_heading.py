@@ -148,8 +148,8 @@ def test_ladder_reasons_include_direction_and_speed():
     assert "moving_fast" in ladder_policy.WORRY_REASONS
     assert "leaving_scene" in ladder_policy.CALM_REASONS
 
-    # Street is the one place a stranger sits below Glance (log), so a worry
-    # nudge has headroom: v3 caps worry nudges at quiet (never urgent).
+    # v3 caps worry nudges at quiet (never urgent), and a worry nudge never
+    # lifts an Ignore cell (log) to a delivered level.
     base = evaluate_ladder(Snapshot(subject="person", place="street"))
     bumped = evaluate_ladder(
         Snapshot(subject="person", place="street", approaching_secure=True)
@@ -158,7 +158,11 @@ def test_ladder_reasons_include_direction_and_speed():
         Snapshot(subject="person", place="doors", leaving_scene=True)
     )
     levels = ladder_policy.LEVELS
-    assert levels.index(bumped) == levels.index(base) + 1
+    # An Ignore cell stays Ignore: the worry nudge is recorded, never applied.
+    assert bumped == base == "log"
+    lifted = evaluate_ladder(Snapshot(subject="vehicle", place="yard", moving_fast=True))
+    yard_base = evaluate_ladder(Snapshot(subject="vehicle", place="yard"))
+    assert levels.index(lifted) == levels.index(yard_base) + 1
     doors_base = evaluate_ladder(Snapshot(subject="person", place="doors"))
     assert levels.index(calmed) == levels.index(doors_base) - 1
 

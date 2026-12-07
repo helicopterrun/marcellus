@@ -365,7 +365,7 @@ def get_card_context(conn: sqlite3.Connection, card_key: str) -> dict[str, str] 
     deduplication")."""
     row = conn.execute(
         "SELECT subject_kind, place_class, camera, zone_name, label, family, "
-        "encounter_id, cameras_path_json FROM push_cards WHERE card_key = ?",
+        "encounter_id, cameras_path_json, media_handle FROM push_cards WHERE card_key = ?",
         (card_key,),
     ).fetchone()
     return dict(row) if row is not None else None

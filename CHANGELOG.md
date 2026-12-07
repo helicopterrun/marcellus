@@ -9,6 +9,12 @@ may change behaviour). Numbers are pull requests.
 
 ### Added
 
+- **Resolve rows say what happened.** The resolve push now keeps the row's
+  zone title, label, encounter and Notification Center group, carries a
+  picture of the event's final snapshot, and states a real duration
+  (`left after 40 s`, or `brief visit` under 5 s) where it used to read "left
+  after just now". New optional payload fields on resolve: `duration_s`,
+  `started_ts`, `ended_ts`, and `media`.
 - **Visit class, record-only.** With `encounters.visit_class` turned on,
   each visit that includes a person is labelled resident, car arrival,
   pass-by, crossing, appeared inside or unseen, from how close the person came
@@ -45,6 +51,16 @@ may change behaviour). Numbers are pull requests.
   (comma lists, case-insensitive).
 
 ### Changed
+
+- **Ignore means no delivery.** A worry nudge (approaching, running, night)
+  no longer lifts a person Ignore cell to a Quiet push. The decision row
+  records `nudge_up_ignored` so it still shows in Recent Decisions.
+- **A resolve never creates a Notification Center row.** It goes only to
+  devices that already hold a row for that card, including when a zone
+  override fired. An override to Ignore no longer marks the story as kept.
+- **Brief Quiet visits do not stay.** A Quiet row whose visit ends within
+  `push.delivery_quiet_brief_resolve_s` (default 20 s) is removed when it
+  ends. Urgent rows are unaffected.
 
 - **Frigate 0.18.2 is verified in production.** It has run on one server
   (build 0.18.2-cfa08c5) for several weeks as of 2026-12-03, with Marcellus in
