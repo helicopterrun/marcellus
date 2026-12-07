@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from marcellus import db
 from marcellus.analysis.clock_offset import event_clock_shift
 from marcellus.config import Settings
-from marcellus.encounters import notability, store
+from marcellus.encounters import notability, store, visit_class
 from marcellus.encounters.adjacency import Adjacency
 from marcellus.encounters.linker import Atom, LinkerConfig, apply, decide, normalise_labels
 from marcellus.encounters.observations import Direction, load_direction
@@ -163,6 +163,49 @@ class EncounterService:
         finally:
             frigate_conn.close()
 
+    def _classify_visit(
+        self,
+        conn: sqlite3.Connection,
+        encounter_id: str,
+        *,
+        frigate_conn: sqlite3.Connection | None = None,
+        commit: bool = True,
+    ) -> None:
+        """Record-only visit class for one encounter (`visit_class.py`),
+        re-derived every time a member changes. Opens its own Frigate RO
+        connection unless handed one. Never raises: a class is a side note,
+        and must never block linking."""
+        try:
+            rig = visit_class.rig_from_settings(self.settings.encounters.visit_class)
+            if rig is None:
+                return
+            own = frigate_conn is None
+            fconn = db.open_frigate_ro(self.settings.frigate.db_path) if own else frigate_conn
+            assert fconn is not None
+            try:
+                vc = visit_class.load(conn, fconn, encounter_id, rig)
+            finally:
+                if own:
+                    fconn.close()
+            before = visit_class.save(conn, encounter_id, vc)
+            if commit:
+                conn.commit()
+            if vc is not None and vc.cls != before:
+                enc = self.settings.encounters
+                logger.info(
+                    "encounters: visit %s class %s -> %s (%s, deepest %s ft past the line, %s)",
+                    encounter_id,
+                    before or "none",
+                    vc.cls,
+                    vc.reason,
+                    vc.edge_ft,
+                    "night"
+                    if notability.is_night(self._now(), enc.latitude, enc.longitude)
+                    else "day",
+                )
+        except Exception:  # noqa: BLE001 -- record-only, never fatal
+            logger.debug("encounters: visit class failed for %s", encounter_id, exc_info=True)
+
     def _refresh_adjacency(self) -> None:
         """Rebuild `self.adjacency` when the effective `encounters.adjacency`/
         `not_adjacent` (tuning-overridable, live) lists differ from what it
@@ -297,9 +340,11 @@ class EncounterService:
                     split_from=exclude,
                 )
                 direction = self._direction_for(atom)
-                return store.upsert_atom(
+                encounter_id = store.upsert_atom(
                     conn, atom, decision, now, direction=direction, stamper=self._stamper
                 )
+                self._classify_visit(conn, encounter_id)
+                return encounter_id
             finally:
                 conn.close()
         except Exception:  # noqa: BLE001 -- an encounters failure must never affect push
@@ -468,6 +513,9 @@ class EncounterService:
                         commit=False,
                         direction=direction,
                         stamper=self._stamper,
+                    )
+                    self._classify_visit(
+                        sidecar_conn, encounter_id, frigate_conn=frigate_conn, commit=False
                     )
 
                     # Keep the in-memory `by_id` view consistent with what the

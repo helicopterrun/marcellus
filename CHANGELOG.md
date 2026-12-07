@@ -9,6 +9,11 @@ may change behaviour). Numbers are pull requests.
 
 ### Added
 
+- **Visit class, record-only.** With `encounters.visit_class` turned on,
+  each visit that includes a person is labelled resident, car arrival,
+  pass-by, crossing, appeared inside or unseen, from how close the person came
+  to a line drawn on one camera. The label is stored on the encounter and
+  logged; it changes no notification. Off by default.
 - **`/v1` for the review inbox, event labels and missed detections**, so a
   native app can triage without the web pages. Same logic and tables as
   `/inbox`, `/label` and `/wildlife`, which are unchanged.

@@ -182,6 +182,56 @@ past ones on request. Night means the sun is below the horizon at the spot
 set by `latitude` and `longitude`; without them it falls back to 22:00 to
 06:00 server time.
 
+## Visit class
+
+Visit class is a second, optional label for visits that include a person. It
+says how close the person came to one boundary, such as the edge between an
+alley and a parking pad. It is record-only: the class is stored on the
+encounter (`visit_class`, with `visit_edge_ft` and `visit_reason`) and written
+to the log, and it changes no notification. Use it to check a rule against
+real visits before letting anything alert on it.
+
+You draw the boundary as a line on one camera, the edge camera. Pick the
+camera that looks most steeply down on the boundary, and give it its lens,
+mount height and tilt on the Cameras page, because distances come from that
+camera's view of the ground. Each point of a person's track on that camera is
+measured against the line in feet. Other cameras only help decide where the
+visit started.
+
+The classes, first match wins:
+
+1. **Resident**: the visit starts at a door. Its first person sighting is on
+   a door camera, starts in a door zone, or first appears inside a door
+   rectangle on the edge camera.
+2. **Car arrival**: first seen well inside the line, shortly after a car
+   drove in and stopped inside it.
+3. **Unseen**: the edge camera has no track of the person to judge by.
+4. **Pass-by**: never came within `near_ft` of the line.
+5. **Appeared inside**: first seen well inside the line, with no door or car
+   to explain it.
+6. **Crossing**: came within `near_ft` of the line, or over it.
+
+The class is worked out again each time the visit gains or updates a member,
+so it can change while the visit is still going on. A track that Frigate
+picks up late can only be judged from where it was picked up.
+
+The knobs live under `encounters.visit_class:` in `sidecar.yml` and need a
+restart:
+
+| Field | Default | Effect |
+|---|---|---|
+| `enabled` | `false` | Master switch for visit class: default off, and with it off no encounter is classified. |
+| `edge_camera` | unset | Frigate id of the camera the line is drawn on. Without optics facts for it, nothing is classified. |
+| `edge` | `[[0, 0.5], [1, 0.5]]` | The line: two `[x, y]` points in the edge camera's image, each a fraction of the frame from 0 to 1. |
+| `inside` | `[0.5, 0.9]` | Any image point clearly on the private side of the line; it tells the two sides apart. |
+| `near_ft` | `3.0` | A person who never comes closer to the line than this many feet is a pass-by. |
+| `inside_ft` | `5.0` | A person first seen at least this many feet inside the line counts as appearing inside. |
+| `car_window_s` | `240.0` | How many seconds after a car drives in a person first seen inside still counts as arriving in it. |
+| `cameras` | `[]` | Cameras that see the area. A visit with no person on any of them, or on the edge or door cameras, gets no class. |
+| `door_cameras` | `[]` | A visit whose first person sighting is on one of these cameras starts at a door. |
+| `door_zones` | `[]` | A visit whose first person sighting starts in one of these Frigate zones starts at a door. |
+| `door_rects` | `[]` | Rectangles `[x0, y0, x1, y1]` of the edge camera's image; a track that first appears inside one starts at a door. |
+
 ## Retention
 
 Sealed encounters (and their members and decisions) older than
@@ -224,6 +274,7 @@ cycle, with no restart; the others need a restart.
 | `linger_s` | `60.0` | no | Seconds an encounter must last to be tagged notable ("lingered") rather than a passer-by. |
 | `latitude` | unset | no | Property latitude (-90 to 90), used with `longitude` to decide when it is night. Unset: night is 22:00-06:00 server time. |
 | `longitude` | unset | no | Property longitude (-180 to 180); see `latitude`. |
+| `visit_class` | off | no | Record-only labelling of person visits by distance to a boundary line; see the Visit class section above. |
 | `retention_days` | `30` | no | Age at which the hourly prune drops sealed encounters; unsealed ones are never pruned. |
 | `transitions_enabled` | `false` | no | Whether the learner writes per-camera-pair transition times into `camera_transitions`. |
 | `transition_min_samples` | `8` | yes | Samples an edge needs before its own percentiles are trusted (`learned`) rather than defaulted. |
