@@ -60,6 +60,7 @@ from marcellus.push.delivery import (
     send_card_mutation,
     should_push,
     sound_name_for_card,
+    urgent_banner_allowed,
 )
 from marcellus.push.delivery import advance_card as _advance_card
 from marcellus.push.ladder import (
@@ -1151,6 +1152,15 @@ async def _deliver_live_activities(
         new_story_join = mutation == CREATE and is_triggering_eligible
         is_escalate = mutation == ESCALATE
         bypass = is_escalate or new_story_join
+        # A repeat rise to Urgent inside the banner cooldown still updates
+        # the activity, without alerting again.
+        alert_cooled = (
+            is_escalate and card.level == "urgent"
+            and not urgent_banner_allowed(
+                conn, device, card_key, now=now,
+                cooldown_s=config.delivery_urgent_banner_cooldown_s,
+            )
+        )
 
         revision = int(device_row["thumbnail_revision"] or 1)
         current_is_primary = primary_card.card_key == card_key
@@ -1206,7 +1216,7 @@ async def _deliver_live_activities(
         wants_alert = False
         la_sound = None
         la_interruption = None
-        if la_only:
+        if la_only or alert_cooled:
             pass
         elif bypass:
             wants_alert = True
@@ -1969,6 +1979,7 @@ async def handle_delivery_event(
             fallback_out=fallback_devices,
             la_available=config.delivery_la_enabled,
             record_out=sent_record,
+            banner_cooldown_s=config.delivery_urgent_banner_cooldown_s,
         )
         if mutation in (CREATE, ESCALATE, DEESCALATE):
             decision_trace.annotate(

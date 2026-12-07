@@ -1464,11 +1464,15 @@ class PushSection(BaseModel):
     # config file may set.
     delivery_zone_place_map: dict[str, str] = Field(default_factory=dict)
     # An unhandled `urgent` card re-alerts this long after its last sound,
-    # up to `delivery_urgent_resound_max` times (the design doc's original
-    # "at most once" was raised to a configurable cap).
+    # up to `delivery_urgent_resound_max` times: once by default, as the
+    # design doc says ("at most once"); the cap is configurable.
     delivery_urgent_resound_s: float = 120.0
     delivery_urgent_resound_enabled: bool = True
-    delivery_urgent_resound_max: int = 5
+    delivery_urgent_resound_max: int = 1
+    # At most one Urgent banner per story per device in this many seconds. A
+    # repeat rise to Urgent inside it still updates the row and the Live
+    # Activity, without alerting again. 0 turns the cooldown off.
+    delivery_urgent_banner_cooldown_s: float = 120.0
     # A Quiet story that resolves within this many seconds of its first row
     # is removed from Notification Center (its resolve is sent ephemeral)
     # instead of kept. 0 keeps every Quiet row. Urgent rows are never removed.

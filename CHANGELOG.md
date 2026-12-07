@@ -72,6 +72,10 @@ may change behaviour). Numbers are pull requests.
   `push.delivery_reentry_window_s` (default 120 s) of a delivered story ending
   reopens that story's card and updates its row passively, where it used to
   add a second row. It sounds only if the level rises.
+- **One Urgent banner per story.** A story that rises to Urgent again within
+  `push.delivery_urgent_banner_cooldown_s` (default 120 s) updates its row and
+  Live Activity without a second banner. The urgent re-sound cap
+  `push.delivery_urgent_resound_max` now defaults to 1 (was 5).
 - **Brief Quiet visits do not stay.** A Quiet row whose visit ends within
   `push.delivery_quiet_brief_resolve_s` (default 20 s) is removed when it
   ends. Urgent rows are unaffected.

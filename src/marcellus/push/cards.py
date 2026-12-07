@@ -101,7 +101,7 @@ class Card:
     #: re-sound) -- the clock the urgent re-sound timer measures against.
     last_sound_at: float | None = None
     #: How many urgent re-sounds have fired. Capped by
-    #: `push.delivery_urgent_resound_max` (default 5), one every
+    #: `push.delivery_urgent_resound_max` (default 1), one every
     #: `push.delivery_urgent_resound_s` while the card stays urgent and
     #: unhandled.
     resound_count: int = 0

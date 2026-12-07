@@ -431,6 +431,32 @@ def cancel_deferred() -> None:
         task.cancel()
 
 
+def urgent_banner_allowed(
+    conn: Any, device: Device, card_key: str, *, now: float, cooldown_s: float,
+) -> bool:
+    """Whether this device may get another Urgent banner for this story: at
+    most one per `cooldown_s`. A card shared by two cameras can flip between
+    Urgent and Glance several times in seconds, and every rise used to send
+    a time-sensitive push. Books the banner when it allows one; asking again
+    at the same `now` (the Live Activity alert and the card push of one
+    mutation) gets the same answer."""
+    if cooldown_s <= 0:
+        return True
+    from marcellus.push import store
+
+    key = f"urgent-banner:{card_key}"
+    rows = conn.execute(
+        "SELECT sent_at FROM push_sends WHERE apns_token = ? AND situation_id = ? "
+        "AND sent_at > ?",
+        (device.apns_token, key, now - cooldown_s),
+    ).fetchall()
+    if any(float(r["sent_at"]) < now for r in rows):
+        return False
+    if not rows:
+        store.record_send(conn, apns_token=device.apns_token, situation_id=key, now=now)
+    return True
+
+
 def _device_eligible(
     device: Device, *, camera: str, labels: tuple[str, ...], card_level: str,
 ) -> bool:
@@ -475,6 +501,7 @@ async def send_card_mutation(
     la_available: bool = True,
     brief_quiet_s: float = 0.0,
     record_out: dict[str, Any] | None = None,
+    banner_cooldown_s: float = 0.0,
 ) -> int:
     """Persist `card` and send to eligible devices, honoring per-device
     filtering, snooze, quiet resolves, and the global sounding rate cap.
@@ -618,7 +645,22 @@ async def send_card_mutation(
             dev_payload["aps"] = dict(dev_payload["aps"])
             dev_payload["aps"].pop("sound", None)
             dev_payload["aps"]["interruption-level"] = "passive"
-        if has_sound and not demoted:
+        # One Urgent banner per story per device per cooldown: a repeat
+        # inside it still updates the row, passively.
+        cooled = (
+            not demoted
+            and mutation in (CREATE, ESCALATE)
+            and dev_payload.get("aps", {}).get("interruption-level") == "time-sensitive"
+            and not urgent_banner_allowed(
+                conn, device, card.card_key, now=now, cooldown_s=banner_cooldown_s,
+            )
+        )
+        if cooled:
+            dev_payload = dict(dev_payload)
+            dev_payload["aps"] = dict(dev_payload["aps"])
+            dev_payload["aps"].pop("sound", None)
+            dev_payload["aps"]["interruption-level"] = "passive"
+        if has_sound and not demoted and not cooled:
             recent = store.count_sends_since(
                 conn, apns_token=device.apns_token, situation_id=_SOUND_RATE_KEY,
                 since=now - 3600.0,
