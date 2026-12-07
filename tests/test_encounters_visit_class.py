@@ -234,3 +234,89 @@ def test_service_hook_is_a_no_op_when_off_and_never_raises(tmp_path: Path) -> No
         assert conn.execute("SELECT visit_class FROM encounters").fetchone()[0] is None
     finally:
         conn.close()
+
+
+def _announcing_service(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, now: float, topic: str = "home/visits"
+) -> tuple[EncounterService, list[tuple[str, dict[str, Any]]]]:
+    frigate_db = _frigate(tmp_path, [("p1", "person", 100.0, AT_EDGE)])
+    svc = _service(tmp_path, frigate_db, enabled=True, edge_camera="edge-cam")
+    svc._now = lambda: now
+    rig = vc.Rig(**{**RIG.__dict__, "mqtt_topic": topic})
+    monkeypatch.setattr(vc, "rig_from_settings", lambda _cfg: rig)
+    sent: list[tuple[str, dict[str, Any]]] = []
+
+    def publish(topic: str, payload: str) -> bool:
+        sent.append((topic, json.loads(payload)))
+        return True
+
+    svc.publish_visit = publish
+    return svc, sent
+
+
+def test_class_change_is_announced_once_on_mqtt(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # AT_EDGE's last point is at t=104; "now" is 6 s later -- a live visit.
+    svc, sent = _announcing_service(tmp_path, monkeypatch, now=110.0)
+    conn = db.open_sidecar(tmp_path / "sidecar.db")
+    try:
+        _encounter(conn, ["p1"])
+        svc._classify_visit(conn, "e1")
+        svc._classify_visit(conn, "e1")  # same class again: nothing new to say
+    finally:
+        conn.close()
+    assert len(sent) == 1
+    topic, payload = sent[0]
+    assert topic == "home/visits/crossing"
+    assert payload["class"] == vc.CROSSING and payload["previous"] is None
+    assert payload["encounter_id"] == "e1" and payload["camera"] == "edge-cam"
+    assert payload["reason"] == "reached_edge" and payload["ts"] == 110.0
+    assert isinstance(payload["night"], bool) and isinstance(payload["edge_ft"], float)
+
+
+@pytest.mark.parametrize(
+    ("now", "topic"),
+    [
+        (104.0 + 3600, "home/visits"),  # backfilled an hour later: stay silent
+        (110.0, ""),  # no topic configured
+    ],
+)
+def test_no_announcement_for_old_visits_or_without_a_topic(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, now: float, topic: str
+) -> None:
+    svc, sent = _announcing_service(tmp_path, monkeypatch, now=now, topic=topic)
+    conn = db.open_sidecar(tmp_path / "sidecar.db")
+    try:
+        _encounter(conn, ["p1"])
+        svc._classify_visit(conn, "e1")
+        assert conn.execute("SELECT visit_class FROM encounters").fetchone()[0] == vc.CROSSING
+    finally:
+        conn.close()
+    assert sent == []
+
+
+def test_a_failing_publish_never_blocks_the_class(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    svc, _sent = _announcing_service(tmp_path, monkeypatch, now=110.0)
+
+    def boom(_topic: str, _payload: str) -> bool:
+        raise RuntimeError("broker gone")
+
+    svc.publish_visit = boom
+    conn = db.open_sidecar(tmp_path / "sidecar.db")
+    try:
+        _encounter(conn, ["p1"])
+        svc._classify_visit(conn, "e1")
+        assert conn.execute("SELECT visit_class FROM encounters").fetchone()[0] == vc.CROSSING
+    finally:
+        conn.close()
+
+
+@pytest.mark.parametrize(
+    ("raw", "want"),
+    [("home/visits", "home/visits"), (" /home/visits/ ", "home/visits"), ("home/#", ""), ("", "")],
+)
+def test_clean_topic(raw: str, want: str) -> None:
+    assert vc.clean_topic(raw) == want

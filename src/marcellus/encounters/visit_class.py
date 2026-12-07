@@ -1,9 +1,12 @@
 """Visit class: what kind of visit was this, judged by how close a person got
 to one boundary line on one camera?
 
-Record-only. The class is written to `encounters.visit_class` and logged; it
-changes no notification. It exists so a rule can be scored against real
-visits (and walk tests) before anything is allowed to alert on it.
+The class is written to `encounters.visit_class` and logged; it changes no
+notification. It exists so a rule can be scored against real visits (and walk
+tests) before anything is allowed to alert on it. The one thing it can drive
+is opt-in: with `mqtt_topic` set, each change of class on a visit still in
+progress is published to MQTT (`EncounterService._announce_visit`), so a home
+automation hub can act on it, e.g. switch a light on at a crossing.
 
 One camera -- the "edge camera", chosen because it looks steeply down on the
 boundary -- carries a line drawn in its image (`edge`). Every point of a
@@ -35,7 +38,7 @@ import json
 import math
 import sqlite3
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any
 
 from marcellus.db import parse_path_data
@@ -76,6 +79,8 @@ class Rig:
     door_cameras: frozenset[str] = frozenset()
     door_zones: frozenset[str] = frozenset()
     door_rects: tuple[tuple[float, float, float, float], ...] = ()
+    #: MQTT topic prefix class changes are published under; "" = off.
+    mqtt_topic: str = ""
 
 
 @dataclass(frozen=True)
@@ -87,6 +92,10 @@ class VisitClass:
     #: Where the track first appeared, same measure.
     first_ft: float | None
     reason: str
+    #: Newest evidence the class rests on (epoch s): the latest person track
+    #: point on the edge camera or person member start. Set by `load()`; it
+    #: lets the caller tell a visit in progress from a backfilled one.
+    latest_ts: float | None = None
 
 
 def rig_from_settings(raw: Mapping[str, Any] | VisitClassSection) -> Rig | None:
@@ -124,7 +133,15 @@ def rig_from_settings(raw: Mapping[str, Any] | VisitClassSection) -> Rig | None:
         door_cameras=frozenset(cfg.door_cameras),
         door_zones=frozenset(cfg.door_zones),
         door_rects=rects,
+        mqtt_topic=clean_topic(cfg.mqtt_topic),
     )
+
+
+def clean_topic(raw: str) -> str:
+    """`mqtt_topic` as a publishable prefix: trimmed, no trailing slash, and
+    "" (off) when it holds a wildcard, which is only valid for subscribing."""
+    topic = raw.strip().strip("/")
+    return "" if "#" in topic or "+" in topic else topic
 
 
 def depth_ft(x: float, y: float, rig: Rig) -> float | None:
@@ -307,7 +324,11 @@ def load(
     arrivals = car_arrival_times(
         [(float(r["start_time"]), _event_points(r["data"])) for r in car_rows], rig
     )
-    return classify(members, person_points, arrivals, rig)
+    got = classify(members, person_points, arrivals, rig)
+    if got is None:
+        return None
+    latest = max([start, *(float(m["start_time"]) for m in people), *(p[2] for p in person_points)])
+    return replace(got, latest_ts=latest)
 
 
 def save(sidecar_conn: sqlite3.Connection, encounter_id: str, vc: VisitClass | None) -> str | None:

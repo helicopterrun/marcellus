@@ -758,6 +758,10 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
         subscriber = MqttReviewSubscriber(
             settings.push, engine, frigate_base_url=settings.frigate.base_url
         )
+        # Visit-class announcements (`encounters.visit_class.mqtt_topic`)
+        # go out on this same broker connection.
+        if getattr(app.state, "encounters", None) is not None:
+            app.state.encounters.publish_visit = subscriber.publish
         app.state.push_subscriber = subscriber
         push_task = asyncio.create_task(_push_subscriber_loop(app))
         sweep_task = asyncio.create_task(_activity_sweep_loop(app))
