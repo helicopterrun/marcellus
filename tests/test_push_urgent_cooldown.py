@@ -110,3 +110,42 @@ async def test_live_activity_alerts_follow_the_same_cooldown(sidecar_db_path: Pa
         and s["payload"]["aps"]["content-state"].get("level") == "urgent"
     ]
     assert urgent_updates == [True, False]
+
+
+@pytest.mark.asyncio
+async def test_a_second_camera_in_the_same_encounter_sends_no_second_banner(
+    sidecar_db_path: Path,
+) -> None:
+    settings = policy_settings.default_settings()
+    settings["zone_classes"] = {"pool": "off_limits", "deck": "off_limits"}
+    policy_settings.apply_settings(settings)
+    conn = db.open_sidecar(sidecar_db_path)
+    transport = LogTransport()
+    cfg = PushSection(delivery_enabled=True)
+
+    def event(camera: str, track: str, zone: str) -> ReviewEvent:
+        return ReviewEvent(
+            review_id=f"r-{camera}", camera=camera, severity="alert", labels=("person",),
+            track_ids=(track,), zones=(zone,),
+        )
+
+    try:
+        for at, (camera, track, zone, encounter) in enumerate(
+            [
+                ("cam-a", "trkA", "pool", "enc1"),
+                ("cam-b", "trkB", "deck", "enc1"),  # same person, next camera
+                ("cam-c", "trkC", "pool", "enc2"),  # someone else
+            ]
+        ):
+            await handle_delivery_event(
+                event(camera, track, zone), conn=conn, devices=[_device()],
+                transport=transport, config=cfg, now=T0 + 30 * at, encounter_id=encounter,
+            )
+    finally:
+        conn.close()
+    levels = {
+        s["payload"]["camera"]: s["payload"]["aps"]["interruption-level"]
+        for s in transport.sent
+        if not s.get("live_activity") and s["payload"]["mutation"] == "create"
+    }
+    assert levels == {"cam-a": "time-sensitive", "cam-b": "passive", "cam-c": "time-sensitive"}

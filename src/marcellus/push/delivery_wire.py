@@ -969,6 +969,7 @@ async def _deliver_live_activities(
     zones: dict[str, Any] | None = None,
     path: dict[str, Any] | None = None,
     place_class: str = "",
+    encounter_id: str = "",
 ) -> set[str]:
     """The Live Activity side of one card mutation, one iteration per
     registered device (Elsinore Phase 4, device-scoped aggregation).
@@ -1202,6 +1203,7 @@ async def _deliver_live_activities(
             and not urgent_banner_allowed(
                 conn, device, card_key, now=now,
                 cooldown_s=config.delivery_urgent_banner_cooldown_s,
+                encounter_id=encounter_id,
             )
         )
 
@@ -1937,7 +1939,7 @@ async def handle_delivery_event(
             elapsed_seconds=int(elapsed), media_handle=media_handle, now=now,
             sound_allowed=sound,
             state_since_ts=la_state_since_ts, motion=la_motion,
-            zones=la_zones, path=la_path,
+            zones=la_zones, path=la_path, encounter_id=encounter_id or "",
         )
         # One alerts stack: the decisions feed carries the LA side of the
         # same decision. Only on the mutations that appended an entry above
