@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import secrets
 import sqlite3
 import time
@@ -16,6 +17,8 @@ from datetime import datetime, timezone
 from typing import Any, cast
 
 from marcellus.push.models import Device
+
+logger = logging.getLogger(__name__)
 
 
 def device_id_for_token(apns_token: str) -> str:
@@ -223,6 +226,31 @@ def delete_device(conn: sqlite3.Connection, apns_token: str) -> bool:
     cur = conn.execute("DELETE FROM push_devices WHERE apns_token = ?", (apns_token,))
     conn.commit()
     return cur.rowcount > 0
+
+
+def bump_counter(conn: sqlite3.Connection, name: str, *, now: float | None = None) -> None:
+    """Add one to a persistent counter. Never raises: a counter is a side
+    note and must not break the push path."""
+    now = time.time() if now is None else now
+    try:
+        conn.execute(
+            "INSERT INTO push_counters (name, count, first_at, updated_at) VALUES (?, 1, ?, ?) "
+            "ON CONFLICT(name) DO UPDATE SET count = count + 1, updated_at = excluded.updated_at",
+            (name, now, now),
+        )
+        conn.commit()
+    except sqlite3.DatabaseError:
+        logger.warning("push: could not bump counter %s", name, exc_info=True)
+
+
+def counters(conn: sqlite3.Connection) -> dict[str, dict[str, float]]:
+    """Every persistent counter: `{name: {count, first_at, updated_at}}`."""
+    return {
+        r["name"]: {
+            "count": r["count"], "first_at": r["first_at"], "updated_at": r["updated_at"],
+        }
+        for r in conn.execute("SELECT * FROM push_counters ORDER BY name")
+    }
 
 
 def prune_stale_devices(

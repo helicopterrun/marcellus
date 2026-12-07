@@ -9,6 +9,13 @@ may change behaviour). Numbers are pull requests.
 
 ### Added
 
+- **Shadow counters survive a restart.** `/v1/push/status` gains `counters`
+  (`encounter_merge.shadow`, `geometric_dedup.shadow`, and the applied and
+  re-entry counts), kept in the database.
+- **Replay:** five scenarios for the changed paths, template steps that name
+  their own `camera` and `track`, a scenario `policy` block, and
+  `tools/replay_card.py --dry-run --policy FILE` to run under a real ladder
+  and zone classes.
 - **Decisions feed shows what was sent.** Each `/v1/push/decisions` row can
   now carry `title`, `body`, `collapse_id`, `thread_id`, `encounter_id`,
   `kind`, `ephemeral` and `devices` (per device: `row`, `live_activity`,
@@ -60,6 +67,25 @@ may change behaviour). Numbers are pull requests.
   (comma lists, case-insensitive).
 
 ### Changed
+
+- **Routing follows where the subject is now.** A card is routed by the
+  zones its tracks currently occupy (from the object stream), not by the
+  review's zone list, which keeps every zone already left. A visit that
+  brushed an off-limits zone is Urgent while inside and lowered silently
+  after. Decision rows gain `zones_current` beside the accumulated `zones`.
+- **A card shared by two cameras does not flip levels.** It holds the highest
+  level any live contributing track supports (`held_by_other_camera`).
+- **One Urgent banner per visit** now also counts across cards that share an
+  encounter, so a second camera seeing the same person does not alert again.
+- **Live copy states real elapsed time** (`45 s`, `3 min`; nothing under 5 s)
+  where it read "just now".
+- **"Not this" never raises a cell** and accepts `level` (`silent` or
+  `ignore`); the response gains `changed`.
+- **Stale device registrations age out** after `push.device_max_age_days`
+  (default 30) with neither a re-registration nor a delivery receipt.
+- **With `push.encounter_merge` on** (still off by default), a card stays
+  open until its last contributing track ends, and a resolved card reopens
+  when its encounter continues on another camera.
 
 - **Ignore means no delivery.** A worry nudge (approaching, running, night)
   no longer lifts a person Ignore cell to a Quiet push. The decision row

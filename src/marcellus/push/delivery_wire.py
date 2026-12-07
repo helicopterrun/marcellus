@@ -860,6 +860,7 @@ def _resolve_card_for_track(
                         track_id, enc_card.card_key,
                     )
                     STATS.incr("push.encounter_merge.shadow")
+                    store.bump_counter(conn, "encounter_merge.shadow", now=now)
                 else:
                     card_store.set_track_alias(conn, camera, track_id, enc_card.card_key, now)
                     logger.info(
@@ -867,6 +868,7 @@ def _resolve_card_for_track(
                         enc_card.card_key, camera, track_id, encounter_id,
                     )
                     STATS.incr("push.encounter_merge.applied")
+                    store.bump_counter(conn, "encounter_merge.applied", now=now)
                     return (
                         enc_card.card_key, enc_card,
                         enc_ctx.get("camera") or camera, False, True,
@@ -888,6 +890,7 @@ def _resolve_card_for_track(
                         conn, camera, track_id, ended.card_key, now, drives=True,
                     )
                     STATS.incr("push.encounter_merge.reopened")
+                    store.bump_counter(conn, "encounter_merge.reopened", now=now)
                     logger.info(
                         "encounter_merge: reopened card=%s for %s/%s (encounter=%s)",
                         ended.card_key, camera, track_id, encounter_id,
@@ -912,6 +915,7 @@ def _resolve_card_for_track(
             # keeps it open, and its end resolves it (`drives`).
             card_store.set_track_alias(conn, camera, track_id, reentry_key, now, drives=True)
             STATS.incr("push.reentry.reopened")
+            store.bump_counter(conn, "reentry.reopened", now=now)
             logger.info(
                 "push: re-entry reopens card=%s for %s/%s", reentry_key, camera, track_id,
             )
@@ -960,12 +964,14 @@ def _resolve_card_for_track(
                     "geometric_dedup: would_suppress card=%s adopting=%s/%s",
                     natural_key, mate_cam, mate_tid,
                 )
+                store.bump_counter(conn, "geometric_dedup.shadow", now=now)
                 break
             card_store.set_track_alias(conn, camera, track_id, mate_key, now)
             ctx = card_store.get_card_context(conn, mate_key)
             logger.info(
                 "geometric_dedup: adopted card=%s for %s/%s", mate_key, camera, track_id,
             )
+            store.bump_counter(conn, "geometric_dedup.applied", now=now)
             return mate_key, mate_card, (ctx or {}).get("camera") or camera, True, False
 
     return natural_key, existing, camera, False, False
