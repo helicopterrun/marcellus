@@ -454,23 +454,33 @@ def build_messages(
     label = label or scenario.get("label") or "person"
     run_id = run_id or uuid.uuid4().hex[:8]
     scenario_id = scenario.get("id") or "card"
-    review_id = f"{REPLAY_ID_PREFIX}{scenario_id}-{run_id}"
-    track_id = f"{review_id}-t1"
+    base_id = f"{REPLAY_ID_PREFIX}{scenario_id}-{run_id}"
 
     messages: list[dict[str, Any]] = []
-    prev_review_after: dict[str, Any] | None = None
-    prev_event_after: dict[str, Any] | None = None
+    # One "previous" per stream: a step may name its own `camera` and `track`
+    # (default: the scenario's camera, track "t1"), so one scenario can tell a
+    # two-camera story or bring the subject back under a new Frigate id.
+    prev_review_after: dict[tuple[str, str], dict[str, Any]] = {}
+    prev_event_after: dict[tuple[str, str], dict[str, Any]] = {}
 
     for step in scenario["steps"]:
         msg_type = step["type"]
         topic = step.get("topic", "frigate/reviews")
         zones = step.get("zones", [])
+        step_camera = step.get("camera") or camera
+        track = step.get("track") or "t1"
+        # The default stream keeps the ids every existing scenario has always
+        # had; a named camera or track gets its own review.
+        own = step_camera != camera or track != "t1"
+        review_id = f"{base_id}-{step_camera}-{track}" if own else base_id
+        track_id = f"{review_id}-{track}" if not own else f"{base_id}-{step_camera}-{track}-trk"
+        key = (step_camera, track)
 
         if topic == "frigate/events":
             after: dict[str, Any] = {
                 "id": track_id,
-                "camera": camera,
-                "label": label,
+                "camera": step_camera,
+                "label": step.get("label") or label,
                 "current_zones": zones,
                 "entered_zones": zones,
                 "start_time": None,
@@ -480,19 +490,19 @@ def build_messages(
             }
             payload = {
                 "type": msg_type,
-                "before": prev_event_after or after,
+                "before": prev_event_after.get(key) or after,
                 "after": after,
             }
-            prev_event_after = after
+            prev_event_after[key] = after
         else:
             after = {
                 "id": review_id,
-                "camera": camera,
+                "camera": step_camera,
                 "severity": step.get("severity", "alert"),
                 "start_time": None,
                 "end_time": None,
                 "data": {
-                    "objects": step.get("objects", [label]),
+                    "objects": step.get("objects", [step.get("label") or label]),
                     "detections": [track_id],
                     "zones": zones,
                     "audio": step.get("audio", []),
@@ -501,10 +511,10 @@ def build_messages(
             }
             payload = {
                 "type": msg_type,
-                "before": prev_review_after or after,
+                "before": prev_review_after.get(key) or after,
                 "after": after,
             }
-            prev_review_after = after
+            prev_review_after[key] = after
 
         messages.append({
             "delay_s": float(step.get("delay_s", 0.0)),
@@ -670,6 +680,7 @@ async def dry_run_scenario(
     speed: float = 1.0,
     camera: str = "doorbell",
     sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+    policy: dict[str, Any] | None = None,
 ) -> list[dict[str, Any]]:
     """Run the scenario through the real card pipeline in-process with
     LogTransport, returning a decision log for each step.
@@ -678,7 +689,11 @@ async def dry_run_scenario(
     mutation, level, title, body, thread id, interruption level, sound,
     `ephemeral`), which is what a row count is built from. `sleep` is the
     wait between messages: a test passes one that advances a fake clock
-    (with `time.time` patched to read it) so the run is deterministic."""
+    (with `time.time` patched to read it) so the run is deterministic.
+
+    `policy` is a push-settings document (or part of one: it is laid over
+    the defaults) to run under -- the production ladder and zone classes,
+    say -- instead of whatever policy happens to be active."""
     import tempfile
 
     from marcellus import db
@@ -688,6 +703,10 @@ async def dry_run_scenario(
     from marcellus.push.transport import LogTransport
 
     decisions: list[dict[str, Any]] = []
+    if policy is not None:
+        from marcellus.push import policy_settings
+
+        policy_settings.apply_settings(policy_settings.normalize_settings(dict(policy)))
 
     with tempfile.TemporaryDirectory() as tmp:
         db_path = Path(tmp) / "sidecar.db"
@@ -793,6 +812,7 @@ async def dry_run_scenario(
                 # decision log must show that, or a silent card reads as a
                 # dropped sound.
                 la_alert = la_send.get("payload", {}).get("aps", {}).get("alert") or {}
+                step_decision["la_alert"] = bool(la_alert)
                 if la_alert.get("sound"):
                     step_decision["la_sound_name"] = la_alert["sound"]
                 tok = la_send.get("token", "")

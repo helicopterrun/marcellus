@@ -1,5 +1,6 @@
 {
   "applied": "silent",
+  "changed": true,
   "previous": "quiet",
   "scope": {
     "camera": "doorbell",

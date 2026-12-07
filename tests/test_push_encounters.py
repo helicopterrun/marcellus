@@ -408,7 +408,12 @@ async def test_family_gate_blocks_a_vehicle_joining_a_person_card(
 
 
 @pytest.mark.asyncio
-async def test_resolved_encounter_card_is_not_reopened(sidecar_db_path: Path) -> None:
+async def test_resolved_encounter_card_reopens_when_the_encounter_continues(
+    sidecar_db_path: Path,
+) -> None:
+    """The visit owns the row: the encounter moving to another camera after
+    its card resolved reopens that card, and the new track then owns its
+    resolve."""
     conn = db.open_sidecar(sidecar_db_path)
     transport = LogTransport()
     config = PushSection(delivery_enabled=True, encounter_merge=True)
@@ -422,24 +427,87 @@ async def test_resolved_encounter_card_is_not_reopened(sidecar_db_path: Path) ->
         "alley_wide", "trkA", conn=conn, devices=[device], transport=transport,
         config=config, now=5.0,
     )
-    assert conn.execute(
-        "SELECT resolved FROM push_cards WHERE card_key = 'alley_wide:person:trkA'"
-    ).fetchone()["resolved"]
-
     await handle_delivery_event(
         make_event("stairway_wide", "trkB", zones=("side_path",)),
         conn=conn, devices=[device], transport=transport, config=config,
         now=8.0, encounter_id="enc-1",
     )
-    rows = conn.execute("SELECT card_key, resolved, encounter_id FROM push_cards").fetchall()
-    assert {r["card_key"] for r in rows} == {
-        "alley_wide:person:trkA", "stairway_wide:person:trkB",
-    }
-    new_card = next(r for r in rows if r["card_key"] == "stairway_wide:person:trkB")
-    assert not new_card["resolved"]
-    assert new_card["encounter_id"] == "enc-1", "still grouped, just not reopened"
-    old_card = next(r for r in rows if r["card_key"] == "alley_wide:person:trkA")
-    assert old_card["resolved"], "the resolved card stays resolved"
+    rows = conn.execute("SELECT card_key, resolved, closed FROM push_cards").fetchall()
+    assert [(r["card_key"], r["resolved"], r["closed"]) for r in rows] == [
+        ("alley_wide:person:trkA", 0, 0),
+    ]
+    assert await handle_delivery_resolve(
+        "stairway_wide", "trkB", conn=conn, devices=[device], transport=transport,
+        config=config, now=20.0,
+    ) == 1
+    assert conn.execute("SELECT resolved FROM push_cards").fetchone()["resolved"] == 1
+
+
+@pytest.mark.asyncio
+async def test_resolved_encounter_card_stays_resolved_with_merge_off(
+    sidecar_db_path: Path,
+) -> None:
+    conn = db.open_sidecar(sidecar_db_path)
+    transport = LogTransport()
+    config = PushSection(delivery_enabled=True, encounter_merge=False)
+    device = make_device()
+
+    await handle_delivery_event(
+        make_event("alley_wide", "trkA"), conn=conn, devices=[device],
+        transport=transport, config=config, now=0.0, encounter_id="enc-1",
+    )
+    await handle_delivery_resolve(
+        "alley_wide", "trkA", conn=conn, devices=[device], transport=transport,
+        config=config, now=5.0,
+    )
+    await handle_delivery_event(
+        make_event("stairway_wide", "trkB", zones=("side_path",)),
+        conn=conn, devices=[device], transport=transport, config=config,
+        now=8.0, encounter_id="enc-1",
+    )
+    rows = conn.execute("SELECT card_key, resolved FROM push_cards ORDER BY created_at").fetchall()
+    assert [(r["card_key"], r["resolved"]) for r in rows] == [
+        ("alley_wide:person:trkA", 1), ("stairway_wide:person:trkB", 0),
+    ]
+
+
+@pytest.mark.asyncio
+async def test_card_stays_open_until_its_last_contributing_track_ends(
+    sidecar_db_path: Path,
+) -> None:
+    """With merge on, the first camera losing the subject does not end the
+    visit's card while a later camera still has them."""
+    conn = db.open_sidecar(sidecar_db_path)
+    transport = LogTransport()
+    config = PushSection(delivery_enabled=True, encounter_merge=True)
+    device = make_device()
+
+    await handle_delivery_event(
+        make_event("alley_wide", "trkA"), conn=conn, devices=[device],
+        transport=transport, config=config, now=0.0, encounter_id="enc-1",
+    )
+    await handle_delivery_event(
+        make_event("stairway_wide", "trkB", zones=("side_path",)),
+        conn=conn, devices=[device], transport=transport, config=config,
+        now=4.0, encounter_id="enc-1",
+    )
+    assert await handle_delivery_resolve(
+        "alley_wide", "trkA", conn=conn, devices=[device], transport=transport,
+        config=config, now=6.0,
+    ) == 0
+    row = conn.execute("SELECT card_key, resolved FROM push_cards").fetchall()
+    assert [(r["card_key"], r["resolved"]) for r in row] == [("alley_wide:person:trkA", 0)]
+    resolves = [
+        s for s in transport.sent
+        if not s.get("live_activity") and s["payload"]["mutation"] == "resolve"
+    ]
+    assert resolves == []
+
+    assert await handle_delivery_resolve(
+        "stairway_wide", "trkB", conn=conn, devices=[device], transport=transport,
+        config=config, now=30.0,
+    ) == 1
+    assert conn.execute("SELECT resolved FROM push_cards").fetchone()["resolved"] == 1
 
 
 # --------------------------------------------------------------------------

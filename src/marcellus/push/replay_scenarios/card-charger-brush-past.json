@@ -1,0 +1,82 @@
+{
+  "id": "card-charger-brush-past",
+  "camera": "stairway-wide",
+  "label": "person",
+  "policy": {
+    "zone_classes": {
+      "garden": "yard",
+      "sidewalk": "street",
+      "parking_area": "yard",
+      "charger": "off_limits"
+    }
+  },
+  "description": "A person crosses the parking area and brushes through the off-limits charger zone: Urgent while inside, lowered silently once they have left, though the review still lists the zone.",
+  "steps": [
+    {
+      "type": "new",
+      "delay_s": 0,
+      "topic": "frigate/events",
+      "zones": [
+        "parking_area"
+      ]
+    },
+    {
+      "type": "new",
+      "delay_s": 1,
+      "topic": "frigate/reviews",
+      "zones": [
+        "parking_area"
+      ]
+    },
+    {
+      "type": "update",
+      "delay_s": 3,
+      "topic": "frigate/events",
+      "zones": [
+        "parking_area",
+        "charger"
+      ]
+    },
+    {
+      "type": "update",
+      "delay_s": 1,
+      "topic": "frigate/reviews",
+      "zones": [
+        "parking_area",
+        "charger"
+      ]
+    },
+    {
+      "type": "update",
+      "delay_s": 4,
+      "topic": "frigate/events",
+      "zones": [
+        "parking_area"
+      ]
+    },
+    {
+      "type": "update",
+      "delay_s": 1,
+      "topic": "frigate/reviews",
+      "zones": [
+        "parking_area",
+        "charger"
+      ]
+    },
+    {
+      "type": "update",
+      "delay_s": 15,
+      "topic": "frigate/reviews",
+      "zones": [
+        "parking_area",
+        "charger"
+      ]
+    },
+    {
+      "type": "end",
+      "delay_s": 15,
+      "topic": "frigate/events",
+      "zones": []
+    }
+  ]
+}

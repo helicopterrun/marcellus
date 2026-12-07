@@ -433,27 +433,35 @@ def cancel_deferred() -> None:
 
 def urgent_banner_allowed(
     conn: Any, device: Device, card_key: str, *, now: float, cooldown_s: float,
+    encounter_id: str = "",
 ) -> bool:
-    """Whether this device may get another Urgent banner for this story: at
-    most one per `cooldown_s`. A card shared by two cameras can flip between
-    Urgent and Glance several times in seconds, and every rise used to send
-    a time-sensitive push. Books the banner when it allows one; asking again
-    at the same `now` (the Live Activity alert and the card push of one
-    mutation) gets the same answer."""
+    """Whether this device may get another Urgent banner for this visit: at
+    most one per `cooldown_s`, counted per card AND per encounter, so a
+    second camera seeing the same person does not send a second banner. A
+    card shared by two cameras could also flip between Urgent and Glance
+    several times in seconds, and every rise used to send a time-sensitive
+    push. Books the banner when it allows one; asking again at the same
+    `now` (the Live Activity alert and the card push of one mutation) gets
+    the same answer."""
     if cooldown_s <= 0:
         return True
     from marcellus.push import store
 
-    key = f"urgent-banner:{card_key}"
+    keys = [f"urgent-banner:{card_key}"]
+    if encounter_id:
+        keys.append(f"urgent-banner:encounter:{encounter_id}")
+    marks = ",".join("?" for _ in keys)
     rows = conn.execute(
-        "SELECT sent_at FROM push_sends WHERE apns_token = ? AND situation_id = ? "
-        "AND sent_at > ?",
-        (device.apns_token, key, now - cooldown_s),
+        f"SELECT situation_id, sent_at FROM push_sends WHERE apns_token = ? "
+        f"AND situation_id IN ({marks}) AND sent_at > ?",
+        (device.apns_token, *keys, now - cooldown_s),
     ).fetchall()
     if any(float(r["sent_at"]) < now for r in rows):
         return False
-    if not rows:
-        store.record_send(conn, apns_token=device.apns_token, situation_id=key, now=now)
+    booked = {r["situation_id"] for r in rows}
+    for key in keys:
+        if key not in booked:
+            store.record_send(conn, apns_token=device.apns_token, situation_id=key, now=now)
     return True
 
 
@@ -653,6 +661,7 @@ async def send_card_mutation(
             and dev_payload.get("aps", {}).get("interruption-level") == "time-sensitive"
             and not urgent_banner_allowed(
                 conn, device, card.card_key, now=now, cooldown_s=banner_cooldown_s,
+                encounter_id=encounter_id,
             )
         )
         if cooled:

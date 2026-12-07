@@ -785,7 +785,17 @@ CREATE TABLE IF NOT EXISTS push_decisions (
     encounter_id  TEXT,
     kind          TEXT,                 -- create|escalate|deescalate|resolve|resound|...
     ephemeral     INTEGER,              -- resolve only: the payload's flag
-    devices_json  TEXT                  -- {device_id: row|live_activity|...}
+    devices_json  TEXT,                 -- {device_id: row|live_activity|...}
+    zones_current_csv TEXT              -- zones occupied when decided (routed on)
+);
+-- Counters that must survive a restart (push/store.bump_counter): the
+-- shadow counts that decide whether `encounter_merge` and `geometric_dedup`
+-- are safe to switch on. In-memory STATS reset on every deploy.
+CREATE TABLE IF NOT EXISTS push_counters (
+    name       TEXT PRIMARY KEY,
+    count      INTEGER NOT NULL DEFAULT 0,
+    first_at   REAL NOT NULL,
+    updated_at REAL NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_push_decisions_ts       ON push_decisions(ts);
 CREATE INDEX IF NOT EXISTS idx_push_decisions_card_key ON push_decisions(card_key);
@@ -1073,6 +1083,7 @@ _ADDED_COLUMNS: dict[str, list[tuple[str, str]]] = {
         ("kind", "TEXT"),
         ("ephemeral", "INTEGER"),
         ("devices_json", "TEXT"),
+        ("zones_current_csv", "TEXT"),
     ],
     "push_card_track_aliases": [
         # Re-entry coalescing (push/card_store.find_reentry_candidate). Also

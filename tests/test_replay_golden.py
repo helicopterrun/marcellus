@@ -30,8 +30,8 @@ REGEN = os.environ.get("REPLAY_GOLDEN_REGEN", "") not in ("", "0", "false", "Fal
 SCENARIOS = sorted(p.stem for p in replay.SCENARIOS_DIR.glob("*.json"))
 
 #: Most rows each scenario may leave in Notification Center on the one
-#: replay device (a Live-Activity-capable phone, default ladder). One visit
-#: is one row; a walk across several cameras is still one visit.
+#: replay device (a Live-Activity-capable phone). One visit is one row; a
+#: walk across several cameras is still one visit.
 ROW_BUDGET = {
     "card-escalate-urgent": 1,
     "card-la-package": 0,
@@ -39,10 +39,22 @@ ROW_BUDGET = {
     "card-la-person-doors": 1,
     "card-la-person-restricted": 1,
     "card-notify-resolve": 0,
+    "card-quiet-resolve": 1,
+    "card-quiet-reentry": 1,
+    "card-ignore-street": 0,
+    "card-charger-brush-past": 1,
+    "card-two-camera-urgent-flip": 1,
     # One person, two cameras: one row per camera today. Becomes 1 when the
     # visit owns the row (`push.encounter_merge`).
     "cap-charger-person-two-cams": 2,
     "cap-front-door-arrival-four-cams": 0,
+}
+
+#: Most alerting pushes (a time-sensitive card push or a Live Activity
+#: alert at Urgent) a scenario may send: one Urgent banner per visit.
+BANNER_BUDGET = {
+    "card-charger-brush-past": 1,
+    "card-two-camera-urgent-flip": 1,
 }
 
 
@@ -65,10 +77,6 @@ CAPTURE_ZONE_CLASSES = {
 async def _run(name: str, monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
     """One deterministic dry run: `time.time` reads a fake clock that only
     the scenario's own delays advance."""
-    if name.startswith("cap-"):
-        settings = policy_settings.default_settings()
-        settings["zone_classes"] = dict(CAPTURE_ZONE_CLASSES)
-        policy_settings.apply_settings(settings)
     clock = [1_796_000_000.0]
     monkeypatch.setattr(time, "time", lambda: clock[0])
     real_sleep = asyncio.sleep
@@ -79,16 +87,34 @@ async def _run(name: str, monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any
 
     scenario = replay.load_scenario(replay.resolve_scenario_path(name))
     messages = replay.build_messages(scenario, run_id="golden")
-    return await replay.dry_run_scenario(messages, sleep=sleep)
+    policy = scenario.get("policy")
+    if name.startswith("cap-"):
+        policy = {"zone_classes": dict(CAPTURE_ZONE_CLASSES)}
+    return await replay.dry_run_scenario(messages, sleep=sleep, policy=policy)
 
 
 def _sequence(decisions: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """The steps that sent a card push, reduced to what the phone sees."""
     return [
-        {"step": d["step"], "type": d["type"], "sends": d["sends"]}
+        {
+            "step": d["step"], "type": d["type"], "sends": d["sends"],
+            **({"la": d["la_action"], "la_alert": d.get("la_alert", False)}
+               if d.get("la_action") not in (None, "(none)") else {}),
+        }
         for d in decisions
-        if d["sends"]
+        if d["sends"] or d.get("la_action") not in (None, "(none)")
     ]
+
+
+def _banners(decisions: list[dict[str, Any]]) -> int:
+    """Alerting pushes at Urgent: a time-sensitive card push, or a Live
+    Activity alert on a step whose story is Urgent."""
+    count = 0
+    for d in decisions:
+        card = any(s["interruption_level"] == "time-sensitive" for s in d["sends"])
+        la = bool(d.get("la_alert")) and d.get("level") == "urgent"
+        count += 1 if (card or la) else 0
+    return count
 
 
 def _rows(decisions: list[dict[str, Any]]) -> list[str]:
@@ -116,6 +142,8 @@ async def test_golden_sequence_and_row_budget(
 ) -> None:
     decisions = await _run(name, monkeypatch)
     got = {"sequence": _sequence(decisions), "rows": _rows(decisions)}
+    if name in BANNER_BUDGET:
+        assert _banners(decisions) <= BANNER_BUDGET[name], (name, _banners(decisions))
     over = len(got["rows"]) > ROW_BUDGET[name]
 
     golden = json.loads(GOLDEN.read_text()) if GOLDEN.exists() else {}

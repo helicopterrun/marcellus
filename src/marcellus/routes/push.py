@@ -906,10 +906,10 @@ async def get_push_status(request: Request) -> dict[str, Any]:
             subscriber.last_review_at, tz=_datetime.timezone.utc
         ).strftime("%Y-%m-%dT%H:%M:%SZ")
 
-    def _query(conn: Any) -> tuple[dict[str, Any], list[Any]]:
-        return decision_trace.status(conn), store.list_devices(conn)
+    def _query(conn: Any) -> tuple[dict[str, Any], list[Any], dict[str, Any]]:
+        return decision_trace.status(conn), store.list_devices(conn), store.counters(conn)
 
-    trace_status, devices = await db.with_sidecar(settings.sidecar.db_path, _query)
+    trace_status, devices, counters = await db.with_sidecar(settings.sidecar.db_path, _query)
 
     policy = policy_settings.get_active()
     quiet_hours_active, _qh_mode = policy_settings.quiet_hours_at(
@@ -953,6 +953,10 @@ async def get_push_status(request: Request) -> dict[str, Any]:
             }
             for d in devices
         ],
+        # Persistent counters (additive): the shadow counts for
+        # `encounter_merge` and `geometric_dedup`, which the in-memory stats
+        # lose on every restart. `{name: {count, first_at, updated_at}}`.
+        "counters": counters,
         # Alerts-slice2 §C: in-memory, process-lifetime relay health, updated
         # by `push/transport.py`'s `RelayTransport` on every relay response.
         "relay": RELAY_HEALTH.as_dict(),

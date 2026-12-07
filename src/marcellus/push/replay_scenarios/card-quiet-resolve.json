@@ -1,0 +1,46 @@
+{
+  "id": "card-quiet-resolve",
+  "camera": "garden-cam",
+  "label": "cat",
+  "policy": {
+    "zone_classes": {
+      "garden": "yard",
+      "sidewalk": "street",
+      "parking_area": "yard",
+      "charger": "off_limits"
+    }
+  },
+  "description": "A cat in the garden (Quiet): one passive row, then a resolve that replaces it with a real duration.",
+  "steps": [
+    {
+      "type": "new",
+      "delay_s": 0,
+      "topic": "frigate/events",
+      "zones": [
+        "garden"
+      ]
+    },
+    {
+      "type": "new",
+      "delay_s": 1,
+      "topic": "frigate/reviews",
+      "zones": [
+        "garden"
+      ]
+    },
+    {
+      "type": "update",
+      "delay_s": 20,
+      "topic": "frigate/reviews",
+      "zones": [
+        "garden"
+      ]
+    },
+    {
+      "type": "end",
+      "delay_s": 40,
+      "topic": "frigate/events",
+      "zones": []
+    }
+  ]
+}

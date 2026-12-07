@@ -88,6 +88,12 @@ def _build_arg_parser() -> argparse.ArgumentParser:
         help="Run the card pipeline in-process (LogTransport) and print decisions. "
         "No MQTT broker needed.",
     )
+    parser.add_argument(
+        "--policy",
+        help="With --dry-run: a push settings JSON file (for example the server's "
+        "push_settings.json) to run under, instead of the default ladder and zone "
+        "classes. Overrides a scenario's own `policy` block.",
+    )
     parser.add_argument("--list", action="store_true", help="List available card scenarios.")
     parser.add_argument("--mqtt-host", help="Override push.mqtt_host from config.")
     parser.add_argument("--mqtt-port", type=int, help="Override push.mqtt_port from config.")
@@ -123,8 +129,18 @@ def main(argv: list[str] | None = None) -> int:
     messages = build_messages(scenario, camera=camera, label=args.label)
 
     if args.dry_run:
+        policy = scenario.get("policy")
+        if args.policy:
+            import json
+
+            try:
+                with open(args.policy) as fh:
+                    policy = json.load(fh)
+            except (OSError, ValueError) as exc:
+                print(f"error: --policy {args.policy}: {exc}", file=sys.stderr)
+                return 1
         decisions = asyncio.run(
-            dry_run_scenario(messages, speed=args.speed, camera=camera)
+            dry_run_scenario(messages, speed=args.speed, camera=camera, policy=policy)
         )
         print_decisions(decisions)
         return 0

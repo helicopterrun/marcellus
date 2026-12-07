@@ -63,6 +63,10 @@ def _row_to_entry(row: sqlite3.Row) -> dict[str, Any]:
     for key in ("title", "body", "collapse_id", "thread_id", "encounter_id", "kind"):
         if row[key] is not None:
             entry[key] = row[key]
+    # The zones the subject occupied when this was decided, which is what it
+    # was routed on; `zones` is every zone the review has accumulated.
+    if row["zones_current_csv"] is not None:
+        entry["zones_current"] = [z for z in row["zones_current_csv"].split(",") if z]
     if row["ephemeral"] is not None:
         entry["ephemeral"] = bool(row["ephemeral"])
     if row["devices_json"]:
@@ -102,6 +106,7 @@ def append(
     sent: int = 0,
     encounter_id: str = "",
     kind: str = "",
+    zones_current: list[str] | None = None,
 ) -> dict[str, Any]:
     """Append a decision entry. `kind` is the delivery kind (defaults to
     `mutation`): `resolve` and `resound` rows exist only as kinds. Returns
@@ -112,8 +117,8 @@ def append(
             "INSERT INTO push_decisions ("
             "ts, camera, label, subject, zones_csv, place, level, reasons_csv, "
             "event_id, stage, modifiers_csv, card_key, mutation, zone, sound, sent, "
-            "encounter_id, kind"
-            ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "encounter_id, kind, zones_current_csv"
+            ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
                 camera,
@@ -133,6 +138,7 @@ def append(
                 sent,
                 encounter_id or None,
                 kind or mutation or None,
+                None if zones_current is None else ",".join(zones_current),
             ),
         )
         rowid = cur.lastrowid
