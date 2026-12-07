@@ -232,6 +232,7 @@ The `push:` config section:
 | `delivery_backfill_staleness_s` | `300.0` | Backfilled events older than this, in seconds, are discarded rather than replayed. |
 | `delivery_urgent_resound_enabled` | `true` | Lets an unhandled urgent card re-alert once after `delivery_urgent_resound_s`. |
 | `delivery_urgent_resound_s` | `120.0` | How long, in seconds, an unhandled urgent card waits since its last sound before it may re-alert. |
+| `device_max_age_days` | `30` | A device registration with no sign of life for this many days (no re-registration and no delivery receipt) is dropped, so an abandoned install stops receiving pushes. `0` keeps every registration. |
 | `delivery_urgent_resound_max` | `1` | Cap on the number of times a single card may re-sound. |
 | `delivery_urgent_banner_cooldown_s` | `120.0` | At most one Urgent banner per story per device in this many seconds; a repeat inside it updates the row and Live Activity without alerting. `0` turns this off. |
 | `delivery_reentry_window_s` | `120.0` | A new track on the same camera for the same kind of subject within this many seconds of a story ending reopens that story's row instead of adding a new one. `0` turns this off. |

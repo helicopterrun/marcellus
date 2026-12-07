@@ -225,6 +225,28 @@ def delete_device(conn: sqlite3.Connection, apns_token: str) -> bool:
     return cur.rowcount > 0
 
 
+def prune_stale_devices(
+    conn: sqlite3.Connection, *, older_than: float, now: float | None = None
+) -> int:
+    """Drop registrations that have shown no sign of life for `older_than`
+    seconds: no re-registration (`updated_at`, which the app refreshes on
+    launch) AND no delivery receipt (posted by the app's notification
+    extension when a push actually arrives). An abandoned development
+    install shows neither, yet a relay accepts its token for ever, so APNs
+    never reports it dead. A phone whose owner simply has not opened the app
+    keeps sending receipts and is never dropped. Returns the rows removed."""
+    now = time.time() if now is None else now
+    cutoff = now - older_than
+    cutoff_iso = datetime.fromtimestamp(cutoff, tz=timezone.utc).isoformat()
+    cur = conn.execute(
+        "DELETE FROM push_devices WHERE updated_at < ? AND apns_token NOT IN ("
+        "SELECT apns_token FROM push_receipts WHERE received_at >= ?)",
+        (cutoff_iso, cutoff),
+    )
+    conn.commit()
+    return cur.rowcount
+
+
 def get_device(conn: sqlite3.Connection, apns_token: str) -> Device | None:
     row = conn.execute(
         "SELECT * FROM push_devices WHERE apns_token = ?", (apns_token,)

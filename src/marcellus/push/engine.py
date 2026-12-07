@@ -612,9 +612,19 @@ class PushEngine:
                 conn, older_than=self.activity_reap_after_s, now=now
             )
             cards = card_store.reap_cards(conn, older_than=self.card_reap_after_s, now=now)
+            max_age_days = self.push_config.device_max_age_days if self.push_config else 0
+            stale_devices = (
+                store.prune_stale_devices(conn, older_than=max_age_days * 86400.0, now=now)
+                if max_age_days > 0 else 0
+            )
             conn.commit()
         finally:
             conn.close()
+        if stale_devices:
+            logger.info(
+                "push: dropped %d device registration(s) not seen for %d days",
+                stale_devices, max_age_days,
+            )
         if handles or reaped or snoozes or sends or activities or cards:
             logger.debug(
                 "push: gc dropped %d handle(s), %d track(s), %d snooze(s), %d send record(s), "

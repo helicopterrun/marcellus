@@ -1457,6 +1457,11 @@ class PushSection(BaseModel):
     # MVP heuristic off `frigate/reviews` labels and `delivery_zone_place_map`)
     # is trusted against a live deployment. See docs/push-notifications.md.
     delivery_enabled: bool = True
+    # Drop a device registration that has shown no sign of life for this
+    # many days: no re-registration (the app does that on launch) and no
+    # delivery receipt. Only abandoned installs age out. 0 keeps every
+    # registration for ever.
+    device_max_age_days: int = 30
     # Superseded by the user-editable `settings.zone_classes` (Elsinore
     # Phase 4, `push/policy_settings.py`) -- `delivery_wire.classify_place`
     # no longer reads this field. Left in place (unread) rather than
