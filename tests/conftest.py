@@ -121,6 +121,10 @@ def _reset_ladder_policy() -> Iterator[None]:
     ladder_policy.set_zone_overrides(original_overrides)
     ladder_policy.set_off_cells(original_off_cells)
     policy_settings.reset_for_tests()
+    # Per-card level holds are process state (`delivery_wire._held_level`).
+    from marcellus.push import delivery_wire
+
+    delivery_wire._contributor_levels.clear()
 
 
 @pytest.fixture(autouse=True)

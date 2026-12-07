@@ -474,6 +474,46 @@ def _build_motion(
 #: routing. In-memory like `_la_prev_state`; a restart just resets streaks.
 _heading_streaks: dict[tuple[str, str], tuple[str | None, int]] = {}
 
+#: How long a contributing track's last routed level keeps holding its card
+#: up after that track's last evaluation. A card shared by two cameras takes
+#: the highest level any live contributor supports, so it does not flip
+#: between Urgent (the camera that sees the off-limits zone) and Glance (the
+#: one that does not) on alternating reviews.
+_CONTRIBUTOR_HOLD_S = 20.0
+#: `card_key -> {(camera, track_id): (level, evaluated_at)}`. In memory: a
+#: restart only loses a few seconds of hold.
+_contributor_levels: dict[str, dict[tuple[str, str], tuple[str, float]]] = {}
+
+
+def _held_level(
+    card_key: str, camera: str, track_id: str, level: str, *, now: float,
+) -> tuple[str, bool]:
+    """Record this track's routed level for `card_key` and return the level
+    the card should take: the highest among its live contributors. The bool
+    says another contributor is holding it above this track's own level."""
+    from marcellus.push import ladder_policy
+
+    if level not in ladder_policy.LEVELS:
+        return level, False
+    held = _contributor_levels.setdefault(card_key, {})
+    held[(camera, track_id)] = (level, now)
+    best = level
+    for key, (other, at) in list(held.items()):
+        if now - at > _CONTRIBUTOR_HOLD_S:
+            del held[key]
+        elif ladder_policy.LEVELS.index(other) > ladder_policy.LEVELS.index(best):
+            best = other
+    return best, best != level
+
+
+def _forget_contributor(camera: str, track_id: str) -> None:
+    """A track ended: it no longer holds any card's level up."""
+    for card_key in list(_contributor_levels):
+        held = _contributor_levels[card_key]
+        held.pop((camera, track_id), None)
+        if not held:
+            del _contributor_levels[card_key]
+
 
 def _update_heading_streak(camera: str, track_id: str, heading: str | None) -> int:
     prev, count = _heading_streaks.get((camera, track_id), (None, 0))
@@ -1585,8 +1625,24 @@ async def handle_delivery_event(
     # A track approaching outranks another leaving in the same event.
     leaving_scene = leaving_scene and not approaching_secure
 
+    # Route by where the subject is NOW. A review's own zone list only ever
+    # grows -- it keeps every zone the subject has left -- so routing on it
+    # kept a visit that brushed past an off-limits zone at Urgent for its
+    # whole length. The object stream knows each track's current zones; the
+    # review's list is the fallback until that stream has reported the track.
+    # `event.zones` (accumulated) still names the card's zones and dedup.
+    routing_zones: tuple[str, ...] = tuple(event.zones)
+    if engine is not None:
+        known = [
+            z for z in (
+                engine.current_zones_for(event.camera, tid)
+                for tid in (event.track_ids or (event.event_id,))
+            ) if z is not None
+        ]
+        if known:
+            routing_zones = tuple(dict.fromkeys(z for zs in known for z in zs))
     snapshot, subject_kind, place_class = snapshot_from_review(
-        event, zone_classes=policy["zone_classes"],
+        replace(event, zones=routing_zones), zone_classes=policy["zone_classes"],
         nobody_home=nobody_home, night=night, dwell_exceeded=dwell_exceeded,
     )
     # Quiet hours `hold_urgent` (ladder v3 §2.5) is the engine's last step
@@ -1649,7 +1705,13 @@ async def handle_delivery_event(
             existing is not None and not existing.closed
             and _stored is not None and _stored.closed
         )
-        card, mutation, sound = _advance_card(existing, level, card_key=card_key, now=now)
+        # A shared card holds the highest level any live contributor supports.
+        card_level, held_up = _held_level(card_key, event.camera, track_id, level, now=now)
+        if held_up and "held_by_other_camera" not in decision_modifiers:
+            decision_modifiers.append("held_by_other_camera")
+        card, mutation, sound = _advance_card(
+            existing, card_level, card_key=card_key, now=now,
+        )
         if _zone_override_hit:
             # Sticky for the story's lifetime -- `card_store.upsert_card`
             # ORs this with whatever's already on the row, so a single hit
@@ -1681,6 +1743,7 @@ async def handle_delivery_event(
                 label=snapshot.label,
                 subject=subject_kind,
                 zones=list(event.zones) if event.zones else [],
+                zones_current=list(routing_zones),
                 place=place_class,
                 level=card.level,
                 reasons=list(trace_reasons),
@@ -1711,6 +1774,7 @@ async def handle_delivery_event(
                 label=snapshot.label,
                 subject=subject_kind,
                 zones=list(event.zones) if event.zones else [],
+                zones_current=list(routing_zones),
                 place=place_class,
                 level="off",
                 reasons=["routing_table", "suppressed"],
@@ -2079,6 +2143,7 @@ async def handle_delivery_resolve(
     # own if it's still detected afterward -- it will have moved zones by
     # then in the walk-through case that motivated dedup in the first place).
     _heading_streaks.pop((camera, track_id), None)
+    _forget_contributor(camera, track_id)
     # Same lifetime as the streaks: without this the announced-distance map
     # leaks one entry per track ever seen (nothing else deletes from it).
     _announced_distance.pop((camera, track_id), None)

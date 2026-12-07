@@ -139,6 +139,11 @@ class PushEngine:
     # Last-seen current_zones per track — the zone-transition hook's change
     # detector (see handle_object_payload).
     _last_zones: dict[tuple[str, str], tuple[str, ...]] = field(default_factory=dict)
+    #: The zones each live track occupies right now, from its latest
+    #: `frigate/events` message -- empty once it has left them all, which
+    #: `_last_zones` (a change detector that skips empties) never records.
+    #: Routing reads this (`current_zones_for`), not the review's list.
+    _zones_now: dict[tuple[str, str], tuple[str, ...]] = field(default_factory=dict)
     #: Serializes the delivery pipeline across concurrent per-frame
     #: coroutines. Every `frigate/events`/`frigate/reviews` message runs as
     #: its own coroutine with its own SQLite connection; without this lock,
@@ -244,6 +249,7 @@ class PushEngine:
             self.tracks.forget(obj.camera, obj.track_id)
             self._sub_labels.pop(key, None)
             self._last_zones.pop(key, None)
+            self._zones_now.pop(key, None)
             return 0
 
         now = time.time()
@@ -259,6 +265,7 @@ class PushEngine:
         # when the zone set actually changes; the handler no-ops unless the
         # new ground routes above the card's current level.
         zones_now = tuple(obj.current_zones or ())
+        self._zones_now[key] = zones_now
         if zones_now and zones_now != self._last_zones.get(key):
             self._last_zones[key] = zones_now
             if self.push_config is not None and self.push_config.delivery_enabled:
@@ -537,6 +544,11 @@ class PushEngine:
             for device, _situation, _row in to_end:
                 self._ending.discard(device.apns_token)
         return sent
+
+    def current_zones_for(self, camera: str, track_id: str) -> tuple[str, ...] | None:
+        """The zones this track occupies now, `()` if it has left them all,
+        or None when the object stream has not reported it (yet)."""
+        return self._zones_now.get((camera, track_id))
 
     async def prewarm_thumbnail(self, handle: str, *, camera: str, event_id: str) -> bool:
         """Fetch, shrink, and park the snapshot under `handle` (plan §4 lever 1).

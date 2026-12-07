@@ -785,7 +785,8 @@ CREATE TABLE IF NOT EXISTS push_decisions (
     encounter_id  TEXT,
     kind          TEXT,                 -- create|escalate|deescalate|resolve|resound|...
     ephemeral     INTEGER,              -- resolve only: the payload's flag
-    devices_json  TEXT                  -- {device_id: row|live_activity|...}
+    devices_json  TEXT,                 -- {device_id: row|live_activity|...}
+    zones_current_csv TEXT              -- zones occupied when decided (routed on)
 );
 CREATE INDEX IF NOT EXISTS idx_push_decisions_ts       ON push_decisions(ts);
 CREATE INDEX IF NOT EXISTS idx_push_decisions_card_key ON push_decisions(card_key);
@@ -1073,6 +1074,7 @@ _ADDED_COLUMNS: dict[str, list[tuple[str, str]]] = {
         ("kind", "TEXT"),
         ("ephemeral", "INTEGER"),
         ("devices_json", "TEXT"),
+        ("zones_current_csv", "TEXT"),
     ],
     "push_card_track_aliases": [
         # Re-entry coalescing (push/card_store.find_reentry_candidate). Also

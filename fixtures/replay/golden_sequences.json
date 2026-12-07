@@ -24,6 +24,22 @@
       {
         "sends": [
           {
+            "body": "Stairway-Wide camera \u00b7 also on Stairway-Tight",
+            "collapse_id": "stairway-wide:person:replay-cap-charger-person-two-cams-golden-1",
+            "interruption_level": "passive",
+            "level": "urgent",
+            "mutation": "enrich",
+            "sounded": false,
+            "thread_id": "stairway-wide",
+            "title": "Person near Parking Area"
+          }
+        ],
+        "step": 23,
+        "type": "new"
+      },
+      {
+        "sends": [
+          {
             "body": "Stairway-Tight camera",
             "collapse_id": "stairway-tight:person:replay-cap-charger-person-two-cams-golden-5",
             "interruption_level": "passive",
