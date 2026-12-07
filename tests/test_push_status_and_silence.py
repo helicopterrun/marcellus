@@ -423,19 +423,18 @@ class TestV3Silence:
     def test_silence_previous_restores_ladder_cell_via_overrides(
         self, client: TestClient, sidecar_conn,
     ):
-        # Start from an Ignore cell: a non-person `previous` is "off".
+        # Start from a Glance cell: `previous` is its engine level, `quiet`.
         put = client.put(
             "/v1/push/settings",
-            json=_ladder_body("animal", "yard", "ignore"),
+            json=_ladder_body("animal", "yard", "glance"),
         )
         assert put.status_code == 200
-        assert policy_settings.get_active()["ladder"]["animal"]["yard"] == "ignore"
 
         _make_outcome_cell_card(sidecar_conn)
         silenced = client.post("/v1/push/silence", json={"card_key": CARD_KEY_CELL})
         assert silenced.status_code == 200
         body = silenced.json()
-        assert body["previous"] == "off"
+        assert (body["previous"], body["applied"], body["changed"]) == ("quiet", "silent", True)
         assert policy_settings.get_active()["ladder"]["animal"]["yard"] == "silent"
 
         restore = client.put(
@@ -448,7 +447,47 @@ class TestV3Silence:
             },
         )
         assert restore.status_code == 200
+        assert policy_settings.get_active()["ladder"]["animal"]["yard"] == "glance"
+
+    def test_silence_never_raises_an_ignore_cell(self, client: TestClient, sidecar_conn):
+        """"Not this" on an Ignore cell used to raise it to Quiet."""
+        assert client.put(
+            "/v1/push/settings", json=_ladder_body("animal", "yard", "ignore")
+        ).status_code == 200
+        _make_outcome_cell_card(sidecar_conn)
+        body = client.post("/v1/push/silence", json={"card_key": CARD_KEY_CELL}).json()
+        assert (body["previous"], body["applied"], body["changed"]) == ("off", "off", False)
         assert policy_settings.get_active()["ladder"]["animal"]["yard"] == "ignore"
+        assert sidecar_conn.execute("SELECT COUNT(*) FROM push_silences").fetchone()[0] == 0
+
+    def test_silence_can_apply_ignore(self, client: TestClient, sidecar_conn):
+        assert client.put(
+            "/v1/push/settings", json=_ladder_body("animal", "yard", "glance")
+        ).status_code == 200
+        _make_outcome_cell_card(sidecar_conn)
+        body = client.post(
+            "/v1/push/silence", json={"card_key": CARD_KEY_CELL, "level": "ignore"}
+        ).json()
+        assert (body["previous"], body["applied"], body["changed"]) == ("quiet", "off", True)
+        assert policy_settings.get_active()["ladder"]["animal"]["yard"] == "ignore"
+
+    def test_silence_ignore_on_a_zone_scoped_card(self, client: TestClient, sidecar_conn):
+        _make_zone_card(sidecar_conn)
+        body = client.post(
+            "/v1/push/silence", json={"card_key": CARD_KEY_ZONE, "level": "ignore"}
+        ).json()
+        assert (body["applied"], body["changed"]) == ("log", True)
+        overrides = policy_settings.get_active()["zone_overrides"]
+        assert overrides["front_door"]["person"] == "log"
+        # Asking again changes nothing: it is already at Ignore.
+        again = client.post(
+            "/v1/push/silence", json={"card_key": CARD_KEY_ZONE, "level": "silent"}
+        ).json()
+        assert (again["applied"], again["changed"]) == ("log", False)
+
+    def test_silence_rejects_a_level_that_would_raise(self, client: TestClient):
+        resp = client.post("/v1/push/silence", json={"card_key": "x", "level": "urgent"})
+        assert resp.status_code == 422
 
 
 def test_status_says_how_each_device_gets_glance(client: TestClient, sidecar_conn) -> None:

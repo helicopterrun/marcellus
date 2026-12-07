@@ -227,6 +227,14 @@ async def refresh_frigate_config(request: Request) -> dict[str, Any]:
 
 class SilenceRequest(BaseModel):
     card_key: str
+    #: The level to lower the cell to: `silent` (Quiet, the default and the
+    #: only behaviour before this field existed) or `ignore`. Additive.
+    level: Literal["silent", "ignore"] | None = None
+
+
+#: Engine levels quietest first, with `off` (a suppressed non-person Ignore
+#: cell) below them all -- the order "Not this" compares in.
+_SILENCE_ORDER = ("off", "log", "silent", "quiet", "urgent")
 
 
 class OverrideRequest(BaseModel):
@@ -371,19 +379,47 @@ async def silence_card(body: SilenceRequest, request: Request) -> dict[str, Any]
     zone = scope.get("zone", "")
     active = policy_settings.get_active()
 
-    # Ladder v3 §5.7: silence applies Quiet (`silent`: a passive, kept row,
-    # never a sound) -- as a zone override, or as the ladder cell.
-    applied = "silent"
+    # Ladder v3 §5.7: silence lowers the cell to Quiet (`silent`: a passive,
+    # kept row, never a sound) -- or to Ignore when the caller asks -- as a
+    # zone override, or as the ladder cell. It only ever lowers: a cell
+    # already at or below the requested level is left exactly as it is
+    # ("Not this" on an Ignore cell used to *raise* it to Quiet).
+    value = body.level or "silent"
+    cell_place = ladder_policy.canonical_place(place)
+    cell_now = _cell_level(active, subject, cell_place)
     if kind == "zone_override":
         previous = _override_level(active, zone, subject)
+        current = previous if previous is not None else cell_now
+        applied = policy_settings.LADDER_TO_LEVEL[value]
+    else:
+        place = cell_place
+        previous = current = cell_now
+        applied = _ladder_level(subject, value)
+
+    def _rank(level: str | None) -> int:
+        return _SILENCE_ORDER.index(level) if level in _SILENCE_ORDER else len(_SILENCE_ORDER)
+
+    if _rank(current) <= _rank(applied):
+        response_scope = dict(scope)
+        if kind == "outcome_cell":
+            response_scope.pop("zone", None)
+            response_scope["place"] = place
+        logger.info(
+            "push: silence left card_key=%s scope=%s at %s (already at or below %s)",
+            body.card_key, scope, current, applied,
+        )
+        return {
+            "scope": response_scope, "previous": previous, "applied": current,
+            "changed": False,
+        }
+
+    if kind == "zone_override":
         zone_overrides = {z: dict(row_) for z, row_ in active.get("zone_overrides", {}).items()}
         zone_overrides.setdefault(zone, {})
         zone_overrides[zone][subject] = applied
         full_body = {**active, "zone_overrides": zone_overrides}
     else:
-        place = ladder_policy.canonical_place(place)
-        previous = _cell_level(active, subject, place)
-        full_body = _with_ladder_cell(active, subject, place, "silent")
+        full_body = _with_ladder_cell(active, subject, place, value)
 
     errors = policy_settings.validate_settings(full_body)
     if errors:
@@ -418,7 +454,7 @@ async def silence_card(body: SilenceRequest, request: Request) -> dict[str, Any]
     if kind == "outcome_cell":
         response_scope.pop("zone", None)
         response_scope["place"] = place
-    return {"scope": response_scope, "previous": previous, "applied": applied}
+    return {"scope": response_scope, "previous": previous, "applied": applied, "changed": True}
 
 
 @router.put("/overrides")
