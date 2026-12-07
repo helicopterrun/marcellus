@@ -153,7 +153,9 @@ def load_dismissals(conn: sqlite3.Connection) -> set[tuple[int, int]]:
 def _centroids(conn: sqlite3.Connection, wanted: set[int]) -> dict[int, bytes]:
     return {
         int(r["cluster_id"]): r["centroid"]
-        for r in conn.execute("SELECT cluster_id, centroid FROM face_clusters")
+        for r in conn.execute(
+            "SELECT cluster_id, centroid FROM face_clusters WHERE not_face_at IS NULL"
+        )
         if int(r["cluster_id"]) in wanted
     }
 

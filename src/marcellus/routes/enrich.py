@@ -32,7 +32,7 @@ from pydantic import BaseModel, Field, field_validator
 from marcellus.config import Settings
 from marcellus.db import open_sidecar, with_sidecar
 from marcellus.errors import error_detail
-from marcellus.faces import accuracy, consolidate, enrich
+from marcellus.faces import accuracy, consolidate, enrich, not_face
 from marcellus.faces.handles import handle_for
 from marcellus.frigate_api import get_async_client
 from marcellus.routes._deps import settings_of as _settings
@@ -70,11 +70,12 @@ _SUGGEST_THRESHOLD = enrich.SUGGEST_THRESHOLD
 
 
 def _view_where(view: str) -> str:
+    """Every view hides identities marked "not a person" (faces/not_face.py)."""
     if view == "people":
-        return "WHERE name IS NOT NULL OR observation_count >= 2"
+        return "WHERE not_face_at IS NULL AND (name IS NOT NULL OR observation_count >= 2)"
     if view == "once":
-        return "WHERE name IS NULL AND observation_count < 2"
-    return ""
+        return "WHERE not_face_at IS NULL AND name IS NULL AND observation_count < 2"
+    return "WHERE not_face_at IS NULL"
 
 
 def _view_counts(conn: sqlite3.Connection) -> dict[str, int]:
@@ -83,7 +84,7 @@ def _view_counts(conn: sqlite3.Connection) -> dict[str, int]:
         "SELECT SUM(name IS NOT NULL) AS named, "
         "       SUM(name IS NULL AND observation_count >= 2) AS unknown, "
         "       SUM(name IS NULL AND observation_count < 2) AS once "
-        "  FROM face_clusters"
+        "  FROM face_clusters WHERE not_face_at IS NULL"
     ).fetchone()
     named, unknown, once = (int(row[k] or 0) for k in ("named", "unknown", "once"))
     return {"named": named, "unknown": unknown, "people": named + unknown, "once": once}
@@ -197,7 +198,7 @@ def _cluster_index(conn: sqlite3.Connection) -> list[dict[str, Any]]:
         "            ON f.event_id = e.event_id AND f.rank = 0 AND f.crop_path IS NOT NULL "
         "         WHERE e.cluster_id = c.cluster_id AND e.excluded_at IS NULL "
         "         ORDER BY e.best_quality DESC LIMIT 1) AS face_event_id "
-        "  FROM face_clusters c "
+        "  FROM face_clusters c WHERE c.not_face_at IS NULL "
         " ORDER BY (c.name IS NULL), c.observation_count DESC, c.last_seen_at DESC"
     ):
         d = dict(r)
@@ -224,7 +225,9 @@ def _similar_pairs(conn: sqlite3.Connection) -> dict[int, dict[str, Any]]:
     """
     rows = [
         (int(r["cluster_id"]), r["name"], r["centroid"])
-        for r in conn.execute("SELECT cluster_id, name, centroid FROM face_clusters")
+        for r in conn.execute(
+            "SELECT cluster_id, name, centroid FROM face_clusters WHERE not_face_at IS NULL"
+        )
     ]
     try:
         import numpy as np
@@ -637,11 +640,81 @@ def cluster_merge(cluster_id: int, payload: MergePayload, request: Request) -> J
                     status_code=404,
                     detail=error_detail("cluster_not_found", f"cluster {cid} not found"),
                 )
-        result = enrich.merge_clusters(conn, cluster_id, payload.into)
+        try:
+            result = enrich.merge_clusters(conn, cluster_id, payload.into)
+        except enrich.NotFaceConflict:
+            raise HTTPException(
+                status_code=409,
+                detail=error_detail(
+                    "not_face_conflict", "can't merge a person with a not-a-person identity"
+                ),
+            ) from None
         conn.commit()
         if result.carried_name:
             enrich.retro_label(conn, s, payload.into, result.carried_name)
             conn.commit()
+        return JSONResponse({"ok": True})
+    finally:
+        conn.close()
+
+
+def _not_face_plan(conn: sqlite3.Connection, cluster_id: int, threshold: float) -> Any:
+    try:
+        return not_face.plan(conn, cluster_id, threshold=threshold)
+    except not_face.NamedCluster:
+        raise HTTPException(
+            status_code=409,
+            detail=error_detail("person_named", "a named person can't be marked not a person"),
+        ) from None
+    except LookupError:
+        raise HTTPException(
+            status_code=404, detail=error_detail("cluster_not_found", "cluster not found")
+        ) from None
+
+
+@router.get("/enrich/clusters/{cluster_id}/not-face.json")
+def cluster_not_face_preview(cluster_id: int, request: Request) -> JSONResponse:
+    """Dry run of "Not a person" (faces/not_face.py), for the confirm dialog."""
+    s = _settings(request)
+    conn = open_sidecar(s.sidecar.db_path)
+    try:
+        plan = _not_face_plan(conn, cluster_id, s.face_enrich.not_face_threshold)
+        return JSONResponse(plan.wire())
+    finally:
+        conn.close()
+
+
+@router.post("/enrich/clusters/{cluster_id}/not-face")
+def cluster_not_face(cluster_id: int, request: Request) -> JSONResponse:
+    """Mark an identity "not a person": hidden, and faces like it dropped."""
+    s = _settings(request)
+    conn = open_sidecar(s.sidecar.db_path)
+    try:
+        _not_face_plan(conn, cluster_id, s.face_enrich.not_face_threshold)
+        result = not_face.mark(conn, cluster_id, cfg=s.face_enrich)
+        conn.commit()
+        for event_id, name in result.labels:
+            if enrich.write_sub_labels(s, [event_id], name):
+                conn.execute(
+                    "UPDATE face_enrichments SET sub_label_written = ? WHERE event_id = ?",
+                    (name, event_id),
+                )
+        conn.commit()
+        return JSONResponse({"ok": True, "plan": result.plan.wire()})
+    finally:
+        conn.close()
+
+
+@router.post("/enrich/clusters/{cluster_id}/not-face/undo")
+def cluster_not_face_undo(cluster_id: int, request: Request) -> JSONResponse:
+    s = _settings(request)
+    conn = open_sidecar(s.sidecar.db_path)
+    try:
+        if not not_face.unmark(conn, cluster_id):
+            raise HTTPException(
+                status_code=404, detail=error_detail("not_marked", "cluster isn't marked")
+            )
+        conn.commit()
         return JSONResponse({"ok": True})
     finally:
         conn.close()

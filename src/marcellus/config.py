@@ -351,6 +351,14 @@ class FaceEnrichSection(BaseModel):
     # a real face. Same floor as face_capture.min_face_score.
     min_det_score: float = 0.6
 
+    # "Not a person" (faces/not_face.py): a detected face within this cosine
+    # distance of any sighting in a cluster marked not-a-person is dropped
+    # before ranking and aggregation. Calibrated 2026-12-06 on event
+    # embeddings: 17 of the wheel cluster's 21 sightings sit within 0.29 of
+    # another (leave-one-out). The nearest real faces: a bike helmet at 0.316,
+    # then 0.37+ (faces under a pulled-down cap). 0.30 keeps all of them out.
+    not_face_threshold: float = Field(default=0.30, gt=0.0, lt=1.0)
+
     # Cosine DISTANCE thresholds (1 - cosine similarity) on L2-normalized
     # ArcFace embeddings. Named clusters get the tighter bar: a wrong
     # sub_label is worse than a missed one.

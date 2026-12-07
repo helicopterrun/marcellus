@@ -143,7 +143,9 @@ def _load_people_where(
         "       (SELECT MIN(f.rank) FROM face_crops f "
         "         WHERE f.event_id = e.event_id AND f.crop_path IS NOT NULL) AS crop_rank "
         "  FROM face_enrichments e JOIN face_clusters c ON c.cluster_id = e.cluster_id "
-        " WHERE e.excluded_at IS NULL " + where + "ORDER BY e.event_start_ts",
+        " WHERE e.excluded_at IS NULL AND c.not_face_at IS NULL "
+        + where
+        + "ORDER BY e.event_start_ts",
         args,
     ):
         cid = int(r["cluster_id"])
@@ -212,7 +214,9 @@ def similar(
         return []
     own = enrich.l2_normalize(enrich.unpack_embedding(mine["centroid"]))
     found: list[tuple[int, float]] = []
-    for r in conn.execute("SELECT cluster_id, centroid FROM face_clusters"):
+    for r in conn.execute(
+        "SELECT cluster_id, centroid FROM face_clusters WHERE not_face_at IS NULL"
+    ):
         cid = int(r["cluster_id"])
         if cid == cluster_id or cid not in candidates:
             continue

@@ -1071,6 +1071,42 @@ class PeopleOkResponse(_Wire):
     ok: bool
 
 
+class NotFacePlan(_Wire):
+    """What marking a person "not a person" does (faces/not_face.py)."""
+
+    person_id: int
+    #: Sightings that become reject examples.
+    examples: int
+    #: Sightings that look like a real face swept in: re-matched among people.
+    rehome: int
+    #: Live sightings of other people the new examples would start dropping.
+    #: Non-zero = the identity mixes real faces in; detach those first.
+    person_sightings_at_risk: int
+    #: Named people among those.
+    named_at_risk: int
+    #: Those sightings, closest first (at most 20): show their faces with
+    #: `/v1/faces/{event_id}/0.jpg` so the person can spot real faces.
+    at_risk_event_ids: list[str]
+
+
+class NotFaceMarkResponse(_Wire):
+    ok: bool
+    plan: NotFacePlan
+
+
+class NotFaceMarked(_Wire):
+    person_id: int
+    marked_at: float
+    examples: int
+    #: Event of the best crop: `/v1/faces/{avatar_event_id}/0.jpg`. Null with no crop.
+    avatar_event_id: str | None
+
+
+class NotFaceListResponse(_Wire):
+    t: float
+    marked: list[NotFaceMarked]
+
+
 class MergeSuggestion(_Wire):
     #: Full Person wires (2+). Merge every member except `survivor` into it.
     members: list[Person]

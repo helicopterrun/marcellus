@@ -49,6 +49,7 @@ from typing import Any
 
 from marcellus import db
 from marcellus.config import Settings
+from marcellus.faces import not_face
 from marcellus.frigate_api import FrigateAPIError, FrigateClient
 
 logger = logging.getLogger(__name__)
@@ -380,11 +381,13 @@ def match_or_cluster(
     No match starts a new unnamed cluster at distance 0. The running-mean
     centroid update is order-dependent and slightly lossy, which is fine here —
     exact centroids are rebuilt from stored event embeddings on name/merge.
+    Clusters marked not-a-person (faces/not_face.py) are never joined.
     """
     best_named: tuple[int, str, float] | None = None
     best_unnamed: tuple[int, float] | None = None
     for row in conn.execute(
-        "SELECT cluster_id, name, centroid, observation_count FROM face_clusters"
+        "SELECT cluster_id, name, centroid, observation_count FROM face_clusters "
+        "WHERE not_face_at IS NULL"
     ):
         dist = cosine_distance(embedding, l2_normalize(unpack_embedding(row["centroid"])))
         if row["name"] is not None:
@@ -463,6 +466,10 @@ class NameConflict(Exception):
     """Both clusters of a strict merge carry different names."""
 
 
+class NotFaceConflict(Exception):
+    """One side of a merge is marked not-a-person and the other is not."""
+
+
 @dataclass(frozen=True)
 class MergeResult:
     #: A name the survivor gained from the source. The caller commits, then
@@ -508,24 +515,27 @@ def merge_clusters(
     Repoints sightings and existing redirects, records `source -> into`, carries
     over the name (when the survivor has none), the note (likewise),
     `followed_at` (either), and the later `last_seen_at`, deletes the source and
-    rebuilds the survivor's centroid. When both are named the survivor's name
+    rebuilds the survivor's centroid. A person and a not-a-person cluster
+    never merge (raises `NotFaceConflict`). When both are named the survivor's name
     wins, unless `strict_names` and the names differ (raises `NameConflict`).
     Caller validates existence, owns commit, and runs `retro_label` for a
     carried name. Redirects are repointed before the source row is deleted:
     the delete trigger removes redirects aimed at the deleted cluster.
     """
     src = conn.execute(
-        "SELECT name, note, followed_at, last_seen_at, observation_count "
+        "SELECT name, note, followed_at, last_seen_at, observation_count, not_face_at "
         "FROM face_clusters WHERE cluster_id = ?",
         (source_id,),
     ).fetchone()
     dst = conn.execute(
-        "SELECT name, note, followed_at, last_seen_at, observation_count "
+        "SELECT name, note, followed_at, last_seen_at, observation_count, not_face_at "
         "FROM face_clusters WHERE cluster_id = ?",
         (into_id,),
     ).fetchone()
     if src is None or dst is None or source_id == into_id:
         raise ValueError("merge needs two distinct existing clusters")
+    if (src["not_face_at"] is None) != (dst["not_face_at"] is None):
+        raise NotFaceConflict()
     src_name, dst_name = src["name"], dst["name"]
     if (
         strict_names
@@ -714,7 +724,8 @@ def delete_cluster(conn: sqlite3.Connection, crops_dir: Path, cluster_id: int) -
 def reap_stale_clusters(conn: sqlite3.Connection, *, cfg: Any, now: float) -> int:
     """Delete UNNAMED, unfollowed, un-noted clusters unseen for cluster_ttl_days,
     with their embeddings. Following or noting a cluster (/v1/people) exempts it:
-    either one says a person cares about this ID.
+    either one says a person cares about this ID. Clusters marked
+    not-a-person are kept too: their sightings are the reject examples.
 
     This is the retention boundary that keeps the feature from becoming an
     unbounded stranger database: the enrichment rows stay (they mirror
@@ -726,7 +737,7 @@ def reap_stale_clusters(conn: sqlite3.Connection, *, cfg: Any, now: float) -> in
         for r in conn.execute(
             "SELECT cluster_id FROM face_clusters "
             "WHERE name IS NULL AND followed_at IS NULL AND note IS NULL "
-            "AND last_seen_at < ?",
+            "AND not_face_at IS NULL AND last_seen_at < ?",
             (cutoff,),
         )
     ]
@@ -959,12 +970,21 @@ def _record(
 
 
 def _scan(
-    client: FrigateClient, cand: Candidate, *, cfg: Any
-) -> tuple[int, list[DetectedFace], list[tuple[DetectedFace, bytes]]]:
-    """Sample the event's frames and detect faces: (frames_ok, faces, top-k kept)."""
+    client: FrigateClient,
+    cand: Candidate,
+    *,
+    cfg: Any,
+    rejects: list[list[float]] | None = None,
+) -> tuple[int, list[DetectedFace], list[tuple[DetectedFace, bytes]], int]:
+    """Sample the event's frames and detect faces:
+    (frames_ok, faces, top-k kept, faces dropped as not-a-person).
+
+    A face near any of `rejects` (faces/not_face.py) is dropped here, before
+    ranking, so it neither feeds the embedding nor lands in the stack."""
     engine = _engine(str(cfg.model_dir))
     faces: list[DetectedFace] = []
     frames_ok = 0
+    dropped = 0
     # Only frames holding a top-k face stay referenced, not all ~40.
     kept: list[tuple[DetectedFace, bytes]] = []
     for ts in sample_times(
@@ -978,10 +998,17 @@ def _scan(
             jpeg, frame_ts=ts, min_face_area_px=cfg.min_face_area_px,
             min_det_score=cfg.min_det_score,
         )
+        if rejects:
+            n = len(found)
+            found = [
+                f for f in found
+                if not not_face.is_rejected(f.embedding, rejects, cfg.not_face_threshold)
+            ]
+            dropped += n - len(found)
         if found:
             kept = keep_top(kept, found, jpeg, cfg.crop_keep)
         faces.extend(found)
-    return frames_ok, faces, kept
+    return frames_ok, faces, kept, dropped
 
 
 def _usable(faces: list[DetectedFace], *, cfg: Any) -> list[DetectedFace]:
@@ -1025,11 +1052,17 @@ def _write_stack(
 def process_event(
     conn: sqlite3.Connection, client: FrigateClient, cand: Candidate, *, cfg: Any
 ) -> str:
-    """Run the full pipeline for one event; returns the terminal status."""
-    frames_ok, faces, kept = _scan(client, cand, cfg=cfg)
+    """Run the full pipeline for one event; returns the terminal status.
+
+    `not_face` = faces were found but every one was a not-a-person lookalike."""
+    rejects = not_face.load_rejects(conn)
+    frames_ok, faces, kept, dropped = _scan(client, cand, cfg=cfg, rejects=rejects)
     if frames_ok == 0:
         _record(conn, cand, status="no_frames")
         return "no_frames"
+    if not faces and dropped:
+        _record(conn, cand, status="not_face", faces_found=dropped)
+        return "not_face"
     usable = _usable(faces, cfg=cfg)
     if not usable:
         _record(
@@ -1155,7 +1188,9 @@ def backfill_event(
     was enriched under. Writes crops only: the stored embedding, cluster and
     sub_label are left exactly as they are.
     """
-    frames_ok, faces, kept = _scan(client, cand, cfg=cfg)
+    frames_ok, faces, kept, _dropped = _scan(
+        client, cand, cfg=cfg, rejects=not_face.load_rejects(conn)
+    )
     if frames_ok == 0:
         status = "no_frames"  # recordings aged out
     elif not kept:
@@ -1199,7 +1234,8 @@ def run_cycle(settings: Settings, *, now: float | None = None) -> dict[str, Any]
     cfg = settings.face_enrich
     now = time.time() if now is None else now
     summary: dict[str, Any] = {"candidates": 0, "enriched": 0, "no_faces": 0,
-                               "no_frames": 0, "errors": 0, "reaped": 0, "backfilled": 0}
+                               "no_frames": 0, "not_face": 0, "errors": 0, "reaped": 0,
+                               "backfilled": 0}
     conn = db.open_joined(settings.frigate.db_path, settings.sidecar.db_path)
     try:
         candidates = find_candidates(conn, cfg=cfg, now=now)
