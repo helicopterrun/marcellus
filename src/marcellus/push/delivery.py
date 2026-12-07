@@ -33,7 +33,7 @@ import time
 from dataclasses import replace
 from typing import Any
 
-from marcellus.push import card_store
+from marcellus.push import card_store, decision_trace
 from marcellus.push.cards import (
     CREATE,
     DEESCALATE,
@@ -474,6 +474,7 @@ async def send_card_mutation(
     fallback_out: list[str] | None = None,
     la_available: bool = True,
     brief_quiet_s: float = 0.0,
+    record_out: dict[str, Any] | None = None,
 ) -> int:
     """Persist `card` and send to eligible devices, honoring per-device
     filtering, snooze, quiet resolves, and the global sounding rate cap.
@@ -552,6 +553,10 @@ async def send_card_mutation(
 
     sent = 0
     fallback_sent: list[str] = []
+    # For the decisions feed: which devices got a row now, and which get the
+    # deferred summary row (after their Live Activity's dismissal window).
+    row_devices: list[str] = []
+    deferred_devices: list[str] = []
     kept_delivered = False
     fallback_delivered = False
     for device in devices:
@@ -606,6 +611,7 @@ async def send_card_mutation(
                 transport, device, payload=payload,
                 collapse_id=card.card_key, delay_s=RESOLVE_DEFER_S,
             )
+            deferred_devices.append(device.device_id)
             continue
         if demoted:
             dev_payload = dict(dev_payload)
@@ -667,6 +673,8 @@ async def send_card_mutation(
         )
         conn.commit()
         sent += 1
+        if result.ok:
+            row_devices.append(device.device_id)
         if result.ok and mutation != RESOLVE:
             if is_fallback:
                 fallback_delivered = True
@@ -680,6 +688,14 @@ async def send_card_mutation(
         )
     if fallback_out is not None:
         fallback_out.extend(fallback_sent)
+    if record_out is not None:
+        alert = payload.get("aps", {}).get("alert", {})
+        record_out.update(
+            title=alert.get("title"), body=alert.get("body"),
+            collapse_id=card.card_key, thread_id=payload.get("aps", {}).get("thread-id"),
+            ephemeral=payload.get("ephemeral"),
+            rows=row_devices, deferred=deferred_devices,
+        )
     logger.info(
         "push: card mutation=%s level=%s card_key=%s sound=%s devices=%d",
         mutation, card.level, card.card_key, has_sound, sent,
@@ -716,7 +732,8 @@ async def sweep_urgent_resound(
             continue
         card = apply_urgent_resound(card, now=now)
         payload = payload_for_resound(card, context)
-        await send_card_mutation(
+        record: dict[str, Any] = {}
+        sent = await send_card_mutation(
             conn, transport, devices, card, ESCALATE, payload, now=now,
             subject_kind=context.get("subject_kind", ""),
             place_class=context.get("place_class", ""),
@@ -726,6 +743,28 @@ async def sweep_urgent_resound(
             # Activity family on its first re-sound.
             label=context.get("label", ""),
             family=context.get("family", ""),
+            record_out=record,
+        )
+        # A re-sound is a delivery of its own: record it in the decisions feed.
+        event_id = card.card_key.rsplit(":", 1)[-1]
+        decision_trace.append(
+            conn, camera=context.get("camera", ""), label=context.get("label", ""),
+            subject=context.get("subject_kind", ""),
+            zones=[context["zone_name"]] if context.get("zone_name") else [],
+            place=context.get("place_class", ""), level=card.level, reasons=["resound"],
+            event_id=event_id, card_key=card.card_key, mutation="resound",
+            zone=context.get("zone_name", ""), sound=True, sent=sent,
+            encounter_id=context.get("encounter_id", ""), kind="resound",
+        )
+        rows = set(record.get("rows") or ())
+        decision_trace.annotate(
+            conn, event_id,
+            delivery={
+                **record,
+                "devices": {
+                    d.device_id: "row" if d.device_id in rows else "nothing" for d in devices
+                },
+            },
         )
         resounded += 1
     return resounded

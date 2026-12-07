@@ -328,6 +328,26 @@ def _visit_started(track_id: str, created_at: float) -> float:
     return created_at
 
 
+def _delivery_record(
+    devices: Sequence[Device], record: dict[str, Any], la_covered: Iterable[str],
+) -> dict[str, Any]:
+    """`send_card_mutation`'s record plus a per-device outcome, for the
+    decisions feed: what each device actually got for this mutation."""
+    covered = set(la_covered)
+    rows = set(record.get("rows") or ())
+    deferred = set(record.get("deferred") or ())
+    outcomes: dict[str, str] = {}
+    for device in devices:
+        la = device.apns_token in covered
+        if device.device_id in rows:
+            outcomes[device.device_id] = "live_activity_and_row" if la else "row"
+        elif device.device_id in deferred:
+            outcomes[device.device_id] = "live_activity_then_row" if la else "row_deferred"
+        else:
+            outcomes[device.device_id] = "live_activity" if la else "nothing"
+    return {**record, "devices": outcomes}
+
+
 def _copy(
     subject_kind: str, label: str, camera: str, zone_name: str, elapsed_s: float,
     story: str = "",
@@ -1937,6 +1957,7 @@ async def handle_delivery_event(
             )
 
         fallback_devices: list[str] = []
+        sent_record: dict[str, Any] = {}
         sent_count = await send_card_mutation(
             conn, transport, devices, card, mutation, payload,
             subject_kind=subject_kind, place_class=place_class,
@@ -1951,11 +1972,14 @@ async def handle_delivery_event(
             summary_row=bool(policy["live_activities"].get("summary_row", True)),
             fallback_out=fallback_devices,
             la_available=config.delivery_la_enabled,
+            record_out=sent_record,
         )
         if mutation in (CREATE, ESCALATE, DEESCALATE):
             decision_trace.annotate(
                 conn, event.event_id, sent=sent_count,
                 sound=bool(sound and not la_only and sent_count > 0),
+                delivery=_delivery_record(devices, sent_record, la_covered),
+                encounter_id=encounter_id or None,
             )
             if fallback_devices:
                 # Glance delivered as a silent card to devices that can't
@@ -2155,7 +2179,8 @@ async def handle_delivery_resolve(
                 started_ts=started if mutation == RESOLVE else None,
                 ended_ts=now if mutation == RESOLVE else None,
             )
-        await send_card_mutation(
+        sent_record: dict[str, Any] = {}
+        sent_count = await send_card_mutation(
             conn, transport, devices, card, mutation, payload,
             subject_kind=kind, place_class=place_class, camera=camera, zone_name=zone,
             label=ctx_label, family=ctx.get("family") or "",
@@ -2165,7 +2190,23 @@ async def handle_delivery_resolve(
             summary_row=bool(policy.get("live_activities", {}).get("summary_row", True)),
             la_available=config.delivery_la_enabled,
             brief_quiet_s=config.delivery_quiet_brief_resolve_s,
+            record_out=sent_record,
         )
+        # The decisions feed records the resolve of any story that was ever
+        # delivered (an Ignore story's resolve sends nothing and would only
+        # bury the feed).
+        if mutation == RESOLVE and card.peak_level != "log":
+            decision_trace.append(
+                conn, camera=camera, label=ctx_label, subject=kind,
+                zones=[zone] if zone else [], place=place_class, level=card.level,
+                reasons=["resolve"], event_id=track_id, card_key=card_key,
+                mutation="resolve", zone=zone, sent=sent_count,
+                encounter_id=encounter_id, kind="resolve",
+            )
+            decision_trace.annotate(
+                conn, track_id,
+                delivery=_delivery_record(devices, sent_record, la_covered),
+            )
         if warm_task is not None:
             # Concurrent with the sends, never in series (same rule as create).
             with contextlib.suppress(Exception):

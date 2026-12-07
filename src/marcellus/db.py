@@ -775,7 +775,17 @@ CREATE TABLE IF NOT EXISTS push_decisions (
     sent          INTEGER NOT NULL DEFAULT 0,
     family        TEXT,
     la_started    INTEGER,
-    la_reason     TEXT
+    la_reason     TEXT,
+    -- What was actually sent (2026-12). All NULL on older rows and on a
+    -- decision that built no payload. Also in _ADDED_COLUMNS.
+    title         TEXT,                 -- aps.alert.title as sent
+    body          TEXT,                 -- aps.alert.body as sent
+    collapse_id   TEXT,                 -- apns-collapse-id
+    thread_id     TEXT,                 -- aps thread-id
+    encounter_id  TEXT,
+    kind          TEXT,                 -- create|escalate|deescalate|resolve|resound|...
+    ephemeral     INTEGER,              -- resolve only: the payload's flag
+    devices_json  TEXT                  -- {device_id: row|live_activity|...}
 );
 CREATE INDEX IF NOT EXISTS idx_push_decisions_ts       ON push_decisions(ts);
 CREATE INDEX IF NOT EXISTS idx_push_decisions_card_key ON push_decisions(card_key);
@@ -1052,6 +1062,18 @@ _ADDED_COLUMNS: dict[str, list[tuple[str, str]]] = {
     # the earlier one (Python dict semantics) — exactly how the zones_csv
     # migration vanished on 2026-08-14 and broke every card upsert until
     # the next restart. Guarded by test_added_columns_has_no_duplicate_keys.
+    "push_decisions": [
+        # What was actually sent (push/decision_trace.py). Also in the
+        # CREATE TABLE literal.
+        ("title", "TEXT"),
+        ("body", "TEXT"),
+        ("collapse_id", "TEXT"),
+        ("thread_id", "TEXT"),
+        ("encounter_id", "TEXT"),
+        ("kind", "TEXT"),
+        ("ephemeral", "INTEGER"),
+        ("devices_json", "TEXT"),
+    ],
     "push_card_track_aliases": [
         # Re-entry coalescing (push/card_store.find_reentry_candidate). Also
         # in the CREATE TABLE literal.
