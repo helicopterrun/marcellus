@@ -456,6 +456,10 @@ CREATE TABLE IF NOT EXISTS push_card_track_aliases (
     track_id   TEXT NOT NULL,
     card_key   TEXT NOT NULL,
     created_at REAL NOT NULL,
+    -- 1 = this track reopened the card after its founding track ended, so
+    -- this track's end resolves the card (a plain contributor's does not).
+    -- Also in _ADDED_COLUMNS.
+    drives     INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (camera, track_id)
 );
 
@@ -1048,6 +1052,11 @@ _ADDED_COLUMNS: dict[str, list[tuple[str, str]]] = {
     # the earlier one (Python dict semantics) — exactly how the zones_csv
     # migration vanished on 2026-08-14 and broke every card upsert until
     # the next restart. Guarded by test_added_columns_has_no_duplicate_keys.
+    "push_card_track_aliases": [
+        # Re-entry coalescing (push/card_store.find_reentry_candidate). Also
+        # in the CREATE TABLE literal.
+        ("drives", "INTEGER NOT NULL DEFAULT 0"),
+    ],
     "push_cards": [
         ("peak_level", "TEXT NOT NULL DEFAULT 'log'"),
         # Cross-camera dedup by zone-set intersection (2026-08-14): matching

@@ -722,6 +722,10 @@ async def sweep_urgent_resound(
             place_class=context.get("place_class", ""),
             camera=context.get("camera", ""),
             zone_name=context.get("zone_name", ""),
+            # Without these the upsert blanked the story's label and Live
+            # Activity family on its first re-sound.
+            label=context.get("label", ""),
+            family=context.get("family", ""),
         )
         resounded += 1
     return resounded

@@ -263,9 +263,9 @@ class EncounterService:
         """The actual (sync, sqlite-touching) linking work for one live
         review message -- run via `asyncio.to_thread` from `run_worker`/
         `process_pending`, never directly on the event loop."""
-        self.link_now(ev)
+        self.link_now(ev, classify=True)
 
-    def link_now(self, ev: ReviewEvent) -> str | None:
+    def link_now(self, ev: ReviewEvent, *, classify: bool = False) -> str | None:
         """Link one review inline and return the encounter id it landed in
         (None if it couldn't be linked at all).
 
@@ -281,6 +281,11 @@ class EncounterService:
         lone-founder atom), so whichever of the two paths runs second simply
         re-writes the same row and returns the same encounter id. Never
         raises -- an encounters failure must never affect push.
+
+        `classify`: also derive the record-only visit class. Only the queued
+        worker asks for it: the push path awaits this call under
+        `push.encounter_link_timeout_s`, and the class's Frigate read must
+        never be what makes a link miss that budget.
         """
         try:
             now = self._now()
@@ -343,7 +348,8 @@ class EncounterService:
                 encounter_id = store.upsert_atom(
                     conn, atom, decision, now, direction=direction, stamper=self._stamper
                 )
-                self._classify_visit(conn, encounter_id)
+                if classify:
+                    self._classify_visit(conn, encounter_id)
                 return encounter_id
             finally:
                 conn.close()

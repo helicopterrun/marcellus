@@ -711,6 +711,7 @@ def _resolve_card_for_track(
     encounter_id: str | None = None,
     encounter_merge: bool = False,
     label: str = "",
+    reentry_window_s: float = 0.0,
 ) -> tuple[str, Card | None, str, bool, bool]:
     """Which card this (camera, track_id) evaluation belongs to, applying
     cross-camera dedup (docs/push-notifications.md "Cross-camera
@@ -806,6 +807,33 @@ def _resolve_card_for_track(
                         enc_card.card_key, enc_card,
                         enc_ctx.get("camera") or camera, False, True,
                     )
+
+    # Re-entry: a brand-new track on a camera whose last story for this
+    # subject was active moments ago is the same visit under a new Frigate
+    # id. Reuse that card -- reopening it if it had resolved -- so the visit
+    # keeps one row. The caller sees a live card, so the mutation is an
+    # enrich (passive) unless the level actually changed.
+    if existing is None and reentry_window_s > 0:
+        reentry_key = card_store.find_reentry_candidate(
+            conn, camera=camera, subject_kind=subject_kind, exclude_key=natural_key,
+            now=now, window_s=reentry_window_s,
+        )
+        prior = card_store.get_card(conn, reentry_key) if reentry_key else None
+        if prior is not None and reentry_key is not None:
+            # A reopened card's founding track is gone: this track now keeps
+            # it open, and its end resolves it.
+            reopened = prior.closed or prior.resolved
+            card_store.set_track_alias(
+                conn, camera, track_id, reentry_key, now, drives=reopened,
+            )
+            STATS.incr("push.reentry.reopened" if reopened else "push.reentry.joined")
+            logger.info(
+                "push: re-entry %s card=%s for %s/%s",
+                "reopens" if reopened else "joins", reentry_key, camera, track_id,
+            )
+            if reopened:
+                prior = replace(prior, resolved=False, closed=False)
+            return reentry_key, prior, camera, False, False
 
     neighbor_cameras = policy_settings.camera_neighbor_set(camera)
     if existing is None and (zone_name or neighbor_cameras):
@@ -1583,6 +1611,14 @@ async def handle_delivery_event(
             encounter_id=encounter_id,
             encounter_merge=bool(config.encounter_merge),
             label=snapshot.label,
+            reentry_window_s=config.delivery_reentry_window_s,
+        )
+        # A card that re-entry just reopened has no Live Activity any more
+        # (it ended with the resolve), so its Glance surface must start again.
+        _stored = card_store.get_card(conn, card_key) if existing is not None else None
+        reopened = bool(
+            existing is not None and not existing.closed
+            and _stored is not None and _stored.closed
         )
         card, mutation, sound = _advance_card(existing, level, card_key=card_key, now=now)
         if _zone_override_hit:
@@ -1799,7 +1835,10 @@ async def handle_delivery_event(
                 la_path = _build_la_path(track_state.path_data)
 
         la_covered = await _deliver_live_activities(
-            conn, devices, transport, config=config, card=card, mutation=mutation,
+            conn, devices, transport, config=config, card=card,
+            # A reopened story's activity ended with its resolve: an enrich
+            # alone would never start one again.
+            mutation=CREATE if (reopened and mutation == ENRICH) else mutation,
             family=family, camera=owning_camera, subject_kind=subject_kind,
             label=snapshot.label, primary=primary, secondary=secondary,
             elapsed_seconds=int(elapsed), media_handle=media_handle, now=now,
@@ -2009,19 +2048,28 @@ async def handle_delivery_resolve(
     # Same lifetime as the streaks: without this the announced-distance map
     # leaks one entry per track ever seen (nothing else deletes from it).
     _announced_distance.pop((camera, track_id), None)
-    if card_store.get_track_alias(conn, camera, track_id) is not None:
+    alias_key = card_store.get_track_alias(conn, camera, track_id)
+    if alias_key is not None:
+        drives = card_store.track_alias_drives(conn, camera, track_id)
         card_store.delete_track_alias(conn, camera, track_id)
-        return 0
-
-    # subject_kind isn't known from the object stream alone (no labels are
-    # guaranteed to match what the review classified it as); resolve every
-    # card keyed on this track id under any subject kind class this MVP uses.
-    candidates = (
-        [subject_kind] if subject_kind else list(_SUBJECT_GLYPH.keys())
-    )
+        # A track that reopened the card (re-entry after its founding track
+        # ended) is the card's last live subject: its end resolves the card,
+        # unless another such track is still there.
+        if not drives or card_store.has_driving_alias(conn, alias_key):
+            return 0
+        driven_kind = (card_store.get_card_context(conn, alias_key) or {}).get("subject_kind")
+        targets = [(driven_kind or subject_kind or "person", alias_key)]
+    else:
+        # subject_kind isn't known from the object stream alone (no labels
+        # are guaranteed to match what the review classified it as); resolve
+        # every card keyed on this track id under any subject kind class
+        # this MVP uses.
+        targets = [
+            (kind, build_card_key(camera=camera, subject_kind=kind, subject_id=track_id))
+            for kind in ([subject_kind] if subject_kind else list(_SUBJECT_GLYPH.keys()))
+        ]
     resolved = 0
-    for kind in candidates:
-        card_key = build_card_key(camera=camera, subject_kind=kind, subject_id=track_id)
+    for kind, card_key in targets:
         existing = card_store.get_card(conn, card_key)
         if existing is None or existing.closed:
             continue
