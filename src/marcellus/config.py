@@ -1094,6 +1094,47 @@ class TriageSection(BaseModel):
     timezone: str = ""
 
 
+class VisitClassSection(BaseModel):
+    """Visit class (`encounters/visit_class.py`): label each person visit by
+    how close it came to one boundary line drawn on one camera. Record-only:
+    the class is stored on the encounter and logged, and changes no alert.
+    Off by default."""
+
+    enabled: bool = False
+
+    # The camera the line is drawn on. Pick the one looking most steeply down
+    # on the boundary; it needs optics facts (HFOV, mount height, tilt) on
+    # the Cameras page, since distances come from its ground projection.
+    edge_camera: str = ""
+
+    # The boundary: two points in the edge camera's image, each `[x, y]` as a
+    # fraction of the frame (0-1). Usually the shared edge of two Frigate zones.
+    edge: list[list[float]] = Field(default_factory=lambda: [[0.0, 0.5], [1.0, 0.5]])
+
+    # Any image point clearly on the private side of the line.
+    inside: list[float] = Field(default_factory=lambda: [0.5, 0.9])
+
+    # Never closer than this to the line (feet) = a pass-by.
+    near_ft: float = 3.0
+
+    # First seen at least this far inside (feet) = appeared inside, or a car
+    # arrival when a car drove in within `car_window_s` before.
+    inside_ft: float = 5.0
+    car_window_s: float = 240.0
+
+    # Cameras that see this area. A visit with no person on any of them (or
+    # on the edge or door cameras) gets no class.
+    cameras: list[str] = Field(default_factory=list)
+
+    # A visit whose first person sighting is on one of these cameras, starts
+    # in one of these zones, or first appears inside one of these rectangles
+    # of the edge camera's image (`[x0, y0, x1, y1]`, fractions of the frame)
+    # starts at a door: a resident.
+    door_cameras: list[str] = Field(default_factory=list)
+    door_zones: list[str] = Field(default_factory=list)
+    door_rects: list[list[float]] = Field(default_factory=list)
+
+
 class EncountersSection(BaseModel):
     """Encounters (docs/encounters.md): group Frigate review segments
     ("atoms") into human-legible chains across cameras and time gaps --
@@ -1109,6 +1150,11 @@ class EncountersSection(BaseModel):
     """
 
     enabled: bool = False
+
+    # Record-only visit classification by distance to a boundary line: the
+    # fields of `VisitClassSection`, validated when read (a nested model
+    # would not fit the tuning knobs, which compare plain values).
+    visit_class: dict[str, Any] = Field(default_factory=dict)
 
     # Reconciler cadence. Encounters are a browsing/triage aid, not a live
     # alert path, so seconds of staleness is fine.
