@@ -1,0 +1,127 @@
+{
+  "id": "card-two-camera-urgent-flip",
+  "camera": "stairway-wide",
+  "label": "person",
+  "policy": {
+    "zone_classes": {
+      "garden": "yard",
+      "sidewalk": "street",
+      "parking_area": "yard",
+      "charger": "off_limits"
+    }
+  },
+  "description": "One person on two cameras that share a card; only one camera sees the off-limits zone. The card holds Urgent instead of flipping, and one banner is sent (the 2026-12-02 burst).",
+  "steps": [
+    {
+      "type": "new",
+      "delay_s": 0,
+      "topic": "frigate/events",
+      "zones": [
+        "parking_area"
+      ]
+    },
+    {
+      "type": "new",
+      "delay_s": 1,
+      "topic": "frigate/reviews",
+      "zones": [
+        "parking_area"
+      ]
+    },
+    {
+      "type": "new",
+      "delay_s": 1,
+      "topic": "frigate/events",
+      "zones": [
+        "parking_area",
+        "charger"
+      ],
+      "camera": "alley-wide"
+    },
+    {
+      "type": "new",
+      "delay_s": 1,
+      "topic": "frigate/reviews",
+      "zones": [
+        "parking_area",
+        "charger"
+      ],
+      "camera": "alley-wide"
+    },
+    {
+      "type": "update",
+      "delay_s": 1,
+      "topic": "frigate/reviews",
+      "zones": [
+        "parking_area"
+      ]
+    },
+    {
+      "type": "update",
+      "delay_s": 1,
+      "topic": "frigate/reviews",
+      "zones": [
+        "parking_area",
+        "charger"
+      ],
+      "camera": "alley-wide"
+    },
+    {
+      "type": "update",
+      "delay_s": 1,
+      "topic": "frigate/reviews",
+      "zones": [
+        "parking_area"
+      ]
+    },
+    {
+      "type": "update",
+      "delay_s": 1,
+      "topic": "frigate/reviews",
+      "zones": [
+        "parking_area",
+        "charger"
+      ],
+      "camera": "alley-wide"
+    },
+    {
+      "type": "update",
+      "delay_s": 1,
+      "topic": "frigate/reviews",
+      "zones": [
+        "parking_area"
+      ]
+    },
+    {
+      "type": "update",
+      "delay_s": 1,
+      "topic": "frigate/reviews",
+      "zones": [
+        "parking_area",
+        "charger"
+      ],
+      "camera": "alley-wide"
+    },
+    {
+      "type": "end",
+      "delay_s": 5,
+      "topic": "frigate/events",
+      "zones": [],
+      "camera": "alley-wide"
+    },
+    {
+      "type": "update",
+      "delay_s": 2,
+      "topic": "frigate/reviews",
+      "zones": [
+        "parking_area"
+      ]
+    },
+    {
+      "type": "end",
+      "delay_s": 10,
+      "topic": "frigate/events",
+      "zones": []
+    }
+  ]
+}

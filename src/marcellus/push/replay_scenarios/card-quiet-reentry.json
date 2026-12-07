@@ -1,0 +1,63 @@
+{
+  "id": "card-quiet-reentry",
+  "camera": "garden-cam",
+  "label": "cat",
+  "policy": {
+    "zone_classes": {
+      "garden": "yard",
+      "sidewalk": "street",
+      "parking_area": "yard",
+      "charger": "off_limits"
+    }
+  },
+  "description": "The cat leaves and comes back as a new Frigate track inside the re-entry window: the same row is reopened, not a second one.",
+  "steps": [
+    {
+      "type": "new",
+      "delay_s": 0,
+      "topic": "frigate/events",
+      "zones": [
+        "garden"
+      ]
+    },
+    {
+      "type": "new",
+      "delay_s": 1,
+      "topic": "frigate/reviews",
+      "zones": [
+        "garden"
+      ]
+    },
+    {
+      "type": "end",
+      "delay_s": 30,
+      "topic": "frigate/events",
+      "zones": []
+    },
+    {
+      "type": "new",
+      "delay_s": 30,
+      "topic": "frigate/events",
+      "zones": [
+        "garden"
+      ],
+      "track": "t2"
+    },
+    {
+      "type": "new",
+      "delay_s": 1,
+      "topic": "frigate/reviews",
+      "zones": [
+        "garden"
+      ],
+      "track": "t2"
+    },
+    {
+      "type": "end",
+      "delay_s": 30,
+      "topic": "frigate/events",
+      "zones": [],
+      "track": "t2"
+    }
+  ]
+}

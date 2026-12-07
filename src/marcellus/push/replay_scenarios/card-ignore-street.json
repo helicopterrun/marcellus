@@ -1,0 +1,46 @@
+{
+  "id": "card-ignore-street",
+  "camera": "street-cam",
+  "label": "person",
+  "policy": {
+    "zone_classes": {
+      "garden": "yard",
+      "sidewalk": "street",
+      "parking_area": "yard",
+      "charger": "off_limits"
+    }
+  },
+  "description": "A person on the sidewalk (Ignore): nothing is delivered and no row is left.",
+  "steps": [
+    {
+      "type": "new",
+      "delay_s": 0,
+      "topic": "frigate/events",
+      "zones": [
+        "sidewalk"
+      ]
+    },
+    {
+      "type": "new",
+      "delay_s": 1,
+      "topic": "frigate/reviews",
+      "zones": [
+        "sidewalk"
+      ]
+    },
+    {
+      "type": "update",
+      "delay_s": 10,
+      "topic": "frigate/reviews",
+      "zones": [
+        "sidewalk"
+      ]
+    },
+    {
+      "type": "end",
+      "delay_s": 10,
+      "topic": "frigate/events",
+      "zones": []
+    }
+  ]
+}

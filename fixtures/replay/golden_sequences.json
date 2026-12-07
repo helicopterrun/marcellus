@@ -6,6 +6,15 @@
     ],
     "sequence": [
       {
+        "la": "start",
+        "la_alert": true,
+        "sends": [],
+        "step": 3,
+        "type": "new"
+      },
+      {
+        "la": "update",
+        "la_alert": true,
         "sends": [
           {
             "body": "Stairway-Wide camera",
@@ -38,6 +47,15 @@
         "type": "new"
       },
       {
+        "la": "end",
+        "la_alert": false,
+        "sends": [],
+        "step": 34,
+        "type": "end"
+      },
+      {
+        "la": "start",
+        "la_alert": true,
         "sends": [
           {
             "body": "Stairway-Tight camera",
@@ -62,12 +80,131 @@
         ],
         "step": 47,
         "type": "update"
+      },
+      {
+        "la": "end",
+        "la_alert": false,
+        "sends": [],
+        "step": 66,
+        "type": "end"
       }
     ]
   },
   "cap-front-door-arrival-four-cams": {
     "rows": [],
-    "sequence": []
+    "sequence": [
+      {
+        "la": "start",
+        "la_alert": true,
+        "sends": [],
+        "step": 34,
+        "type": "new"
+      },
+      {
+        "la": "update",
+        "la_alert": false,
+        "sends": [],
+        "step": 37,
+        "type": "new"
+      },
+      {
+        "la": "end",
+        "la_alert": false,
+        "sends": [],
+        "step": 54,
+        "type": "end"
+      },
+      {
+        "la": "start",
+        "la_alert": true,
+        "sends": [],
+        "step": 57,
+        "type": "update"
+      },
+      {
+        "la": "update",
+        "la_alert": false,
+        "sends": [],
+        "step": 87,
+        "type": "new"
+      },
+      {
+        "la": "update",
+        "la_alert": true,
+        "sends": [],
+        "step": 93,
+        "type": "update"
+      },
+      {
+        "la": "end",
+        "la_alert": false,
+        "sends": [],
+        "step": 101,
+        "type": "end"
+      }
+    ]
+  },
+  "card-charger-brush-past": {
+    "rows": [
+      "stairway-wide:person:replay-card-charger-brush-past-golden-t1"
+    ],
+    "sequence": [
+      {
+        "la": "start",
+        "la_alert": true,
+        "sends": [],
+        "step": 2,
+        "type": "new"
+      },
+      {
+        "la": "update",
+        "la_alert": true,
+        "sends": [
+          {
+            "body": "Stairway-Wide camera",
+            "collapse_id": "stairway-wide:person:replay-card-charger-brush-past-golden-t1",
+            "interruption_level": "passive",
+            "level": "urgent",
+            "mutation": "escalate",
+            "sounded": false,
+            "thread_id": "stairway-wide",
+            "title": "Person near Charger"
+          }
+        ],
+        "step": 3,
+        "type": "update"
+      },
+      {
+        "sends": [
+          {
+            "body": "Stairway-Wide camera",
+            "collapse_id": "stairway-wide:person:replay-card-charger-brush-past-golden-t1",
+            "interruption_level": "passive",
+            "level": "urgent",
+            "mutation": "enrich",
+            "sounded": false,
+            "thread_id": "stairway-wide",
+            "title": "Person near Parking Area"
+          }
+        ],
+        "step": 4,
+        "type": "update"
+      },
+      {
+        "la": "update",
+        "la_alert": false,
+        "sends": [],
+        "step": 7,
+        "type": "update"
+      },
+      {
+        "la": "end",
+        "la_alert": false,
+        "sends": [],
+        "step": 8,
+        "type": "end"
+      }
+    ]
   },
   "card-escalate-urgent": {
     "rows": [
@@ -75,6 +212,15 @@
     ],
     "sequence": [
       {
+        "la": "start",
+        "la_alert": true,
+        "sends": [],
+        "step": 1,
+        "type": "new"
+      },
+      {
+        "la": "update",
+        "la_alert": true,
         "sends": [
           {
             "body": "Doorbell camera",
@@ -105,16 +251,85 @@
         ],
         "step": 3,
         "type": "update"
+      },
+      {
+        "la": "end",
+        "la_alert": false,
+        "sends": [],
+        "step": 4,
+        "type": "end"
       }
     ]
   },
-  "card-la-package": {
+  "card-ignore-street": {
     "rows": [],
     "sequence": []
   },
+  "card-la-package": {
+    "rows": [],
+    "sequence": [
+      {
+        "la": "start",
+        "la_alert": true,
+        "sends": [],
+        "step": 1,
+        "type": "new"
+      },
+      {
+        "la": "update",
+        "la_alert": false,
+        "sends": [],
+        "step": 2,
+        "type": "update"
+      },
+      {
+        "la": "end",
+        "la_alert": false,
+        "sends": [],
+        "step": 4,
+        "type": "end"
+      }
+    ]
+  },
   "card-la-person-60s": {
     "rows": [],
-    "sequence": []
+    "sequence": [
+      {
+        "la": "start",
+        "la_alert": true,
+        "sends": [],
+        "step": 1,
+        "type": "new"
+      },
+      {
+        "la": "update",
+        "la_alert": false,
+        "sends": [],
+        "step": 6,
+        "type": "update"
+      },
+      {
+        "la": "update",
+        "la_alert": false,
+        "sends": [],
+        "step": 10,
+        "type": "update"
+      },
+      {
+        "la": "update",
+        "la_alert": false,
+        "sends": [],
+        "step": 14,
+        "type": "update"
+      },
+      {
+        "la": "end",
+        "la_alert": false,
+        "sends": [],
+        "step": 21,
+        "type": "end"
+      }
+    ]
   },
   "card-la-person-doors": {
     "rows": [
@@ -122,6 +337,22 @@
     ],
     "sequence": [
       {
+        "la": "start",
+        "la_alert": true,
+        "sends": [],
+        "step": 1,
+        "type": "new"
+      },
+      {
+        "la": "update",
+        "la_alert": false,
+        "sends": [],
+        "step": 2,
+        "type": "update"
+      },
+      {
+        "la": "update",
+        "la_alert": true,
         "sends": [
           {
             "body": "Doorbell camera",
@@ -152,6 +383,13 @@
         ],
         "step": 4,
         "type": "update"
+      },
+      {
+        "la": "end",
+        "la_alert": false,
+        "sends": [],
+        "step": 5,
+        "type": "end"
       }
     ]
   },
@@ -161,6 +399,8 @@
     ],
     "sequence": [
       {
+        "la": "start",
+        "la_alert": true,
         "sends": [
           {
             "body": "Stairway-Tight camera",
@@ -177,6 +417,8 @@
         "type": "new"
       },
       {
+        "la": "update",
+        "la_alert": true,
         "sends": [
           {
             "body": "Stairway-Tight camera \u00b7 18 s",
@@ -193,6 +435,8 @@
         "type": "update"
       },
       {
+        "la": "update",
+        "la_alert": true,
         "sends": [
           {
             "body": "Stairway-Tight camera \u00b7 45 s",
@@ -207,11 +451,304 @@
         ],
         "step": 6,
         "type": "update"
+      },
+      {
+        "la": "end",
+        "la_alert": false,
+        "sends": [],
+        "step": 8,
+        "type": "end"
       }
     ]
   },
   "card-notify-resolve": {
     "rows": [],
-    "sequence": []
+    "sequence": [
+      {
+        "la": "start",
+        "la_alert": true,
+        "sends": [],
+        "step": 1,
+        "type": "new"
+      },
+      {
+        "la": "update",
+        "la_alert": false,
+        "sends": [],
+        "step": 2,
+        "type": "update"
+      },
+      {
+        "la": "end",
+        "la_alert": false,
+        "sends": [],
+        "step": 3,
+        "type": "end"
+      }
+    ]
+  },
+  "card-quiet-reentry": {
+    "rows": [
+      "garden-cam:animal:replay-card-quiet-reentry-golden-t1"
+    ],
+    "sequence": [
+      {
+        "sends": [
+          {
+            "body": "Garden-Cam camera",
+            "collapse_id": "garden-cam:animal:replay-card-quiet-reentry-golden-t1",
+            "interruption_level": "passive",
+            "level": "silent",
+            "mutation": "create",
+            "sounded": false,
+            "thread_id": "garden-cam",
+            "title": "Animal near Garden"
+          }
+        ],
+        "step": 2,
+        "type": "new"
+      },
+      {
+        "sends": [
+          {
+            "body": "left after 30 s \u00b7 Garden-Cam camera",
+            "collapse_id": "garden-cam:animal:replay-card-quiet-reentry-golden-t1",
+            "ephemeral": false,
+            "interruption_level": "passive",
+            "level": "silent",
+            "mutation": "resolve",
+            "sounded": false,
+            "thread_id": "garden-cam",
+            "title": "Animal near Garden"
+          }
+        ],
+        "step": 3,
+        "type": "end"
+      },
+      {
+        "sends": [
+          {
+            "body": "Garden-Cam camera \u00b7 1 min",
+            "collapse_id": "garden-cam:animal:replay-card-quiet-reentry-golden-t1",
+            "interruption_level": "passive",
+            "level": "silent",
+            "mutation": "enrich",
+            "sounded": false,
+            "thread_id": "garden-cam",
+            "title": "Animal near Garden"
+          }
+        ],
+        "step": 5,
+        "type": "new"
+      },
+      {
+        "sends": [
+          {
+            "body": "left after 1 min \u00b7 Garden-Cam camera",
+            "collapse_id": "garden-cam:animal:replay-card-quiet-reentry-golden-t1",
+            "ephemeral": false,
+            "interruption_level": "passive",
+            "level": "silent",
+            "mutation": "resolve",
+            "sounded": false,
+            "thread_id": "garden-cam",
+            "title": "Animal near Garden"
+          }
+        ],
+        "step": 6,
+        "type": "end"
+      }
+    ]
+  },
+  "card-quiet-resolve": {
+    "rows": [
+      "garden-cam:animal:replay-card-quiet-resolve-golden-t1"
+    ],
+    "sequence": [
+      {
+        "sends": [
+          {
+            "body": "Garden-Cam camera",
+            "collapse_id": "garden-cam:animal:replay-card-quiet-resolve-golden-t1",
+            "interruption_level": "passive",
+            "level": "silent",
+            "mutation": "create",
+            "sounded": false,
+            "thread_id": "garden-cam",
+            "title": "Animal near Garden"
+          }
+        ],
+        "step": 2,
+        "type": "new"
+      },
+      {
+        "sends": [
+          {
+            "body": "Garden-Cam camera \u00b7 20 s",
+            "collapse_id": "garden-cam:animal:replay-card-quiet-resolve-golden-t1",
+            "interruption_level": "passive",
+            "level": "silent",
+            "mutation": "enrich",
+            "sounded": false,
+            "thread_id": "garden-cam",
+            "title": "Animal near Garden"
+          }
+        ],
+        "step": 3,
+        "type": "update"
+      },
+      {
+        "sends": [
+          {
+            "body": "left after 1 min \u00b7 Garden-Cam camera",
+            "collapse_id": "garden-cam:animal:replay-card-quiet-resolve-golden-t1",
+            "ephemeral": false,
+            "interruption_level": "passive",
+            "level": "silent",
+            "mutation": "resolve",
+            "sounded": false,
+            "thread_id": "garden-cam",
+            "title": "Animal near Garden"
+          }
+        ],
+        "step": 4,
+        "type": "end"
+      }
+    ]
+  },
+  "card-two-camera-urgent-flip": {
+    "rows": [
+      "stairway-wide:person:replay-card-two-camera-urgent-flip-golden-t1"
+    ],
+    "sequence": [
+      {
+        "la": "start",
+        "la_alert": true,
+        "sends": [],
+        "step": 2,
+        "type": "new"
+      },
+      {
+        "la": "update",
+        "la_alert": true,
+        "sends": [
+          {
+            "body": "Stairway-Wide camera \u00b7 also on Alley-Wide",
+            "collapse_id": "stairway-wide:person:replay-card-two-camera-urgent-flip-golden-t1",
+            "interruption_level": "passive",
+            "level": "urgent",
+            "mutation": "escalate",
+            "sounded": false,
+            "thread_id": "stairway-wide",
+            "title": "Person near Parking Area"
+          }
+        ],
+        "step": 4,
+        "type": "new"
+      },
+      {
+        "sends": [
+          {
+            "body": "Stairway-Wide camera",
+            "collapse_id": "stairway-wide:person:replay-card-two-camera-urgent-flip-golden-t1",
+            "interruption_level": "passive",
+            "level": "urgent",
+            "mutation": "enrich",
+            "sounded": false,
+            "thread_id": "stairway-wide",
+            "title": "Person near Parking Area"
+          }
+        ],
+        "step": 5,
+        "type": "update"
+      },
+      {
+        "sends": [
+          {
+            "body": "Stairway-Wide camera \u00b7 also on Alley-Wide",
+            "collapse_id": "stairway-wide:person:replay-card-two-camera-urgent-flip-golden-t1",
+            "interruption_level": "passive",
+            "level": "urgent",
+            "mutation": "enrich",
+            "sounded": false,
+            "thread_id": "stairway-wide",
+            "title": "Person near Parking Area"
+          }
+        ],
+        "step": 6,
+        "type": "update"
+      },
+      {
+        "sends": [
+          {
+            "body": "Stairway-Wide camera",
+            "collapse_id": "stairway-wide:person:replay-card-two-camera-urgent-flip-golden-t1",
+            "interruption_level": "passive",
+            "level": "urgent",
+            "mutation": "enrich",
+            "sounded": false,
+            "thread_id": "stairway-wide",
+            "title": "Person near Parking Area"
+          }
+        ],
+        "step": 7,
+        "type": "update"
+      },
+      {
+        "sends": [
+          {
+            "body": "Stairway-Wide camera \u00b7 also on Alley-Wide",
+            "collapse_id": "stairway-wide:person:replay-card-two-camera-urgent-flip-golden-t1",
+            "interruption_level": "passive",
+            "level": "urgent",
+            "mutation": "enrich",
+            "sounded": false,
+            "thread_id": "stairway-wide",
+            "title": "Person near Parking Area"
+          }
+        ],
+        "step": 8,
+        "type": "update"
+      },
+      {
+        "sends": [
+          {
+            "body": "Stairway-Wide camera \u00b7 5 s",
+            "collapse_id": "stairway-wide:person:replay-card-two-camera-urgent-flip-golden-t1",
+            "interruption_level": "passive",
+            "level": "urgent",
+            "mutation": "enrich",
+            "sounded": false,
+            "thread_id": "stairway-wide",
+            "title": "Person near Parking Area"
+          }
+        ],
+        "step": 9,
+        "type": "update"
+      },
+      {
+        "sends": [
+          {
+            "body": "Stairway-Wide camera \u00b7 6 s \u00b7 also on Alley-Wide",
+            "collapse_id": "stairway-wide:person:replay-card-two-camera-urgent-flip-golden-t1",
+            "interruption_level": "passive",
+            "level": "urgent",
+            "mutation": "enrich",
+            "sounded": false,
+            "thread_id": "stairway-wide",
+            "title": "Person near Parking Area"
+          }
+        ],
+        "step": 10,
+        "type": "update"
+      },
+      {
+        "la": "end",
+        "la_alert": false,
+        "sends": [],
+        "step": 13,
+        "type": "end"
+      }
+    ]
   }
 }
