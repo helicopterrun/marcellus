@@ -357,10 +357,13 @@ class TestEngine:
         r = _eval(subject="vehicle", place="street", night=True, nobody_home=True)
         assert (r.level, r.stage) == ("suppressed", "off_cell")
 
-    def test_person_ignore_is_log_and_nudgeable(self):
+    def test_person_ignore_is_log_and_a_worry_nudge_never_delivers(self):
+        """Ignore means no delivery: the nudge is recorded, not applied."""
         _apply()
         assert _eval(subject="person", place="street").level == "log"
-        assert _eval(subject="person", place="street", night=True).level == "silent"
+        nudged = _eval(subject="person", place="street", night=True, moving_fast=True)
+        assert nudged.level == "log"
+        assert nudged.modifiers == ("nudge_up_ignored",)
 
     def test_worry_nudge_stops_at_glance(self):
         _apply()
@@ -646,10 +649,15 @@ class TestResolveNeedsARow:
         assert sent == {}
 
     @pytest.mark.asyncio
-    async def test_a_zone_override_keeps_its_row_regardless(self, sidecar_db_path, tmp_path):
+    async def test_a_zone_override_keeps_a_row_it_has_but_never_creates_one(
+        self, sidecar_db_path, tmp_path
+    ):
+        has_row, no_row = _dev("a", la=True), _dev("b", la=True)
         sent, _ = await _send(
-            tmp_path, _card("quiet", zone_hit=True), "resolve", [_dev("a", la=True)],
+            tmp_path, _card("quiet", zone_hit=True), "resolve", [has_row, no_row],
+            had_card=[has_row],
         )
+        assert set(sent) == {"d_a"}
         assert sent["d_a"]["ephemeral"] is False
 
 

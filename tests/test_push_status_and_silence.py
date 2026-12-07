@@ -449,3 +449,27 @@ class TestV3Silence:
         )
         assert restore.status_code == 200
         assert policy_settings.get_active()["ladder"]["animal"]["yard"] == "ignore"
+
+
+def test_status_says_how_each_device_gets_glance(client: TestClient, sidecar_conn) -> None:
+    """A device with no push-to-start token gets Glance as rows; the status
+    response says so per device, and never carries a token."""
+    from marcellus.push import store
+
+    devices = {}
+    for token, pts in (("tokA", "ptsA"), ("tokB", "")):
+        devices[token] = store.upsert_device(
+            sidecar_conn, apns_token=token, bundle_id="com.example.Elsinore",
+            environment="sandbox", app_version="1.5", push_to_start_token=pts,
+        )
+    sidecar_conn.commit()
+    body = client.get("/v1/push/status").json()
+    states = {d["device_id"]: d for d in body["device_states"]}
+    with_token, without = devices["tokA"], devices["tokB"]
+    assert states[with_token] == {
+        "device_id": with_token, "app_version": "1.5", "la_capable": True,
+        "push_to_start_token": True, "glance_delivery": "live_activity",
+    }
+    assert states[without]["push_to_start_token"] is False
+    assert states[without]["glance_delivery"] == "row"
+    assert "ptsA" not in str(body) and "tokA" not in str(body)

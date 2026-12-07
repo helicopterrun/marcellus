@@ -33,7 +33,7 @@ import time
 from dataclasses import replace
 from typing import Any
 
-from marcellus.push import card_store
+from marcellus.push import card_store, decision_trace
 from marcellus.push.cards import (
     CREATE,
     DEESCALATE,
@@ -267,6 +267,9 @@ def build_card_payload(
     thread_by_encounter: bool = False,
     event_id: str = "",
     event_label: str = "",
+    duration_s: float | None = None,
+    started_ts: float | None = None,
+    ended_ts: float | None = None,
 ) -> dict[str, Any]:
     """The full APNs body for one card mutation (`docs/apns-payload-spec.md`).
 
@@ -339,6 +342,14 @@ def build_card_payload(
             payload["label"] = event_label
     if cameras_path:
         payload["cameras_path"] = list(cameras_path)
+    # Additive, optional (no `v` bump): the visit's bounds and length, sent
+    # on the resolve so the app can show a real duration of its own.
+    if duration_s is not None:
+        payload["duration_s"] = round(duration_s, 1)
+    if started_ts is not None:
+        payload["started_ts"] = round(started_ts, 3)
+    if ended_ts is not None:
+        payload["ended_ts"] = round(ended_ts, 3)
     if media:
         payload["media"] = media
     if deep_link:
@@ -420,6 +431,32 @@ def cancel_deferred() -> None:
         task.cancel()
 
 
+def urgent_banner_allowed(
+    conn: Any, device: Device, card_key: str, *, now: float, cooldown_s: float,
+) -> bool:
+    """Whether this device may get another Urgent banner for this story: at
+    most one per `cooldown_s`. A card shared by two cameras can flip between
+    Urgent and Glance several times in seconds, and every rise used to send
+    a time-sensitive push. Books the banner when it allows one; asking again
+    at the same `now` (the Live Activity alert and the card push of one
+    mutation) gets the same answer."""
+    if cooldown_s <= 0:
+        return True
+    from marcellus.push import store
+
+    key = f"urgent-banner:{card_key}"
+    rows = conn.execute(
+        "SELECT sent_at FROM push_sends WHERE apns_token = ? AND situation_id = ? "
+        "AND sent_at > ?",
+        (device.apns_token, key, now - cooldown_s),
+    ).fetchall()
+    if any(float(r["sent_at"]) < now for r in rows):
+        return False
+    if not rows:
+        store.record_send(conn, apns_token=device.apns_token, situation_id=key, now=now)
+    return True
+
+
 def _device_eligible(
     device: Device, *, camera: str, labels: tuple[str, ...], card_level: str,
 ) -> bool:
@@ -462,6 +499,9 @@ async def send_card_mutation(
     summary_row: bool = True,
     fallback_out: list[str] | None = None,
     la_available: bool = True,
+    brief_quiet_s: float = 0.0,
+    record_out: dict[str, Any] | None = None,
+    banner_cooldown_s: float = 0.0,
 ) -> int:
     """Persist `card` and send to eligible devices, honoring per-device
     filtering, snooze, quiet resolves, and the global sounding rate cap.
@@ -518,6 +558,16 @@ async def send_card_mutation(
         # sidecar" and falls back to its 24 h sweep, while an explicit false
         # means "kept row, keep indefinitely".
         payload["ephemeral"] = not ephemeral_exempt(card)
+        # A Quiet story that came and went inside `brief_quiet_s` is not worth
+        # a kept row: its resolve removes it. Urgent rows, Glance fallbacks
+        # and zone-override stories are untouched.
+        if (
+            brief_quiet_s > 0
+            and card.peak_level == "silent"
+            and not card.zone_override_hit
+            and now - card.created_at < brief_quiet_s
+        ):
+            payload["ephemeral"] = True
 
     # Glance (§5.3): a `quiet` card is a Live Activity and pushes no card --
     # except to a device that can't show one (no push-to-start token, or
@@ -530,6 +580,10 @@ async def send_card_mutation(
 
     sent = 0
     fallback_sent: list[str] = []
+    # For the decisions feed: which devices got a row now, and which get the
+    # deferred summary row (after their Live Activity's dismissal window).
+    row_devices: list[str] = []
+    deferred_devices: list[str] = []
     kept_delivered = False
     fallback_delivered = False
     for device in devices:
@@ -540,11 +594,10 @@ async def send_card_mutation(
         # No card reached this device, so there is no row to update, and an
         # alert push can't be silent: iOS would file it in Notification Center
         # and the NSE can't drop it. That left a row behind every Glance story
-        # (its Live Activity is the whole surface, §5.3) and every Log one. A
-        # zone override still leaves its kept row, its one durable record.
+        # (its Live Activity is the whole surface, §5.3) and every Log one. No
+        # exception: a resolve never creates a row, zone override or not.
         if (
             mutation == RESOLVE
-            and not card.zone_override_hit
             and not store.has_delivered_card(
                 conn, apns_token=device.apns_token, card_key=card.card_key
             )
@@ -585,13 +638,29 @@ async def send_card_mutation(
                 transport, device, payload=payload,
                 collapse_id=card.card_key, delay_s=RESOLVE_DEFER_S,
             )
+            deferred_devices.append(device.device_id)
             continue
         if demoted:
             dev_payload = dict(dev_payload)
             dev_payload["aps"] = dict(dev_payload["aps"])
             dev_payload["aps"].pop("sound", None)
             dev_payload["aps"]["interruption-level"] = "passive"
-        if has_sound and not demoted:
+        # One Urgent banner per story per device per cooldown: a repeat
+        # inside it still updates the row, passively.
+        cooled = (
+            not demoted
+            and mutation in (CREATE, ESCALATE)
+            and dev_payload.get("aps", {}).get("interruption-level") == "time-sensitive"
+            and not urgent_banner_allowed(
+                conn, device, card.card_key, now=now, cooldown_s=banner_cooldown_s,
+            )
+        )
+        if cooled:
+            dev_payload = dict(dev_payload)
+            dev_payload["aps"] = dict(dev_payload["aps"])
+            dev_payload["aps"].pop("sound", None)
+            dev_payload["aps"]["interruption-level"] = "passive"
+        if has_sound and not demoted and not cooled:
             recent = store.count_sends_since(
                 conn, apns_token=device.apns_token, situation_id=_SOUND_RATE_KEY,
                 since=now - 3600.0,
@@ -646,6 +715,8 @@ async def send_card_mutation(
         )
         conn.commit()
         sent += 1
+        if result.ok:
+            row_devices.append(device.device_id)
         if result.ok and mutation != RESOLVE:
             if is_fallback:
                 fallback_delivered = True
@@ -659,6 +730,14 @@ async def send_card_mutation(
         )
     if fallback_out is not None:
         fallback_out.extend(fallback_sent)
+    if record_out is not None:
+        alert = payload.get("aps", {}).get("alert", {})
+        record_out.update(
+            title=alert.get("title"), body=alert.get("body"),
+            collapse_id=card.card_key, thread_id=payload.get("aps", {}).get("thread-id"),
+            ephemeral=payload.get("ephemeral"),
+            rows=row_devices, deferred=deferred_devices,
+        )
     logger.info(
         "push: card mutation=%s level=%s card_key=%s sound=%s devices=%d",
         mutation, card.level, card.card_key, has_sound, sent,
@@ -695,12 +774,39 @@ async def sweep_urgent_resound(
             continue
         card = apply_urgent_resound(card, now=now)
         payload = payload_for_resound(card, context)
-        await send_card_mutation(
+        record: dict[str, Any] = {}
+        sent = await send_card_mutation(
             conn, transport, devices, card, ESCALATE, payload, now=now,
             subject_kind=context.get("subject_kind", ""),
             place_class=context.get("place_class", ""),
             camera=context.get("camera", ""),
             zone_name=context.get("zone_name", ""),
+            # Without these the upsert blanked the story's label and Live
+            # Activity family on its first re-sound.
+            label=context.get("label", ""),
+            family=context.get("family", ""),
+            record_out=record,
+        )
+        # A re-sound is a delivery of its own: record it in the decisions feed.
+        event_id = card.card_key.rsplit(":", 1)[-1]
+        decision_trace.append(
+            conn, camera=context.get("camera", ""), label=context.get("label", ""),
+            subject=context.get("subject_kind", ""),
+            zones=[context["zone_name"]] if context.get("zone_name") else [],
+            place=context.get("place_class", ""), level=card.level, reasons=["resound"],
+            event_id=event_id, card_key=card.card_key, mutation="resound",
+            zone=context.get("zone_name", ""), sound=True, sent=sent,
+            encounter_id=context.get("encounter_id", ""), kind="resound",
+        )
+        rows = set(record.get("rows") or ())
+        decision_trace.annotate(
+            conn, event_id,
+            delivery={
+                **record,
+                "devices": {
+                    d.device_id: "row" if d.device_id in rows else "nothing" for d in devices
+                },
+            },
         )
         resounded += 1
     return resounded

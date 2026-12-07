@@ -100,9 +100,10 @@ class Card:
     #: When this card last emitted a sound at all (ordinary budget or
     #: re-sound) -- the clock the urgent re-sound timer measures against.
     last_sound_at: float | None = None
-    #: How many urgent re-sounds have fired. Capped at 1 by policy (`"at most
-    #: once"`); kept as a count rather than a bool so a policy change to allow
-    #: more doesn't need a schema change.
+    #: How many urgent re-sounds have fired. Capped by
+    #: `push.delivery_urgent_resound_max` (default 1), one every
+    #: `push.delivery_urgent_resound_s` while the card stays urgent and
+    #: unhandled.
     resound_count: int = 0
     resolved: bool = False
     closed: bool = False  # true after SUPPRESSED or a terminal resolve is acked

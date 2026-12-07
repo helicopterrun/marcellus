@@ -935,6 +935,24 @@ async def get_push_status(request: Request) -> dict[str, Any]:
         # per-zone silence, `push_silences`) -- resolved as always null.
         "paused_until": None,
         "devices": len(devices),
+        # Per-device Glance surface (additive). A device whose push-to-start
+        # token is gone (never sent, or cleared after APNs rejected it) gets
+        # Glance as Notification Center rows instead of a Live Activity; the
+        # app's connection doctor can say so. Never carries a token.
+        "device_states": [
+            {
+                "device_id": d.device_id,
+                "app_version": d.app_version,
+                "la_capable": bool(d.la_capable),
+                "push_to_start_token": bool(d.push_to_start_token),
+                "glance_delivery": (
+                    "live_activity"
+                    if d.can_live_activity and settings.push.delivery_la_enabled
+                    else "row"
+                ),
+            }
+            for d in devices
+        ],
         # Alerts-slice2 §C: in-memory, process-lifetime relay health, updated
         # by `push/transport.py`'s `RelayTransport` on every relay response.
         "relay": RELAY_HEALTH.as_dict(),

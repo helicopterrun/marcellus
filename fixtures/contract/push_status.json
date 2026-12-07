@@ -1,5 +1,6 @@
 {
   "decisions_since_last_sent": 0,
+  "device_states": [],
   "devices": 0,
   "frigate_available": true,
   "last_decision_at": "2026-09-17T17:55:00Z",

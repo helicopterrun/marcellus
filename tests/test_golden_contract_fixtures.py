@@ -631,6 +631,51 @@ def _build_card_push_silent() -> dict[str, Any]:
     )
 
 
+def _build_card_push_resolve() -> dict[str, Any]:
+    """The resolve of a kept Quiet row (ladder v3 §5.2): it replaces the row
+    in place, so it carries the same title, zone, label and thread as the
+    create, the event's final snapshot, a real duration in the body and in
+    `duration_s`/`started_ts`/`ended_ts`, and an explicit `ephemeral`."""
+    from marcellus.push.delivery_wire import _visit_story
+
+    started, ended = SENT_AT - 40.0, SENT_AT
+    card = Card(
+        card_key=CARD_KEY,
+        level="silent",
+        created_at=started,
+        updated_at=ended,
+        state_since_at=started,
+        peak_level="silent",
+        resolved=True,
+        closed=True,
+        kept_row=True,
+    )
+    payload = build_card_payload(
+        card,
+        "resolve",
+        sound=False,
+        subject_kind="package",
+        place_class="doors",
+        label="package",
+        camera=CAMERA,
+        zone_name="front_door",
+        glyph="shippingbox.fill",
+        primary="Package at the front door",
+        secondary=_visit_story(ended - started),
+        event_ts=ended,
+        media=HANDLE,
+        event_id=TRACK_ID,
+        event_label="package",
+        duration_s=ended - started,
+        started_ts=started,
+        ended_ts=ended,
+    )
+    # What `send_card_mutation` adds to every resolve.
+    payload["aps"]["interruption-level"] = "passive"
+    payload["ephemeral"] = False
+    return payload
+
+
 def _build_card_push_test() -> dict[str, Any]:
     """The round-trip test push payload (alerts-slice2 §D), `card_push.json`'s
     sibling -- `mutation: "test"` rather than a real card mutation."""
@@ -2078,6 +2123,7 @@ FIXTURE_BUILDERS: dict[str, Callable[[], dict[str, Any]]] = {
     "capabilities.json": _build_capabilities,
     "card_push.json": _build_card_push,
     "card_push_silent.json": _build_card_push_silent,
+    "card_push_resolve.json": _build_card_push_resolve,
     "card_push_test.json": _build_card_push_test,
     "push_receipts.json": _build_push_receipts,
     "push_device_detail.json": _build_push_device_detail,

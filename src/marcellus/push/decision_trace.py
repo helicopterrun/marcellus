@@ -16,6 +16,8 @@ catches broadly and logs at warning.
 
 from __future__ import annotations
 
+import contextlib
+import json
 import logging
 import sqlite3
 import time
@@ -57,6 +59,15 @@ def _row_to_entry(row: sqlite3.Row) -> dict[str, Any]:
         entry["la_started"] = bool(row["la_started"])
     if row["la_reason"] is not None:
         entry["la_reason"] = row["la_reason"]
+    # What was actually sent. Additive: each key is present only when known.
+    for key in ("title", "body", "collapse_id", "thread_id", "encounter_id", "kind"):
+        if row[key] is not None:
+            entry[key] = row[key]
+    if row["ephemeral"] is not None:
+        entry["ephemeral"] = bool(row["ephemeral"])
+    if row["devices_json"]:
+        with contextlib.suppress(ValueError):
+            entry["devices"] = json.loads(row["devices_json"])
     return entry
 
 
@@ -89,16 +100,20 @@ def append(
     zone: str = "",
     sound: bool = False,
     sent: int = 0,
+    encounter_id: str = "",
+    kind: str = "",
 ) -> dict[str, Any]:
-    """Append a decision entry. Returns the entry for testing convenience, or
-    an empty dict if the write failed -- this must never raise into the push
-    path."""
+    """Append a decision entry. `kind` is the delivery kind (defaults to
+    `mutation`): `resolve` and `resound` rows exist only as kinds. Returns
+    the entry for testing convenience, or an empty dict if the write failed:
+    this must never raise into the push path."""
     try:
         cur = conn.execute(
             "INSERT INTO push_decisions ("
             "ts, camera, label, subject, zones_csv, place, level, reasons_csv, "
-            "event_id, stage, modifiers_csv, card_key, mutation, zone, sound, sent"
-            ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "event_id, stage, modifiers_csv, card_key, mutation, zone, sound, sent, "
+            "encounter_id, kind"
+            ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
                 camera,
@@ -116,6 +131,8 @@ def append(
                 zone,
                 1 if sound else 0,
                 sent,
+                encounter_id or None,
+                kind or mutation or None,
             ),
         )
         rowid = cur.lastrowid
@@ -140,6 +157,8 @@ def annotate(
     sent: int | None = None,
     sound: bool | None = None,
     add_reason: str | None = None,
+    delivery: dict[str, Any] | None = None,
+    encounter_id: str | None = None,
 ) -> None:
     """Patch the newest row for `event_id` with the Live Activity side of the
     decision (one alerts stack: the feed covers the whole stack, not just
@@ -173,6 +192,21 @@ def annotate(
         if sound is not None:
             updates.append("sound = ?")
             params.append(1 if sound else 0)
+        if encounter_id:
+            updates.append("encounter_id = ?")
+            params.append(encounter_id)
+        if delivery:
+            # `delivery.send_card_mutation`'s record of what went out.
+            for key in ("title", "body", "collapse_id", "thread_id"):
+                if delivery.get(key) is not None:
+                    updates.append(f"{key} = ?")
+                    params.append(str(delivery[key]))
+            if delivery.get("ephemeral") is not None:
+                updates.append("ephemeral = ?")
+                params.append(1 if delivery["ephemeral"] else 0)
+            if delivery.get("devices"):
+                updates.append("devices_json = ?")
+                params.append(json.dumps(delivery["devices"], sort_keys=True))
         if add_reason:
             reasons = [r for r in (row["reasons_csv"] or "").split(",") if r]
             if add_reason not in reasons:

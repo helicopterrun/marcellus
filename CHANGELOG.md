@@ -9,6 +9,21 @@ may change behaviour). Numbers are pull requests.
 
 ### Added
 
+- **Decisions feed shows what was sent.** Each `/v1/push/decisions` row can
+  now carry `title`, `body`, `collapse_id`, `thread_id`, `encounter_id`,
+  `kind`, `ephemeral` and `devices` (per device: `row`, `live_activity`,
+  `live_activity_and_row`, `live_activity_then_row`, `row_deferred` or
+  `nothing`). Resolve and urgent re-sound deliveries are recorded as rows of
+  their own (`mutation` `resolve` and `resound`).
+- **`/v1/push/status` lists `device_states`**: per device, whether Glance
+  arrives as a Live Activity or as Notification Center rows (a device that
+  has lost its push-to-start token gets rows).
+- **Resolve rows say what happened.** The resolve push now keeps the row's
+  zone title, label, encounter and Notification Center group, carries a
+  picture of the event's final snapshot, and states a real duration
+  (`left after 40 s`, or `brief visit` under 5 s) where it used to read "left
+  after just now". New optional payload fields on resolve: `duration_s`,
+  `started_ts`, `ended_ts`, and `media`.
 - **Visit class, record-only.** With `encounters.visit_class` turned on,
   each visit that includes a person is labelled resident, car arrival,
   pass-by, crossing, appeared inside or unseen, from how close the person came
@@ -45,6 +60,25 @@ may change behaviour). Numbers are pull requests.
   (comma lists, case-insensitive).
 
 ### Changed
+
+- **Ignore means no delivery.** A worry nudge (approaching, running, night)
+  no longer lifts a person Ignore cell to a Quiet push. The decision row
+  records `nudge_up_ignored` so it still shows in Recent Decisions.
+- **A resolve never creates a Notification Center row.** It goes only to
+  devices that already hold a row for that card, including when a zone
+  override fired. An override to Ignore no longer marks the story as kept.
+- **A returning subject reopens its row.** A new Frigate track on the same
+  camera, for the same kind of subject, within
+  `push.delivery_reentry_window_s` (default 120 s) of a delivered story ending
+  reopens that story's card and updates its row passively, where it used to
+  add a second row. It sounds only if the level rises.
+- **One Urgent banner per story.** A story that rises to Urgent again within
+  `push.delivery_urgent_banner_cooldown_s` (default 120 s) updates its row and
+  Live Activity without a second banner. The urgent re-sound cap
+  `push.delivery_urgent_resound_max` now defaults to 1 (was 5).
+- **Brief Quiet visits do not stay.** A Quiet row whose visit ends within
+  `push.delivery_quiet_brief_resolve_s` (default 20 s) is removed when it
+  ends. Urgent rows are unaffected.
 
 - **Frigate 0.18.2 is verified in production.** It has run on one server
   (build 0.18.2-cfa08c5) for several weeks as of 2026-12-03, with Marcellus in

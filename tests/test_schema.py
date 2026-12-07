@@ -225,6 +225,38 @@ CREATE TABLE IF NOT EXISTS face_pair_labels (
     labeled_at REAL
 );
 """,
+    "push_decisions": """
+CREATE TABLE IF NOT EXISTS push_decisions (
+    ts            TEXT NOT NULL,
+    camera        TEXT NOT NULL,
+    label         TEXT NOT NULL,
+    subject       TEXT NOT NULL,
+    zones_csv     TEXT NOT NULL DEFAULT '',
+    place         TEXT NOT NULL,
+    level         TEXT NOT NULL,
+    reasons_csv   TEXT NOT NULL DEFAULT '',
+    event_id      TEXT NOT NULL,
+    stage         TEXT NOT NULL DEFAULT '',
+    modifiers_csv TEXT NOT NULL DEFAULT '',
+    card_key      TEXT NOT NULL DEFAULT '',
+    mutation      TEXT NOT NULL DEFAULT '',
+    zone          TEXT NOT NULL DEFAULT '',
+    sound         INTEGER NOT NULL DEFAULT 0,
+    sent          INTEGER NOT NULL DEFAULT 0,
+    family        TEXT,
+    la_started    INTEGER,
+    la_reason     TEXT
+);
+""",
+    "push_card_track_aliases": """
+CREATE TABLE IF NOT EXISTS push_card_track_aliases (
+    camera     TEXT NOT NULL,
+    track_id   TEXT NOT NULL,
+    card_key   TEXT NOT NULL,
+    created_at REAL NOT NULL,
+    PRIMARY KEY (camera, track_id)
+);
+""",
 }
 
 

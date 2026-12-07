@@ -365,7 +365,7 @@ def get_card_context(conn: sqlite3.Connection, card_key: str) -> dict[str, str] 
     deduplication")."""
     row = conn.execute(
         "SELECT subject_kind, place_class, camera, zone_name, label, family, "
-        "encounter_id, cameras_path_json FROM push_cards WHERE card_key = ?",
+        "encounter_id, cameras_path_json, media_handle FROM push_cards WHERE card_key = ?",
         (card_key,),
     ).fetchone()
     return dict(row) if row is not None else None
@@ -509,16 +509,73 @@ def get_track_alias(conn: sqlite3.Connection, camera: str, track_id: str) -> str
 
 
 def set_track_alias(
-    conn: sqlite3.Connection, camera: str, track_id: str, card_key: str, now: float
+    conn: sqlite3.Connection, camera: str, track_id: str, card_key: str, now: float,
+    *, drives: bool = False,
 ) -> None:
+    """Route `(camera, track_id)` onto `card_key`. `drives`: this track
+    reopened the card after its founding track ended, so the card now lives
+    and dies with this track (`track_alias_drives`)."""
     conn.execute(
-        "INSERT INTO push_card_track_aliases (camera, track_id, card_key, created_at) "
-        "VALUES (?, ?, ?, ?) "
+        "INSERT INTO push_card_track_aliases (camera, track_id, card_key, created_at, drives) "
+        "VALUES (?, ?, ?, ?, ?) "
         "ON CONFLICT(camera, track_id) DO UPDATE SET "
-        "card_key=excluded.card_key, created_at=excluded.created_at",
-        (camera, track_id, card_key, now),
+        "card_key=excluded.card_key, created_at=excluded.created_at, drives=excluded.drives",
+        (camera, track_id, card_key, now, int(drives)),
     )
     conn.commit()
+
+
+def track_alias_drives(conn: sqlite3.Connection, camera: str, track_id: str) -> bool:
+    """Whether this aliased track is the one keeping its card open."""
+    row = conn.execute(
+        "SELECT drives FROM push_card_track_aliases WHERE camera = ? AND track_id = ?",
+        (camera, track_id),
+    ).fetchone()
+    return bool(row["drives"]) if row is not None else False
+
+
+def has_driving_alias(conn: sqlite3.Connection, card_key: str) -> bool:
+    """Whether any other track still drives `card_key`."""
+    row = conn.execute(
+        "SELECT 1 FROM push_card_track_aliases WHERE card_key = ? AND drives = 1 LIMIT 1",
+        (card_key,),
+    ).fetchone()
+    return row is not None
+
+
+def find_reentry_candidate(
+    conn: sqlite3.Connection,
+    *,
+    camera: str,
+    subject_kind: str,
+    exclude_key: str,
+    now: float,
+    window_s: float,
+) -> str | None:
+    """The most recently *resolved* card for this camera and subject whose
+    last activity was within `window_s`, for a brand-new track to reopen
+    instead of minting a second Notification Center row.
+
+    Frigate splits one visit into several tracks (a person steps behind a
+    car and comes back as a new id), and each track used to be its own card.
+    A card that is still open is never a candidate: a second track beside a
+    live one is more likely a second subject, which the Live Activity counts
+    as its own story.
+    Only a story that reached a delivered level is a candidate (`peak_level`
+    above `log`): an Ignore card has no row to reuse, and reusing it would
+    hide later decisions from Recent Decisions. Muted (suppressed) cards and
+    system cards never match."""
+    if window_s <= 0 or not camera or not subject_kind or subject_kind == "system":
+        return None
+    row = conn.execute(
+        "SELECT card_key FROM push_cards "
+        "WHERE camera = ? AND subject_kind = ? AND card_key != ? "
+        "AND resolved = 1 AND closed = 1 "
+        "AND updated_at >= ? AND peak_level != 'log' AND level != 'suppressed' "
+        "ORDER BY updated_at DESC LIMIT 1",
+        (camera, subject_kind, exclude_key, now - window_s),
+    ).fetchone()
+    return cast(str, row["card_key"]) if row is not None else None
 
 
 def delete_track_alias(conn: sqlite3.Connection, camera: str, track_id: str) -> None:

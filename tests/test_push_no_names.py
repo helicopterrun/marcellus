@@ -129,11 +129,9 @@ async def test_named_person_never_reaches_device_payloads(sidecar_db_path: Path)
     for card in cards:
         assert card["event_id"] == "trk1", card
         assert not identity_keys & set(card), card
-        if card.get("mutation") != "resolve":
-            assert card["label"] == "person", card
-        else:
-            # The resolve call above carried no label: absent, never guessed.
-            assert "label" not in card, card
+        # The Frigate label, never a name. The resolve call above carried no
+        # label of its own, so it reports the one stored on the card.
+        assert card["label"] == "person", card
 
 
 def test_situation_pushes_carry_no_identity() -> None:

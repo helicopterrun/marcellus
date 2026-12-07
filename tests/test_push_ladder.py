@@ -94,12 +94,20 @@ class TestExplainedModifiers:
         assert "reclass_dangerous_animal" in result.modifiers
 
     def test_nudge_up(self):
-        # stranger/street is Ignore (log): a worry nudge lifts it one step.
+        # vehicle/yard is Quiet (silent): a worry nudge lifts it one step.
+        result = evaluate_ladder_explained(
+            Snapshot(subject="vehicle", place="yard", nobody_home=True, night=True)
+        )
+        assert "nudge_up" in result.modifiers
+        assert result.level == "quiet"
+
+    def test_nudge_up_never_lifts_an_ignore_cell(self):
+        # stranger/street is Ignore (log): the nudge is recorded, not applied.
         result = evaluate_ladder_explained(
             Snapshot(subject="stranger", place="street", nobody_home=True, night=True)
         )
-        assert "nudge_up" in result.modifiers
-        assert result.level == "silent"
+        assert result.modifiers == ("nudge_up_ignored",)
+        assert result.level == "log"
 
     def test_nudge_up_never_reaches_urgent(self):
         # v3 ceiling: behaviour alone takes a story to Glance (quiet) at most,
