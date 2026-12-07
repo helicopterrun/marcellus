@@ -829,10 +829,9 @@ def _resolve_card_for_track(
                     )
 
     # Re-entry: a brand-new track on a camera whose last story for this
-    # subject was active moments ago is the same visit under a new Frigate
-    # id. Reuse that card -- reopening it if it had resolved -- so the visit
-    # keeps one row. The caller sees a live card, so the mutation is an
-    # enrich (passive) unless the level actually changed.
+    # subject resolved moments ago is the same visit under a new Frigate id.
+    # Reopen that card so the visit keeps one row. The caller sees a live
+    # card, so the mutation is an enrich (passive) unless the level changed.
     if existing is None and reentry_window_s > 0:
         reentry_key = card_store.find_reentry_candidate(
             conn, camera=camera, subject_kind=subject_kind, exclude_key=natural_key,
@@ -840,20 +839,17 @@ def _resolve_card_for_track(
         )
         prior = card_store.get_card(conn, reentry_key) if reentry_key else None
         if prior is not None and reentry_key is not None:
-            # A reopened card's founding track is gone: this track now keeps
-            # it open, and its end resolves it.
-            reopened = prior.closed or prior.resolved
-            card_store.set_track_alias(
-                conn, camera, track_id, reentry_key, now, drives=reopened,
-            )
-            STATS.incr("push.reentry.reopened" if reopened else "push.reentry.joined")
+            # The reopened card's founding track is gone: this track now
+            # keeps it open, and its end resolves it (`drives`).
+            card_store.set_track_alias(conn, camera, track_id, reentry_key, now, drives=True)
+            STATS.incr("push.reentry.reopened")
             logger.info(
-                "push: re-entry %s card=%s for %s/%s",
-                "reopens" if reopened else "joins", reentry_key, camera, track_id,
+                "push: re-entry reopens card=%s for %s/%s", reentry_key, camera, track_id,
             )
-            if reopened:
-                prior = replace(prior, resolved=False, closed=False)
-            return reentry_key, prior, camera, False, False
+            return (
+                reentry_key, replace(prior, resolved=False, closed=False), camera,
+                False, False,
+            )
 
     neighbor_cameras = policy_settings.camera_neighbor_set(camera)
     if existing is None and (zone_name or neighbor_cameras):

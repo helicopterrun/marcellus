@@ -27,7 +27,9 @@ def _device(la: bool = False) -> Device:
 
 def _apply() -> None:
     settings = policy_settings.default_settings()
-    settings["zone_classes"] = {"garden": "yard", "pool": "off_limits", "road": "street"}
+    settings["zone_classes"] = {
+        "garden": "yard", "lawn": "yard", "pool": "off_limits", "road": "street",
+    }
     policy_settings.apply_settings(settings)
 
 
@@ -97,20 +99,15 @@ async def test_a_new_track_reopens_the_resolved_card(sidecar_db_path: Path) -> N
 
 
 @pytest.mark.asyncio
-async def test_a_new_track_joins_an_open_card_without_closing_it(sidecar_db_path: Path) -> None:
+async def test_a_second_track_beside_a_live_one_is_its_own_story(sidecar_db_path: Path) -> None:
+    """Only a resolved card is reopened: a new track while the first is still
+    there is more likely a second subject."""
     _apply()
     run = _Run(sidecar_db_path)
     try:
-        await run.see(_event("trkA"), 0)
-        await run.see(_event("trkB"), 20)
-        key = "yard-cam:animal:trkA"
-        assert run.rows() == [(key, 0, 0)]
-        # The joiner leaving does not end the founding track's story...
-        assert await run.gone("trkB", 30) == 0
-        assert run.rows() == [(key, 0, 0)]
-        # ...the founder leaving does.
-        assert await run.gone("trkA", 40) == 1
-        assert run.rows() == [(key, 1, 1)]
+        await run.see(_event("trkA", zone="garden"), 0)
+        await run.see(_event("trkB", zone="lawn"), 20)
+        assert [r[0] for r in run.rows()] == ["yard-cam:animal:trkA", "yard-cam:animal:trkB"]
     finally:
         run.conn.close()
 

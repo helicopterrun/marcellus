@@ -233,7 +233,7 @@ The `push:` config section:
 | `delivery_urgent_resound_enabled` | `true` | Lets an unhandled urgent card re-alert once after `delivery_urgent_resound_s`. |
 | `delivery_urgent_resound_s` | `120.0` | How long, in seconds, an unhandled urgent card waits since its last sound before it may re-alert. |
 | `delivery_urgent_resound_max` | `5` | Cap on the number of times a single card may re-sound. |
-| `delivery_reentry_window_s` | `120.0` | A new track on the same camera for the same kind of subject within this many seconds of a story's last activity updates that story's row instead of adding a new one. `0` turns this off. |
+| `delivery_reentry_window_s` | `120.0` | A new track on the same camera for the same kind of subject within this many seconds of a story ending reopens that story's row instead of adding a new one. `0` turns this off. |
 | `delivery_quiet_brief_resolve_s` | `20.0` | A Quiet row whose visit ends within this many seconds is removed from Notification Center when the visit ends. `0` keeps every Quiet row. Urgent rows are never removed. |
 | `delivery_resound_sweep_interval_s` | `15.0` | How often, in seconds, the urgent re-sound sweep runs. |
 

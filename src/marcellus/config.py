@@ -1474,9 +1474,9 @@ class PushSection(BaseModel):
     # instead of kept. 0 keeps every Quiet row. Urgent rows are never removed.
     delivery_quiet_brief_resolve_s: float = 20.0
     # A new Frigate track on the same camera, for the same kind of subject,
-    # within this many seconds of a delivered story's last activity reuses
-    # that story's card (reopening it if it had resolved) instead of adding a
-    # second Notification Center row. 0 turns re-entry coalescing off.
+    # within this many seconds of a delivered story ending reopens that
+    # story's card instead of adding a second Notification Center row.
+    # 0 turns re-entry coalescing off.
     delivery_reentry_window_s: float = 120.0
     # How often the urgent re-sound sweep runs. Only ever emits the one
     # re-sound a card is owed -- not a keep-alive.

@@ -552,12 +552,15 @@ def find_reentry_candidate(
     now: float,
     window_s: float,
 ) -> str | None:
-    """The most recently active card for this camera and subject whose last
-    activity was within `window_s` -- open *or resolved* -- for a brand-new
-    track to reuse instead of minting a second Notification Center row.
+    """The most recently *resolved* card for this camera and subject whose
+    last activity was within `window_s`, for a brand-new track to reopen
+    instead of minting a second Notification Center row.
 
     Frigate splits one visit into several tracks (a person steps behind a
     car and comes back as a new id), and each track used to be its own card.
+    A card that is still open is never a candidate: a second track beside a
+    live one is more likely a second subject, which the Live Activity counts
+    as its own story.
     Only a story that reached a delivered level is a candidate (`peak_level`
     above `log`): an Ignore card has no row to reuse, and reusing it would
     hide later decisions from Recent Decisions. Muted (suppressed) cards and
@@ -567,6 +570,7 @@ def find_reentry_candidate(
     row = conn.execute(
         "SELECT card_key FROM push_cards "
         "WHERE camera = ? AND subject_kind = ? AND card_key != ? "
+        "AND resolved = 1 AND closed = 1 "
         "AND updated_at >= ? AND peak_level != 'log' AND level != 'suppressed' "
         "ORDER BY updated_at DESC LIMIT 1",
         (camera, subject_kind, exclude_key, now - window_s),

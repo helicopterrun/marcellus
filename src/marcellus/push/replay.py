@@ -14,7 +14,7 @@ import logging
 import re
 import time
 import uuid
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -669,9 +669,16 @@ async def dry_run_scenario(
     *,
     speed: float = 1.0,
     camera: str = "doorbell",
+    sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
 ) -> list[dict[str, Any]]:
     """Run the scenario through the real card pipeline in-process with
-    LogTransport, returning a decision log for each step."""
+    LogTransport, returning a decision log for each step.
+
+    Each step also lists every card push it sent (`sends`: collapse id,
+    mutation, level, title, body, thread id, interruption level, sound,
+    `ephemeral`), which is what a row count is built from. `sleep` is the
+    wait between messages: a test passes one that advances a fake clock
+    (with `time.time` patched to read it) so the run is deterministic."""
     import tempfile
 
     from marcellus import db
@@ -702,7 +709,7 @@ async def dry_run_scenario(
         for i, msg in enumerate(messages):
             delay = msg["delay_s"] / speed
             if delay > 0:
-                await asyncio.sleep(delay)
+                await sleep(delay)
             stamp_now(
                 msg["payload"], start_time=start_time, clock=time.time,
                 capture_base=msg.get("capture_base"),
@@ -729,6 +736,25 @@ async def dry_run_scenario(
                 "type": payload["type"],
             }
 
+            step_decision["sends"] = [
+                {
+                    "collapse_id": s.get("collapse_id", ""),
+                    "mutation": s["payload"].get("mutation", ""),
+                    "level": s["payload"].get("level", ""),
+                    "title": s["payload"].get("aps", {}).get("alert", {}).get("title", ""),
+                    "body": s["payload"].get("aps", {}).get("alert", {}).get("body", ""),
+                    "thread_id": s["payload"].get("aps", {}).get("thread-id", ""),
+                    "interruption_level": s["payload"].get("aps", {}).get(
+                        "interruption-level", ""
+                    ),
+                    "sounded": "sound" in s["payload"].get("aps", {}),
+                    **(
+                        {"ephemeral": s["payload"]["ephemeral"]}
+                        if "ephemeral" in s["payload"] else {}
+                    ),
+                }
+                for s in card_sends
+            ]
             if card_sends:
                 p = card_sends[0]["payload"]
                 step_decision["mutation"] = p.get("mutation", "")
