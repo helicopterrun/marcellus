@@ -1,0 +1,179 @@
+{
+  "id": "card-car-arrives-and-parks",
+  "camera": "driveway-cam",
+  "label": "car",
+  "policy": {
+    "zone_classes": {
+      "parking_area": "yard",
+      "alley": "street"
+    }
+  },
+  "description": "A car drives in and parks: one Quiet row as soon as it has moved a tenth of the frame, and when its track is later dropped where it stands the row closes with 'tracked for', not 'left after'.",
+  "steps": [
+    {
+      "type": "new",
+      "delay_s": 0,
+      "topic": "frigate/events",
+      "zones": [
+        "parking_area"
+      ],
+      "path": [
+        [
+          0.03,
+          0.9
+        ]
+      ],
+      "stationary": false
+    },
+    {
+      "type": "new",
+      "delay_s": 0.5,
+      "topic": "frigate/reviews",
+      "zones": [
+        "parking_area"
+      ],
+      "severity": "detection"
+    },
+    {
+      "type": "update",
+      "delay_s": 0.5,
+      "topic": "frigate/events",
+      "zones": [
+        "parking_area"
+      ],
+      "path": [
+        [
+          0.03,
+          0.9
+        ],
+        [
+          0.3,
+          0.75
+        ]
+      ],
+      "stationary": false
+    },
+    {
+      "type": "update",
+      "delay_s": 1,
+      "topic": "frigate/events",
+      "zones": [
+        "parking_area"
+      ],
+      "path": [
+        [
+          0.03,
+          0.9
+        ],
+        [
+          0.3,
+          0.75
+        ],
+        [
+          0.55,
+          0.6
+        ]
+      ],
+      "stationary": false
+    },
+    {
+      "type": "update",
+      "delay_s": 1,
+      "topic": "frigate/events",
+      "zones": [
+        "parking_area"
+      ],
+      "path": [
+        [
+          0.03,
+          0.9
+        ],
+        [
+          0.3,
+          0.75
+        ],
+        [
+          0.55,
+          0.6
+        ],
+        [
+          0.72,
+          0.51
+        ]
+      ],
+      "stationary": false
+    },
+    {
+      "type": "update",
+      "delay_s": 3,
+      "topic": "frigate/reviews",
+      "zones": [
+        "parking_area"
+      ],
+      "severity": "detection"
+    },
+    {
+      "type": "update",
+      "delay_s": 10,
+      "topic": "frigate/events",
+      "zones": [
+        "parking_area"
+      ],
+      "path": [
+        [
+          0.03,
+          0.9
+        ],
+        [
+          0.3,
+          0.75
+        ],
+        [
+          0.55,
+          0.6
+        ],
+        [
+          0.72,
+          0.51
+        ]
+      ],
+      "stationary": true
+    },
+    {
+      "type": "end",
+      "delay_s": 5,
+      "topic": "frigate/reviews",
+      "zones": [
+        "parking_area"
+      ],
+      "severity": "detection"
+    },
+    {
+      "type": "end",
+      "delay_s": 600,
+      "topic": "frigate/events",
+      "zones": [
+        "parking_area"
+      ],
+      "path": [
+        [
+          0.03,
+          0.9
+        ],
+        [
+          0.3,
+          0.75
+        ],
+        [
+          0.55,
+          0.6
+        ],
+        [
+          0.72,
+          0.51
+        ]
+      ],
+      "stationary": true
+    }
+  ]
+}

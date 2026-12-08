@@ -61,6 +61,7 @@ Every routing decision is logged (`GET /v1/push/decisions`) with a `stage`
 | `safety` | Safety exception: always urgent |
 | `zone_override` | Your rule for {subject} in {zone} |
 | `off_cell` | {subject} in {place} is set to Ignore |
+| `stationary_vehicle` | Vehicle has not moved: nothing sent until it does |
 | `table` | {subject} in {place} is set to {level} |
 | `nudge_up` | raised one step (nobody home / night / approaching …) |
 | `nudge_down` | lowered one step (known / leaving …) |
@@ -242,6 +243,9 @@ The `push:` config section:
 | `delivery_urgent_banner_cooldown_s` | `120.0` | At most one Urgent banner per story per device in this many seconds; a repeat inside it updates the row and Live Activity without alerting. `0` turns this off. |
 | `delivery_reentry_window_s` | `120.0` | A new track on the same camera for the same kind of subject within this many seconds of a story ending reopens that story's row instead of adding a new one. `0` turns this off. |
 | `delivery_visit_reopen_max_s` | `900.0` | With `encounter_merge` on, a visit's row can be reopened by a new sighting in the same encounter for this many seconds after it resolved. `0` never reopens. |
+| `delivery_vehicle_hold_stationary` | `true` | A vehicle gets no notification until it has moved. A parked car that the detector starts tracking again where it stands creates nothing; if it later drives off, the notification is created then. Recent Decisions lists each held vehicle as suppressed, with the reason `stationary_vehicle`. |
+| `delivery_vehicle_min_move_frac` | `0.1` | How far a vehicle must move to count as moving, as a fraction of the frame: the larger of its sideways and up-down shift since it last stood still. |
+| `delivery_vehicle_edge_frac` | `0.05` | A vehicle whose track ends this close to the edge of the frame, as a fraction of the frame, is described as having left. One that is lost where it stands is described as "tracked for" the time instead. |
 | `delivery_quiet_brief_resolve_s` | `20.0` | A Quiet row whose visit ends within this many seconds is removed from Notification Center when the visit ends. `0` keeps every Quiet row. Urgent rows are never removed. |
 | `delivery_resound_sweep_interval_s` | `15.0` | How often, in seconds, the urgent re-sound sweep runs. |
 

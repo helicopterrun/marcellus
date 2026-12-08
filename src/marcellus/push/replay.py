@@ -485,9 +485,17 @@ def build_messages(
                 "entered_zones": zones,
                 "start_time": None,
                 "end_time": None,
-                "stationary": False,
+                "stationary": bool(step.get("stationary", False)),
                 "sub_label": step.get("sub_labels", [None])[0] if step.get("sub_labels") else None,
             }
+            # Optional `path`: the box's bottom-centre positions so far, as
+            # [x, y] fractions of the frame. Without it the track has no
+            # positions, as every scenario written before it had.
+            if step.get("path"):
+                after["path_data"] = [
+                    [[float(x), float(y)], float(n)]
+                    for n, (x, y) in enumerate(step["path"])
+                ]
             payload = {
                 "type": msg_type,
                 "before": prev_event_after.get(key) or after,

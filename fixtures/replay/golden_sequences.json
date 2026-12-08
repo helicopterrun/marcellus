@@ -144,6 +144,66 @@
       }
     ]
   },
+  "cap-parked-car-redetected": {
+    "rows": [],
+    "sequence": []
+  },
+  "card-car-arrives-and-parks": {
+    "rows": [
+      "driveway-cam:vehicle:replay-card-car-arrives-and-parks-golden-t1"
+    ],
+    "sequence": [
+      {
+        "sends": [
+          {
+            "body": "Driveway-Cam camera",
+            "collapse_id": "driveway-cam:vehicle:replay-card-car-arrives-and-parks-golden-t1",
+            "interruption_level": "passive",
+            "level": "silent",
+            "mutation": "create",
+            "sounded": false,
+            "thread_id": "driveway-cam",
+            "title": "Vehicle near Parking Area"
+          }
+        ],
+        "step": 3,
+        "type": "update"
+      },
+      {
+        "sends": [
+          {
+            "body": "Driveway-Cam camera \u00b7 5 s",
+            "collapse_id": "driveway-cam:vehicle:replay-card-car-arrives-and-parks-golden-t1",
+            "interruption_level": "passive",
+            "level": "silent",
+            "mutation": "enrich",
+            "sounded": false,
+            "thread_id": "driveway-cam",
+            "title": "Vehicle near Parking Area"
+          }
+        ],
+        "step": 6,
+        "type": "update"
+      },
+      {
+        "sends": [
+          {
+            "body": "tracked for 10 min \u00b7 Driveway-Cam camera",
+            "collapse_id": "driveway-cam:vehicle:replay-card-car-arrives-and-parks-golden-t1",
+            "ephemeral": false,
+            "interruption_level": "passive",
+            "level": "silent",
+            "mutation": "resolve",
+            "sounded": false,
+            "thread_id": "driveway-cam",
+            "title": "Vehicle near Parking Area"
+          }
+        ],
+        "step": 9,
+        "type": "end"
+      }
+    ]
+  },
   "card-charger-brush-past": {
     "rows": [
       "stairway-wide:person:replay-card-charger-brush-past-golden-t1"
@@ -483,6 +543,44 @@
         "la_alert": false,
         "sends": [],
         "step": 3,
+        "type": "end"
+      }
+    ]
+  },
+  "card-parked-car-drives-off": {
+    "rows": [],
+    "sequence": [
+      {
+        "sends": [
+          {
+            "body": "Driveway-Cam camera",
+            "collapse_id": "driveway-cam:vehicle:replay-card-parked-car-drives-off-golden-t1",
+            "interruption_level": "passive",
+            "level": "silent",
+            "mutation": "create",
+            "sounded": false,
+            "thread_id": "driveway-cam",
+            "title": "Vehicle near Parking Area"
+          }
+        ],
+        "step": 5,
+        "type": "update"
+      },
+      {
+        "sends": [
+          {
+            "body": "left after 5 s \u00b7 Driveway-Cam camera",
+            "collapse_id": "driveway-cam:vehicle:replay-card-parked-car-drives-off-golden-t1",
+            "ephemeral": true,
+            "interruption_level": "passive",
+            "level": "silent",
+            "mutation": "resolve",
+            "sounded": false,
+            "thread_id": "driveway-cam",
+            "title": "Vehicle near Parking Area"
+          }
+        ],
+        "step": 8,
         "type": "end"
       }
     ]

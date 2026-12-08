@@ -21,7 +21,7 @@ import logging
 import sqlite3
 import time
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 import httpx
@@ -206,6 +206,7 @@ class PushEngine:
         self.tracks.clear()
         self._sub_labels.clear()
         self._last_zones.clear()
+        delivery_wire.forget_held_vehicles()
 
     def _live_devices(self, devices: list[Device]) -> list[Device]:
         """`devices`, minus any whose Live Activity `sweep_activities` is
@@ -259,6 +260,17 @@ class PushEngine:
             average_estimated_speed=obj.average_estimated_speed,
             stationary=obj.stationary, label=obj.label,
         )
+        # A vehicle whose card was held for not moving has now moved: create
+        # the card from the event that was held (`handle_delivery_event`).
+        if self.push_config is not None and self.push_config.delivery_enabled:
+            _state = self.tracks.get(obj.camera, obj.track_id)
+            held = delivery_wire.take_moved_vehicle(
+                obj.camera, obj.track_id,
+                _state.moved_frac if _state is not None else 0.0, self.push_config,
+            )
+            if held is not None:
+                self._zones_now[key] = tuple(obj.current_zones or ())
+                await self.handle_event(replace(held, msg_type="update"), replay=True)
         # Zone-transition escalation (delivery_wire.handle_zone_transition):
         # reviews go quiet on stationary objects, so a loiter drifting into
         # hotter ground re-routes from the event stream instead. Fires only
@@ -311,8 +323,10 @@ class PushEngine:
             return 0
         return await self.handle_event(event)
 
-    async def handle_event(self, event: ReviewEvent) -> int:
-        if self.on_review is not None:
+    async def handle_event(self, event: ReviewEvent, *, replay: bool = False) -> int:
+        """`replay` re-runs delivery for an event already seen once (a held
+        vehicle that has now moved); the review observers are not told twice."""
+        if self.on_review is not None and not replay:
             try:
                 self.on_review(event)
             except Exception:
@@ -549,6 +563,12 @@ class PushEngine:
         """The zones this track occupies now, `()` if it has left them all,
         or None when the object stream has not reported it (yet)."""
         return self._zones_now.get((camera, track_id))
+
+    def left_its_zones(self, camera: str, track_id: str) -> bool:
+        """True when the track was last reported outside every zone, having
+        been inside one before."""
+        key = (camera, track_id)
+        return bool(self._last_zones.get(key)) and self._zones_now.get(key) == ()
 
     async def prewarm_thumbnail(self, handle: str, *, camera: str, event_id: str) -> bool:
         """Fetch, shrink, and park the snapshot under `handle` (plan §4 lever 1).

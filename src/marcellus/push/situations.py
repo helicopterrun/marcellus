@@ -304,6 +304,13 @@ class TrackState:
     velocity_angle: float | None = None
     average_estimated_speed: float | None = None
     stationary: bool = False
+    #: Movement since the object last stood still, as a fraction of the frame
+    #: (the larger of the horizontal and vertical shift of the box's
+    #: bottom-centre from `move_anchor`). Zeroed every time Frigate reports
+    #: the object stationary, so a car that drove in hours ago and has been
+    #: parked since reads 0, not the length of its arrival.
+    move_anchor: tuple[float, float] | None = None
+    moved_frac: float = 0.0
     #: Frigate's object label ("person", "car", ...) — kept so the live map
     #: can color/filter fused positions without re-parsing MQTT.
     label: str | None = None
@@ -405,6 +412,20 @@ class TrackStore:
         state.last_update_at = now
         if path_data:
             state.path_data = list(path_data)
+            if state.move_anchor is None:
+                # First sighting: measure the whole path Frigate has kept.
+                state.move_anchor = (path_data[0][0], path_data[0][1])
+                points = path_data
+            else:
+                points = path_data[-1:]
+            ax, ay = state.move_anchor
+            state.moved_frac = max(
+                state.moved_frac,
+                max(max(abs(pt[0] - ax), abs(pt[1] - ay)) for pt in points),
+            )
+            if stationary:
+                state.move_anchor = (path_data[-1][0], path_data[-1][1])
+                state.moved_frac = 0.0
         state.velocity_angle = velocity_angle
         state.average_estimated_speed = average_estimated_speed
         state.stationary = stationary
