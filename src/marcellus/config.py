@@ -1498,6 +1498,16 @@ class PushSection(BaseModel):
     # encounter. The encounter decides whether it is the same visit; this
     # only caps how old a row may be brought back. 0 = never reopen.
     delivery_visit_reopen_max_s: float = 900.0
+    # A vehicle gets no card until its track has moved: one Frigate starts
+    # tracking where it is already parked, and that never moves, creates no
+    # card, Live Activity or row. The card is created the moment it moves.
+    delivery_vehicle_hold_stationary: bool = True
+    # How far a vehicle must move to count, as a fraction of the frame (the
+    # larger of its horizontal and vertical shift since it last stood still).
+    delivery_vehicle_min_move_frac: float = Field(default=0.1, ge=0.0, le=1.0)
+    # A vehicle whose track ends within this fraction of the frame from an
+    # edge is taken to have driven out of view ("left after ...").
+    delivery_vehicle_edge_frac: float = Field(default=0.05, ge=0.0, le=0.5)
     # How often the urgent re-sound sweep runs. Only ever emits the one
     # re-sound a card is owed -- not a keep-alive.
     delivery_resound_sweep_interval_s: float = 15.0

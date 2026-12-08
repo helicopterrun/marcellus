@@ -1,0 +1,153 @@
+{
+  "id": "card-parked-car-drives-off",
+  "camera": "driveway-cam",
+  "label": "car",
+  "policy": {
+    "zone_classes": {
+      "parking_area": "yard",
+      "alley": "street"
+    }
+  },
+  "description": "A car parked since before tracking began: no card while it stands still (the decision is recorded as suppressed, reason stationary_vehicle), then one Quiet row at the moment it pulls out, closed with a 'left after' once it has driven out of frame.",
+  "steps": [
+    {
+      "type": "new",
+      "delay_s": 0,
+      "topic": "frigate/events",
+      "zones": [
+        "parking_area"
+      ],
+      "path": [
+        [
+          0.72,
+          0.51
+        ]
+      ],
+      "stationary": false
+    },
+    {
+      "type": "new",
+      "delay_s": 1,
+      "topic": "frigate/reviews",
+      "zones": [
+        "parking_area"
+      ],
+      "severity": "detection"
+    },
+    {
+      "type": "update",
+      "delay_s": 10,
+      "topic": "frigate/events",
+      "zones": [
+        "parking_area"
+      ],
+      "path": [
+        [
+          0.72,
+          0.51
+        ]
+      ],
+      "stationary": true
+    },
+    {
+      "type": "end",
+      "delay_s": 20,
+      "topic": "frigate/reviews",
+      "zones": [
+        "parking_area"
+      ],
+      "severity": "detection"
+    },
+    {
+      "type": "update",
+      "delay_s": 300,
+      "topic": "frigate/events",
+      "zones": [
+        "parking_area"
+      ],
+      "path": [
+        [
+          0.72,
+          0.51
+        ],
+        [
+          0.6,
+          0.6
+        ]
+      ],
+      "stationary": false
+    },
+    {
+      "type": "update",
+      "delay_s": 2,
+      "topic": "frigate/events",
+      "zones": [
+        "parking_area"
+      ],
+      "path": [
+        [
+          0.72,
+          0.51
+        ],
+        [
+          0.6,
+          0.6
+        ],
+        [
+          0.3,
+          0.8
+        ]
+      ],
+      "stationary": false
+    },
+    {
+      "type": "update",
+      "delay_s": 2,
+      "topic": "frigate/events",
+      "zones": [],
+      "path": [
+        [
+          0.72,
+          0.51
+        ],
+        [
+          0.6,
+          0.6
+        ],
+        [
+          0.3,
+          0.8
+        ],
+        [
+          0.02,
+          0.9
+        ]
+      ],
+      "stationary": false
+    },
+    {
+      "type": "end",
+      "delay_s": 1,
+      "topic": "frigate/events",
+      "zones": [],
+      "path": [
+        [
+          0.72,
+          0.51
+        ],
+        [
+          0.6,
+          0.6
+        ],
+        [
+          0.3,
+          0.8
+        ],
+        [
+          0.02,
+          0.9
+        ]
+      ]
+    }
+  ]
+}

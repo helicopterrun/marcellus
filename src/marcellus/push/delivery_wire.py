@@ -318,6 +318,75 @@ def _visit_story(duration_s: float | None) -> str:
     return f"left after {s // 3600} hr {(s % 3600) // 60} min"
 
 
+def _presence_story(duration_s: float | None) -> str:
+    """Resolve body for a subject that was lost where it stood: the tracking
+    ended, nothing is known to have left."""
+    if duration_s is None or duration_s < _BRIEF_VISIT_S:
+        return "brief sighting"
+    return f"tracked for {_visit_story(duration_s).removeprefix('left after ')}"
+
+
+#: Vehicle tracks whose card is being held because they have not moved,
+#: each with the last review-shaped event that would have created it.
+_held_vehicles: dict[tuple[str, str], ReviewEvent] = {}
+_HELD_VEHICLES_MAX = 500
+
+
+def _vehicle_unmoved(
+    engine: PushEngine | None, camera: str, track_id: str, min_frac: float,
+) -> bool:
+    """True when the object stream has positions for this track and they
+    show no movement since it last stood still. Unknown tracks (nothing on
+    `frigate/events` yet) are never held: there would be no later signal to
+    release them on."""
+    if engine is None:
+        return False
+    state = engine.tracks.get(camera, track_id)
+    if state is None or not state.path_data:
+        return False
+    return state.moved_frac < min_frac
+
+
+def take_moved_vehicle(
+    camera: str, track_id: str, moved_frac: float, config: PushSection,
+) -> ReviewEvent | None:
+    """The held event for a vehicle track that has just shown movement, or
+    None. Called from the object stream on every update."""
+    key = (camera, track_id)
+    if key not in _held_vehicles or moved_frac < config.delivery_vehicle_min_move_frac:
+        return None
+    return _held_vehicles.pop(key)
+
+
+def forget_held_vehicles() -> None:
+    """Frigate restarted (track ids reissued): nothing held is still valid."""
+    _held_vehicles.clear()
+
+
+def _vehicle_departed(
+    engine: PushEngine | None, camera: str, track_id: str, config: PushSection,
+) -> bool:
+    """Did this vehicle leave, or was its track just lost where it stood?
+    Left: its last position is at a frame edge, it is outside every zone it
+    had been in, or it was still moving when the track ended. Unknown reads
+    as left, the wording every resolve had before."""
+    if engine is None:
+        return True
+    state = engine.tracks.get(camera, track_id)
+    if state is None or not state.path_data:
+        return True
+    x, y = state.path_data[-1][0], state.path_data[-1][1]
+    edge = config.delivery_vehicle_edge_frac
+    if min(x, y) <= edge or max(x, y) >= 1.0 - edge:
+        return True
+    if engine.left_its_zones(camera, track_id):
+        return True
+    return (
+        not state.stationary
+        and state.moved_frac >= config.delivery_vehicle_min_move_frac
+    )
+
+
 def _visit_started(track_id: str, created_at: float) -> float:
     """When the visit began: Frigate's own start for the track (the epoch a
     track id leads with) when it is sane, else the card's creation. The card
@@ -1915,6 +1984,63 @@ async def handle_delivery_event(
     if moving_fast:
         trace_reasons.append("running")
 
+    # A vehicle that has not moved gets no card (a parked car the detector
+    # picked up again is not an arrival). The event is kept so the object
+    # stream can create the card the moment the vehicle does move.
+    if (
+        subject_kind == "vehicle"
+        and config.delivery_vehicle_hold_stationary
+        and (snapshot.subject, snapshot.place) not in _lp.OFF_CELLS
+    ):
+        moving: list[str] = []
+        for track_id in track_ids:
+            held_key = (event.camera, track_id)
+            natural_key = build_card_key(
+                camera=event.camera, subject_kind=subject_kind, subject_id=track_id,
+            )
+            if (
+                card_store.get_track_alias(conn, event.camera, track_id) is not None
+                or card_store.get_card(conn, natural_key) is not None
+                or not _vehicle_unmoved(
+                    engine, event.camera, track_id, config.delivery_vehicle_min_move_frac,
+                )
+            ):
+                _held_vehicles.pop(held_key, None)
+                moving.append(track_id)
+                continue
+            first_hold = held_key not in _held_vehicles
+            if first_hold and len(_held_vehicles) >= _HELD_VEHICLES_MAX:
+                _held_vehicles.pop(next(iter(_held_vehicles)))
+            _held_vehicles[held_key] = event
+            if first_hold:
+                STATS.incr("push.stationary_vehicle.held")
+                logger.info(
+                    "push: vehicle held, not moved track=%s would_be=%s",
+                    track_id, level,
+                )
+                decision_trace.append(
+                    conn,
+                    camera=event.camera,
+                    label=snapshot.label,
+                    subject=subject_kind,
+                    zones=list(event.zones) if event.zones else [],
+                    zones_current=list(routing_zones),
+                    place=place_class,
+                    level="off",
+                    reasons=[*trace_reasons, "suppressed", "stationary_vehicle"],
+                    event_id=track_id,
+                    stage="stationary_vehicle",
+                    modifiers=tuple(decision_modifiers),
+                    card_key=natural_key,
+                    mutation="suppressed",
+                    zone=snapshot.zone,
+                    sound=False,
+                )
+                conn.commit()
+        if not moving:
+            return 0
+        track_ids = tuple(moving)
+
     mutated = 0
     visit_rows = bool(config.encounter_merge)
     for track_id in track_ids:
@@ -2430,6 +2556,7 @@ async def handle_delivery_resolve(
     # own if it's still detected afterward -- it will have moved zones by
     # then in the walk-through case that motivated dedup in the first place).
     _heading_streaks.pop((camera, track_id), None)
+    _held_vehicles.pop((camera, track_id), None)
     _forget_contributor(camera, track_id)
     # Same lifetime as the streaks: without this the announced-distance map
     # leaks one entry per track ever seen (nothing else deletes from it).
@@ -2490,7 +2617,13 @@ async def handle_delivery_resolve(
         if mutation == RESOLVE:
             duration = max(0.0, now - started)
             elapsed = duration
-            story = _visit_story(duration)
+            # A vehicle lost where it stands did not leave (a car that
+            # drove in and parked, then dropped by the detector).
+            story = (
+                _visit_story(duration)
+                if kind != "vehicle" or _vehicle_departed(engine, camera, track_id, config)
+                else _presence_story(duration)
+            )
         else:
             elapsed = max(0.0, now - card.state_since_at)
             story = ""

@@ -1,0 +1,3546 @@
+{
+  "id": "cap-parked-car-redetected",
+  "kind": "capture",
+  "camera": "stairway-tight",
+  "label": "car",
+  "description": "A parked car the detector started tracking again where it stood, held for six minutes and dropped. The 15 object messages are recorded wire. No review was ever raised for it: the one review message here stands in for the event the offline back-fill synthesised 61 s in, which is what created the card. Expected: no push at all.",
+  "source": {
+    "cameras": {
+      "stairway-tight": 16
+    },
+    "zones": [
+      "parking_area"
+    ],
+    "labels": [
+      "car"
+    ],
+    "reviews": 1,
+    "events": 15,
+    "messages": 16,
+    "window_s": 361.962,
+    "captured_from": "2026-12-08T03:18:16+00:00",
+    "captured_to": "2026-12-08T03:24:18+00:00",
+    "synthetic": [
+      "the frigate/reviews message"
+    ]
+  },
+  "messages": [
+    {
+      "ts": 1796699895.7884989,
+      "topic": "frigate/events",
+      "payload": {
+        "before": {
+          "id": "1796699895.295566-ca2w3h",
+          "camera": "stairway-tight",
+          "frame_time": 1796699895.295566,
+          "snapshot": null,
+          "snapshot_clean": true,
+          "label": "car",
+          "sub_label": null,
+          "top_score": 0.0,
+          "false_positive": true,
+          "start_time": 1796699895.295566,
+          "end_time": null,
+          "score": 0.8528823256492615,
+          "computed_score": 0.0,
+          "box": [
+            744,
+            32,
+            1071,
+            347
+          ],
+          "area": 103005,
+          "ratio": 1.0380952380952382,
+          "region": [
+            663,
+            0,
+            1071,
+            408
+          ],
+          "active": true,
+          "stationary": false,
+          "motionless_count": 0,
+          "position_changes": 0,
+          "current_zones": [],
+          "entered_zones": [],
+          "has_clip": false,
+          "has_snapshot": false,
+          "attributes": {},
+          "current_attributes": [],
+          "pending_loitering": false,
+          "max_severity": null,
+          "current_estimated_speed": 0,
+          "average_estimated_speed": 0,
+          "velocity_angle": 0,
+          "path_data": [],
+          "recognized_license_plate": null
+        },
+        "after": {
+          "id": "1796699895.295566-ca2w3h",
+          "camera": "stairway-tight",
+          "frame_time": 1796699895.474548,
+          "snapshot": {
+            "frame_time": 1796699895.474548,
+            "box": [
+              749,
+              27,
+              1090,
+              366
+            ],
+            "area": 115599,
+            "region": [
+              675,
+              0,
+              1091,
+              416
+            ],
+            "score": 0.8077103495597839,
+            "attributes": [],
+            "current_estimated_speed": 0,
+            "velocity_angle": 0,
+            "path_data": [],
+            "recognized_license_plate": null,
+            "recognized_license_plate_score": null
+          },
+          "snapshot_clean": true,
+          "label": "car",
+          "sub_label": null,
+          "top_score": 0.8616037964820862,
+          "false_positive": false,
+          "start_time": 1796699895.295566,
+          "end_time": null,
+          "score": 0.8077103495597839,
+          "computed_score": 0.8616037964820862,
+          "box": [
+            749,
+            27,
+            1090,
+            366
+          ],
+          "area": 115599,
+          "ratio": 1.0058997050147493,
+          "region": [
+            675,
+            0,
+            1091,
+            416
+          ],
+          "active": true,
+          "stationary": false,
+          "motionless_count": 0,
+          "position_changes": 1,
+          "current_zones": [],
+          "entered_zones": [],
+          "has_clip": false,
+          "has_snapshot": true,
+          "attributes": {},
+          "current_attributes": [],
+          "pending_loitering": false,
+          "max_severity": null,
+          "current_estimated_speed": 0,
+          "average_estimated_speed": 0,
+          "velocity_angle": 0,
+          "path_data": [
+            [
+              [
+                0.718,
+                0.5083
+              ],
+              1796699895.474548
+            ]
+          ],
+          "recognized_license_plate": null,
+          "score_history": [
+            0.8917619585990906,
+            0.8703252673149109,
+            0.8528823256492615
+          ]
+        },
+        "type": "new"
+      }
+    },
+    {
+      "ts": 1796699895.964372,
+      "topic": "frigate/events",
+      "payload": {
+        "before": {
+          "id": "1796699895.295566-ca2w3h",
+          "camera": "stairway-tight",
+          "frame_time": 1796699895.474548,
+          "snapshot": {
+            "frame_time": 1796699895.474548,
+            "box": [
+              749,
+              27,
+              1090,
+              366
+            ],
+            "area": 115599,
+            "region": [
+              675,
+              0,
+              1091,
+              416
+            ],
+            "score": 0.8077103495597839,
+            "attributes": [],
+            "current_estimated_speed": 0,
+            "velocity_angle": 0,
+            "path_data": [],
+            "recognized_license_plate": null,
+            "recognized_license_plate_score": null
+          },
+          "snapshot_clean": true,
+          "label": "car",
+          "sub_label": null,
+          "top_score": 0.8616037964820862,
+          "false_positive": false,
+          "start_time": 1796699895.295566,
+          "end_time": null,
+          "score": 0.8077103495597839,
+          "computed_score": 0.8616037964820862,
+          "box": [
+            749,
+            27,
+            1090,
+            366
+          ],
+          "area": 115599,
+          "ratio": 1.0058997050147493,
+          "region": [
+            675,
+            0,
+            1091,
+            416
+          ],
+          "active": true,
+          "stationary": false,
+          "motionless_count": 0,
+          "position_changes": 1,
+          "current_zones": [],
+          "entered_zones": [],
+          "has_clip": false,
+          "has_snapshot": true,
+          "attributes": {},
+          "current_attributes": [],
+          "pending_loitering": false,
+          "max_severity": null,
+          "current_estimated_speed": 0,
+          "average_estimated_speed": 0,
+          "velocity_angle": 0,
+          "path_data": [
+            [
+              [
+                0.718,
+                0.5083
+              ],
+              1796699895.474548
+            ]
+          ],
+          "recognized_license_plate": null,
+          "score_history": [
+            0.8917619585990906,
+            0.8703252673149109,
+            0.8528823256492615
+          ]
+        },
+        "after": {
+          "id": "1796699895.295566-ca2w3h",
+          "camera": "stairway-tight",
+          "frame_time": 1796699895.730314,
+          "snapshot": {
+            "frame_time": 1796699895.730314,
+            "box": [
+              747,
+              29,
+              1127,
+              374
+            ],
+            "area": 131100,
+            "region": [
+              688,
+              0,
+              1128,
+              440
+            ],
+            "score": 0.8375661373138428,
+            "attributes": [],
+            "current_estimated_speed": 0,
+            "velocity_angle": 0,
+            "path_data": [
+              [
+                [
+                  0.718,
+                  0.5083
+                ],
+                1796699895.474548
+              ]
+            ],
+            "recognized_license_plate": null,
+            "recognized_license_plate_score": null
+          },
+          "snapshot_clean": true,
+          "label": "car",
+          "sub_label": null,
+          "top_score": 0.8616037964820862,
+          "false_positive": false,
+          "start_time": 1796699895.295566,
+          "end_time": null,
+          "score": 0.8375661373138428,
+          "computed_score": 0.8528823256492615,
+          "box": [
+            747,
+            29,
+            1127,
+            374
+          ],
+          "area": 131100,
+          "ratio": 1.1014492753623188,
+          "region": [
+            688,
+            0,
+            1128,
+            440
+          ],
+          "active": true,
+          "stationary": false,
+          "motionless_count": 1,
+          "position_changes": 1,
+          "current_zones": [],
+          "entered_zones": [],
+          "has_clip": false,
+          "has_snapshot": true,
+          "attributes": {},
+          "current_attributes": [],
+          "pending_loitering": false,
+          "max_severity": null,
+          "current_estimated_speed": 0,
+          "average_estimated_speed": 0,
+          "velocity_angle": 0,
+          "path_data": [
+            [
+              [
+                0.718,
+                0.5083
+              ],
+              1796699895.474548
+            ],
+            [
+              [
+                0.732,
+                0.5194
+              ],
+              1796699895.730314
+            ]
+          ],
+          "recognized_license_plate": null,
+          "score_history": [
+            0.8917619585990906,
+            0.8703252673149109,
+            0.8528823256492615
+          ]
+        },
+        "type": "update"
+      }
+    },
+    {
+      "ts": 1796699896.1764035,
+      "topic": "frigate/events",
+      "payload": {
+        "before": {
+          "id": "1796699895.295566-ca2w3h",
+          "camera": "stairway-tight",
+          "frame_time": 1796699895.730314,
+          "snapshot": {
+            "frame_time": 1796699895.730314,
+            "box": [
+              747,
+              29,
+              1127,
+              374
+            ],
+            "area": 131100,
+            "region": [
+              688,
+              0,
+              1128,
+              440
+            ],
+            "score": 0.8375661373138428,
+            "attributes": [],
+            "current_estimated_speed": 0,
+            "velocity_angle": 0,
+            "path_data": [
+              [
+                [
+                  0.718,
+                  0.5083
+                ],
+                1796699895.474548
+              ]
+            ],
+            "recognized_license_plate": null,
+            "recognized_license_plate_score": null
+          },
+          "snapshot_clean": true,
+          "label": "car",
+          "sub_label": null,
+          "top_score": 0.8616037964820862,
+          "false_positive": false,
+          "start_time": 1796699895.295566,
+          "end_time": null,
+          "score": 0.8375661373138428,
+          "computed_score": 0.8528823256492615,
+          "box": [
+            747,
+            29,
+            1127,
+            374
+          ],
+          "area": 131100,
+          "ratio": 1.1014492753623188,
+          "region": [
+            688,
+            0,
+            1128,
+            440
+          ],
+          "active": true,
+          "stationary": false,
+          "motionless_count": 1,
+          "position_changes": 1,
+          "current_zones": [],
+          "entered_zones": [],
+          "has_clip": false,
+          "has_snapshot": true,
+          "attributes": {},
+          "current_attributes": [],
+          "pending_loitering": false,
+          "max_severity": null,
+          "current_estimated_speed": 0,
+          "average_estimated_speed": 0,
+          "velocity_angle": 0,
+          "path_data": [
+            [
+              [
+                0.718,
+                0.5083
+              ],
+              1796699895.474548
+            ],
+            [
+              [
+                0.732,
+                0.5194
+              ],
+              1796699895.730314
+            ]
+          ],
+          "recognized_license_plate": null,
+          "score_history": [
+            0.8917619585990906,
+            0.8703252673149109,
+            0.8528823256492615
+          ]
+        },
+        "after": {
+          "id": "1796699895.295566-ca2w3h",
+          "camera": "stairway-tight",
+          "frame_time": 1796699895.917908,
+          "snapshot": {
+            "frame_time": 1796699895.917908,
+            "box": [
+              748,
+              31,
+              1174,
+              383
+            ],
+            "area": 149952,
+            "region": [
+              683,
+              0,
+              1179,
+              496
+            ],
+            "score": 0.7789334654808044,
+            "attributes": [],
+            "current_estimated_speed": 0,
+            "velocity_angle": 0,
+            "path_data": [
+              [
+                [
+                  0.718,
+                  0.5083
+                ],
+                1796699895.474548
+              ],
+              [
+                [
+                  0.732,
+                  0.5194
+                ],
+                1796699895.730314
+              ]
+            ],
+            "recognized_license_plate": null,
+            "recognized_license_plate_score": null
+          },
+          "snapshot_clean": true,
+          "label": "car",
+          "sub_label": null,
+          "top_score": 0.8616037964820862,
+          "false_positive": false,
+          "start_time": 1796699895.295566,
+          "end_time": null,
+          "score": 0.7789334654808044,
+          "computed_score": 0.8452242314815521,
+          "box": [
+            748,
+            31,
+            1174,
+            383
+          ],
+          "area": 149952,
+          "ratio": 1.2102272727272727,
+          "region": [
+            683,
+            0,
+            1179,
+            496
+          ],
+          "active": true,
+          "stationary": false,
+          "motionless_count": 2,
+          "position_changes": 1,
+          "current_zones": [
+            "parking_area"
+          ],
+          "entered_zones": [
+            "parking_area"
+          ],
+          "has_clip": false,
+          "has_snapshot": true,
+          "attributes": {},
+          "current_attributes": [],
+          "pending_loitering": false,
+          "max_severity": null,
+          "current_estimated_speed": 0,
+          "average_estimated_speed": 0,
+          "velocity_angle": 0,
+          "path_data": [
+            [
+              [
+                0.718,
+                0.5083
+              ],
+              1796699895.474548
+            ],
+            [
+              [
+                0.732,
+                0.5194
+              ],
+              1796699895.730314
+            ]
+          ],
+          "recognized_license_plate": null,
+          "score_history": [
+            0.8917619585990906,
+            0.8703252673149109,
+            0.8528823256492615
+          ]
+        },
+        "type": "update"
+      }
+    },
+    {
+      "ts": 1796699896.874834,
+      "topic": "frigate/events",
+      "payload": {
+        "before": {
+          "id": "1796699895.295566-ca2w3h",
+          "camera": "stairway-tight",
+          "frame_time": 1796699895.917908,
+          "snapshot": {
+            "frame_time": 1796699895.917908,
+            "box": [
+              748,
+              31,
+              1174,
+              383
+            ],
+            "area": 149952,
+            "region": [
+              683,
+              0,
+              1179,
+              496
+            ],
+            "score": 0.7789334654808044,
+            "attributes": [],
+            "current_estimated_speed": 0,
+            "velocity_angle": 0,
+            "path_data": [
+              [
+                [
+                  0.718,
+                  0.5083
+                ],
+                1796699895.474548
+              ],
+              [
+                [
+                  0.732,
+                  0.5194
+                ],
+                1796699895.730314
+              ]
+            ],
+            "recognized_license_plate": null,
+            "recognized_license_plate_score": null
+          },
+          "snapshot_clean": true,
+          "label": "car",
+          "sub_label": null,
+          "top_score": 0.8616037964820862,
+          "false_positive": false,
+          "start_time": 1796699895.295566,
+          "end_time": null,
+          "score": 0.7789334654808044,
+          "computed_score": 0.8452242314815521,
+          "box": [
+            748,
+            31,
+            1174,
+            383
+          ],
+          "area": 149952,
+          "ratio": 1.2102272727272727,
+          "region": [
+            683,
+            0,
+            1179,
+            496
+          ],
+          "active": true,
+          "stationary": false,
+          "motionless_count": 2,
+          "position_changes": 1,
+          "current_zones": [
+            "parking_area"
+          ],
+          "entered_zones": [
+            "parking_area"
+          ],
+          "has_clip": false,
+          "has_snapshot": true,
+          "attributes": {},
+          "current_attributes": [],
+          "pending_loitering": false,
+          "max_severity": null,
+          "current_estimated_speed": 0,
+          "average_estimated_speed": 0,
+          "velocity_angle": 0,
+          "path_data": [
+            [
+              [
+                0.718,
+                0.5083
+              ],
+              1796699895.474548
+            ],
+            [
+              [
+                0.732,
+                0.5194
+              ],
+              1796699895.730314
+            ]
+          ],
+          "recognized_license_plate": null,
+          "score_history": [
+            0.8917619585990906,
+            0.8703252673149109,
+            0.8528823256492615
+          ]
+        },
+        "after": {
+          "id": "1796699895.295566-ca2w3h",
+          "camera": "stairway-tight",
+          "frame_time": 1796699896.506051,
+          "snapshot": {
+            "frame_time": 1796699896.506051,
+            "box": [
+              743,
+              16,
+              1277,
+              389
+            ],
+            "area": 199182,
+            "region": [
+              592,
+              0,
+              1280,
+              688
+            ],
+            "score": 0.7936930060386658,
+            "attributes": [],
+            "current_estimated_speed": 0,
+            "velocity_angle": 0,
+            "path_data": [
+              [
+                [
+                  0.718,
+                  0.5083
+                ],
+                1796699895.474548
+              ],
+              [
+                [
+                  0.732,
+                  0.5194
+                ],
+                1796699895.730314
+              ]
+            ],
+            "recognized_license_plate": null,
+            "recognized_license_plate_score": null
+          },
+          "snapshot_clean": true,
+          "label": "car",
+          "sub_label": null,
+          "top_score": 0.8616037964820862,
+          "false_positive": false,
+          "start_time": 1796699895.295566,
+          "end_time": null,
+          "score": 0.7936930060386658,
+          "computed_score": 0.8077103495597839,
+          "box": [
+            743,
+            16,
+            1277,
+            389
+          ],
+          "area": 199182,
+          "ratio": 1.4316353887399464,
+          "region": [
+            592,
+            0,
+            1280,
+            688
+          ],
+          "active": true,
+          "stationary": false,
+          "motionless_count": 5,
+          "position_changes": 1,
+          "current_zones": [
+            "parking_area"
+          ],
+          "entered_zones": [
+            "parking_area"
+          ],
+          "has_clip": false,
+          "has_snapshot": true,
+          "attributes": {},
+          "current_attributes": [],
+          "pending_loitering": false,
+          "max_severity": null,
+          "current_estimated_speed": 0,
+          "average_estimated_speed": 0,
+          "velocity_angle": 0,
+          "path_data": [
+            [
+              [
+                0.718,
+                0.5083
+              ],
+              1796699895.474548
+            ],
+            [
+              [
+                0.732,
+                0.5194
+              ],
+              1796699895.730314
+            ],
+            [
+              [
+                0.7891,
+                0.5403
+              ],
+              1796699896.506051
+            ]
+          ],
+          "recognized_license_plate": null,
+          "score_history": [
+            0.8917619585990906,
+            0.8703252673149109,
+            0.8528823256492615
+          ]
+        },
+        "type": "update"
+      }
+    },
+    {
+      "ts": 1796699906.1576467,
+      "topic": "frigate/events",
+      "payload": {
+        "before": {
+          "id": "1796699895.295566-ca2w3h",
+          "camera": "stairway-tight",
+          "frame_time": 1796699896.506051,
+          "snapshot": {
+            "frame_time": 1796699896.506051,
+            "box": [
+              743,
+              16,
+              1277,
+              389
+            ],
+            "area": 199182,
+            "region": [
+              592,
+              0,
+              1280,
+              688
+            ],
+            "score": 0.7936930060386658,
+            "attributes": [],
+            "current_estimated_speed": 0,
+            "velocity_angle": 0,
+            "path_data": [
+              [
+                [
+                  0.718,
+                  0.5083
+                ],
+                1796699895.474548
+              ],
+              [
+                [
+                  0.732,
+                  0.5194
+                ],
+                1796699895.730314
+              ]
+            ],
+            "recognized_license_plate": null,
+            "recognized_license_plate_score": null
+          },
+          "snapshot_clean": true,
+          "label": "car",
+          "sub_label": null,
+          "top_score": 0.8616037964820862,
+          "false_positive": false,
+          "start_time": 1796699895.295566,
+          "end_time": null,
+          "score": 0.7936930060386658,
+          "computed_score": 0.8077103495597839,
+          "box": [
+            743,
+            16,
+            1277,
+            389
+          ],
+          "area": 199182,
+          "ratio": 1.4316353887399464,
+          "region": [
+            592,
+            0,
+            1280,
+            688
+          ],
+          "active": true,
+          "stationary": false,
+          "motionless_count": 5,
+          "position_changes": 1,
+          "current_zones": [
+            "parking_area"
+          ],
+          "entered_zones": [
+            "parking_area"
+          ],
+          "has_clip": false,
+          "has_snapshot": true,
+          "attributes": {},
+          "current_attributes": [],
+          "pending_loitering": false,
+          "max_severity": null,
+          "current_estimated_speed": 0,
+          "average_estimated_speed": 0,
+          "velocity_angle": 0,
+          "path_data": [
+            [
+              [
+                0.718,
+                0.5083
+              ],
+              1796699895.474548
+            ],
+            [
+              [
+                0.732,
+                0.5194
+              ],
+              1796699895.730314
+            ],
+            [
+              [
+                0.7891,
+                0.5403
+              ],
+              1796699896.506051
+            ]
+          ],
+          "recognized_license_plate": null,
+          "score_history": [
+            0.8917619585990906,
+            0.8703252673149109,
+            0.8528823256492615
+          ]
+        },
+        "after": {
+          "id": "1796699895.295566-ca2w3h",
+          "camera": "stairway-tight",
+          "frame_time": 1796699905.890008,
+          "snapshot": {
+            "frame_time": 1796699896.506051,
+            "box": [
+              743,
+              16,
+              1277,
+              389
+            ],
+            "area": 199182,
+            "region": [
+              592,
+              0,
+              1280,
+              688
+            ],
+            "score": 0.7936930060386658,
+            "attributes": [],
+            "current_estimated_speed": 0,
+            "velocity_angle": 0,
+            "path_data": [
+              [
+                [
+                  0.718,
+                  0.5083
+                ],
+                1796699895.474548
+              ],
+              [
+                [
+                  0.732,
+                  0.5194
+                ],
+                1796699895.730314
+              ]
+            ],
+            "recognized_license_plate": null,
+            "recognized_license_plate_score": null
+          },
+          "snapshot_clean": true,
+          "label": "car",
+          "sub_label": null,
+          "top_score": 0.8616037964820862,
+          "false_positive": false,
+          "start_time": 1796699895.295566,
+          "end_time": null,
+          "score": 0.6356437802314758,
+          "computed_score": 0.6524210274219513,
+          "box": [
+            742,
+            21,
+            1271,
+            365
+          ],
+          "area": 181976,
+          "ratio": 1.5377906976744187,
+          "region": [
+            560,
+            0,
+            1280,
+            720
+          ],
+          "active": false,
+          "stationary": true,
+          "motionless_count": 52,
+          "position_changes": 1,
+          "current_zones": [
+            "parking_area"
+          ],
+          "entered_zones": [
+            "parking_area"
+          ],
+          "has_clip": false,
+          "has_snapshot": true,
+          "attributes": {},
+          "current_attributes": [],
+          "pending_loitering": false,
+          "max_severity": null,
+          "current_estimated_speed": 0,
+          "average_estimated_speed": 0,
+          "velocity_angle": 0,
+          "path_data": [
+            [
+              [
+                0.718,
+                0.5083
+              ],
+              1796699895.474548
+            ],
+            [
+              [
+                0.732,
+                0.5194
+              ],
+              1796699895.730314
+            ],
+            [
+              [
+                0.7891,
+                0.5403
+              ],
+              1796699896.506051
+            ]
+          ],
+          "recognized_license_plate": null,
+          "score_history": [
+            0.8917619585990906,
+            0.8703252673149109,
+            0.8528823256492615
+          ]
+        },
+        "type": "update"
+      }
+    },
+    {
+      "ts": 1796699911.0993888,
+      "topic": "frigate/events",
+      "payload": {
+        "before": {
+          "id": "1796699895.295566-ca2w3h",
+          "camera": "stairway-tight",
+          "frame_time": 1796699905.890008,
+          "snapshot": {
+            "frame_time": 1796699896.506051,
+            "box": [
+              743,
+              16,
+              1277,
+              389
+            ],
+            "area": 199182,
+            "region": [
+              592,
+              0,
+              1280,
+              688
+            ],
+            "score": 0.7936930060386658,
+            "attributes": [],
+            "current_estimated_speed": 0,
+            "velocity_angle": 0,
+            "path_data": [
+              [
+                [
+                  0.718,
+                  0.5083
+                ],
+                1796699895.474548
+              ],
+              [
+                [
+                  0.732,
+                  0.5194
+                ],
+                1796699895.730314
+              ]
+            ],
+            "recognized_license_plate": null,
+            "recognized_license_plate_score": null
+          },
+          "snapshot_clean": true,
+          "label": "car",
+          "sub_label": null,
+          "top_score": 0.8616037964820862,
+          "false_positive": false,
+          "start_time": 1796699895.295566,
+          "end_time": null,
+          "score": 0.6356437802314758,
+          "computed_score": 0.6524210274219513,
+          "box": [
+            742,
+            21,
+            1271,
+            365
+          ],
+          "area": 181976,
+          "ratio": 1.5377906976744187,
+          "region": [
+            560,
+            0,
+            1280,
+            720
+          ],
+          "active": false,
+          "stationary": true,
+          "motionless_count": 52,
+          "position_changes": 1,
+          "current_zones": [
+            "parking_area"
+          ],
+          "entered_zones": [
+            "parking_area"
+          ],
+          "has_clip": false,
+          "has_snapshot": true,
+          "attributes": {},
+          "current_attributes": [],
+          "pending_loitering": false,
+          "max_severity": null,
+          "current_estimated_speed": 0,
+          "average_estimated_speed": 0,
+          "velocity_angle": 0,
+          "path_data": [
+            [
+              [
+                0.718,
+                0.5083
+              ],
+              1796699895.474548
+            ],
+            [
+              [
+                0.732,
+                0.5194
+              ],
+              1796699895.730314
+            ],
+            [
+              [
+                0.7891,
+                0.5403
+              ],
+              1796699896.506051
+            ]
+          ],
+          "recognized_license_plate": null,
+          "score_history": [
+            0.8917619585990906,
+            0.8703252673149109,
+            0.8528823256492615
+          ]
+        },
+        "after": {
+          "id": "1796699895.295566-ca2w3h",
+          "camera": "stairway-tight",
+          "frame_time": 1796699910.672587,
+          "snapshot": {
+            "frame_time": 1796699910.672587,
+            "box": [
+              740,
+              25,
+              1269,
+              361
+            ],
+            "area": 177744,
+            "region": [
+              664,
+              0,
+              1280,
+              616
+            ],
+            "score": 0.6081034541130066,
+            "attributes": [],
+            "current_estimated_speed": 0,
+            "velocity_angle": 0,
+            "path_data": [
+              [
+                [
+                  0.718,
+                  0.5083
+                ],
+                1796699895.474548
+              ],
+              [
+                [
+                  0.732,
+                  0.5194
+                ],
+                1796699895.730314
+              ],
+              [
+                [
+                  0.7891,
+                  0.5403
+                ],
+                1796699896.506051
+              ]
+            ],
+            "recognized_license_plate": null,
+            "recognized_license_plate_score": null
+          },
+          "snapshot_clean": true,
+          "label": "car",
+          "sub_label": null,
+          "top_score": 0.8669836521148682,
+          "false_positive": false,
+          "start_time": 1796699895.295566,
+          "end_time": null,
+          "score": 0.6081034541130066,
+          "computed_score": 0.8669836521148682,
+          "box": [
+            740,
+            25,
+            1269,
+            361
+          ],
+          "area": 177744,
+          "ratio": 1.5744047619047619,
+          "region": [
+            664,
+            0,
+            1280,
+            616
+          ],
+          "active": false,
+          "stationary": true,
+          "motionless_count": 75,
+          "position_changes": 1,
+          "current_zones": [
+            "parking_area"
+          ],
+          "entered_zones": [
+            "parking_area"
+          ],
+          "has_clip": false,
+          "has_snapshot": true,
+          "attributes": {},
+          "current_attributes": [],
+          "pending_loitering": false,
+          "max_severity": null,
+          "current_estimated_speed": 0,
+          "average_estimated_speed": 0,
+          "velocity_angle": 0,
+          "path_data": [
+            [
+              [
+                0.718,
+                0.5083
+              ],
+              1796699895.474548
+            ],
+            [
+              [
+                0.732,
+                0.5194
+              ],
+              1796699895.730314
+            ],
+            [
+              [
+                0.7891,
+                0.5403
+              ],
+              1796699896.506051
+            ]
+          ],
+          "recognized_license_plate": null,
+          "score_history": [
+            0.8917619585990906,
+            0.8703252673149109,
+            0.8528823256492615
+          ]
+        },
+        "type": "update"
+      }
+    },
+    {
+      "ts": 1796699916.3115766,
+      "topic": "frigate/events",
+      "payload": {
+        "before": {
+          "id": "1796699895.295566-ca2w3h",
+          "camera": "stairway-tight",
+          "frame_time": 1796699910.672587,
+          "snapshot": {
+            "frame_time": 1796699910.672587,
+            "box": [
+              740,
+              25,
+              1269,
+              361
+            ],
+            "area": 177744,
+            "region": [
+              664,
+              0,
+              1280,
+              616
+            ],
+            "score": 0.6081034541130066,
+            "attributes": [],
+            "current_estimated_speed": 0,
+            "velocity_angle": 0,
+            "path_data": [
+              [
+                [
+                  0.718,
+                  0.5083
+                ],
+                1796699895.474548
+              ],
+              [
+                [
+                  0.732,
+                  0.5194
+                ],
+                1796699895.730314
+              ],
+              [
+                [
+                  0.7891,
+                  0.5403
+                ],
+                1796699896.506051
+              ]
+            ],
+            "recognized_license_plate": null,
+            "recognized_license_plate_score": null
+          },
+          "snapshot_clean": true,
+          "label": "car",
+          "sub_label": null,
+          "top_score": 0.8669836521148682,
+          "false_positive": false,
+          "start_time": 1796699895.295566,
+          "end_time": null,
+          "score": 0.6081034541130066,
+          "computed_score": 0.8669836521148682,
+          "box": [
+            740,
+            25,
+            1269,
+            361
+          ],
+          "area": 177744,
+          "ratio": 1.5744047619047619,
+          "region": [
+            664,
+            0,
+            1280,
+            616
+          ],
+          "active": false,
+          "stationary": true,
+          "motionless_count": 75,
+          "position_changes": 1,
+          "current_zones": [
+            "parking_area"
+          ],
+          "entered_zones": [
+            "parking_area"
+          ],
+          "has_clip": false,
+          "has_snapshot": true,
+          "attributes": {},
+          "current_attributes": [],
+          "pending_loitering": false,
+          "max_severity": null,
+          "current_estimated_speed": 0,
+          "average_estimated_speed": 0,
+          "velocity_angle": 0,
+          "path_data": [
+            [
+              [
+                0.718,
+                0.5083
+              ],
+              1796699895.474548
+            ],
+            [
+              [
+                0.732,
+                0.5194
+              ],
+              1796699895.730314
+            ],
+            [
+              [
+                0.7891,
+                0.5403
+              ],
+              1796699896.506051
+            ]
+          ],
+          "recognized_license_plate": null,
+          "score_history": [
+            0.8917619585990906,
+            0.8703252673149109,
+            0.8528823256492615
+          ]
+        },
+        "after": {
+          "id": "1796699895.295566-ca2w3h",
+          "camera": "stairway-tight",
+          "frame_time": 1796699916.144609,
+          "snapshot": {
+            "frame_time": 1796699913.310464,
+            "box": [
+              748,
+              31,
+              1276,
+              376
+            ],
+            "area": 182160,
+            "region": [
+              600,
+              0,
+              1280,
+              680
+            ],
+            "score": 0.8335418105125427,
+            "attributes": [],
+            "current_estimated_speed": 0,
+            "velocity_angle": 0,
+            "path_data": [
+              [
+                [
+                  0.718,
+                  0.5083
+                ],
+                1796699895.474548
+              ],
+              [
+                [
+                  0.732,
+                  0.5194
+                ],
+                1796699895.730314
+              ],
+              [
+                [
+                  0.7891,
+                  0.5403
+                ],
+                1796699896.506051
+              ]
+            ],
+            "recognized_license_plate": null,
+            "recognized_license_plate_score": null
+          },
+          "snapshot_clean": true,
+          "label": "car",
+          "sub_label": null,
+          "top_score": 0.8669836521148682,
+          "false_positive": false,
+          "start_time": 1796699895.295566,
+          "end_time": null,
+          "score": 0.7789334654808044,
+          "computed_score": 0.7738075852394104,
+          "box": [
+            748,
+            32,
+            1271,
+            367
+          ],
+          "area": 175205,
+          "ratio": 1.5611940298507463,
+          "region": [
+            604,
+            0,
+            1280,
+            676
+          ],
+          "active": false,
+          "stationary": true,
+          "motionless_count": 98,
+          "position_changes": 1,
+          "current_zones": [
+            "parking_area"
+          ],
+          "entered_zones": [
+            "parking_area"
+          ],
+          "has_clip": false,
+          "has_snapshot": true,
+          "attributes": {},
+          "current_attributes": [],
+          "pending_loitering": false,
+          "max_severity": null,
+          "current_estimated_speed": 0,
+          "average_estimated_speed": 0,
+          "velocity_angle": 0,
+          "path_data": [
+            [
+              [
+                0.718,
+                0.5083
+              ],
+              1796699895.474548
+            ],
+            [
+              [
+                0.732,
+                0.5194
+              ],
+              1796699895.730314
+            ],
+            [
+              [
+                0.7891,
+                0.5403
+              ],
+              1796699896.506051
+            ]
+          ],
+          "recognized_license_plate": null,
+          "score_history": [
+            0.8917619585990906,
+            0.8703252673149109,
+            0.8528823256492615
+          ]
+        },
+        "type": "update"
+      }
+    },
+    {
+      "ts": 1796699931.1358562,
+      "topic": "frigate/events",
+      "payload": {
+        "before": {
+          "id": "1796699895.295566-ca2w3h",
+          "camera": "stairway-tight",
+          "frame_time": 1796699916.144609,
+          "snapshot": {
+            "frame_time": 1796699913.310464,
+            "box": [
+              748,
+              31,
+              1276,
+              376
+            ],
+            "area": 182160,
+            "region": [
+              600,
+              0,
+              1280,
+              680
+            ],
+            "score": 0.8335418105125427,
+            "attributes": [],
+            "current_estimated_speed": 0,
+            "velocity_angle": 0,
+            "path_data": [
+              [
+                [
+                  0.718,
+                  0.5083
+                ],
+                1796699895.474548
+              ],
+              [
+                [
+                  0.732,
+                  0.5194
+                ],
+                1796699895.730314
+              ],
+              [
+                [
+                  0.7891,
+                  0.5403
+                ],
+                1796699896.506051
+              ]
+            ],
+            "recognized_license_plate": null,
+            "recognized_license_plate_score": null
+          },
+          "snapshot_clean": true,
+          "label": "car",
+          "sub_label": null,
+          "top_score": 0.8669836521148682,
+          "false_positive": false,
+          "start_time": 1796699895.295566,
+          "end_time": null,
+          "score": 0.7789334654808044,
+          "computed_score": 0.7738075852394104,
+          "box": [
+            748,
+            32,
+            1271,
+            367
+          ],
+          "area": 175205,
+          "ratio": 1.5611940298507463,
+          "region": [
+            604,
+            0,
+            1280,
+            676
+          ],
+          "active": false,
+          "stationary": true,
+          "motionless_count": 98,
+          "position_changes": 1,
+          "current_zones": [
+            "parking_area"
+          ],
+          "entered_zones": [
+            "parking_area"
+          ],
+          "has_clip": false,
+          "has_snapshot": true,
+          "attributes": {},
+          "current_attributes": [],
+          "pending_loitering": false,
+          "max_severity": null,
+          "current_estimated_speed": 0,
+          "average_estimated_speed": 0,
+          "velocity_angle": 0,
+          "path_data": [
+            [
+              [
+                0.718,
+                0.5083
+              ],
+              1796699895.474548
+            ],
+            [
+              [
+                0.732,
+                0.5194
+              ],
+              1796699895.730314
+            ],
+            [
+              [
+                0.7891,
+                0.5403
+              ],
+              1796699896.506051
+            ]
+          ],
+          "recognized_license_plate": null,
+          "score_history": [
+            0.8917619585990906,
+            0.8703252673149109,
+            0.8528823256492615
+          ]
+        },
+        "after": {
+          "id": "1796699895.295566-ca2w3h",
+          "camera": "stairway-tight",
+          "frame_time": 1796699930.86529,
+          "snapshot": {
+            "frame_time": 1796699930.86529,
+            "box": [
+              746,
+              4,
+              1277,
+              384
+            ],
+            "area": 201780,
+            "region": [
+              564,
+              0,
+              1280,
+              716
+            ],
+            "score": 0.5438219904899597,
+            "attributes": [],
+            "current_estimated_speed": 0,
+            "velocity_angle": 0,
+            "path_data": [
+              [
+                [
+                  0.718,
+                  0.5083
+                ],
+                1796699895.474548
+              ],
+              [
+                [
+                  0.732,
+                  0.5194
+                ],
+                1796699895.730314
+              ],
+              [
+                [
+                  0.7891,
+                  0.5403
+                ],
+                1796699896.506051
+              ]
+            ],
+            "recognized_license_plate": null,
+            "recognized_license_plate_score": null
+          },
+          "snapshot_clean": true,
+          "label": "car",
+          "sub_label": null,
+          "top_score": 0.8669836521148682,
+          "false_positive": false,
+          "start_time": 1796699895.295566,
+          "end_time": null,
+          "score": 0.5438219904899597,
+          "computed_score": 0.5510783791542053,
+          "box": [
+            746,
+            4,
+            1277,
+            384
+          ],
+          "area": 201780,
+          "ratio": 1.3973684210526316,
+          "region": [
+            564,
+            0,
+            1280,
+            716
+          ],
+          "active": false,
+          "stationary": true,
+          "motionless_count": 172,
+          "position_changes": 1,
+          "current_zones": [
+            "parking_area"
+          ],
+          "entered_zones": [
+            "parking_area"
+          ],
+          "has_clip": false,
+          "has_snapshot": true,
+          "attributes": {},
+          "current_attributes": [],
+          "pending_loitering": false,
+          "max_severity": null,
+          "current_estimated_speed": 0,
+          "average_estimated_speed": 0,
+          "velocity_angle": 0,
+          "path_data": [
+            [
+              [
+                0.718,
+                0.5083
+              ],
+              1796699895.474548
+            ],
+            [
+              [
+                0.732,
+                0.5194
+              ],
+              1796699895.730314
+            ],
+            [
+              [
+                0.7891,
+                0.5403
+              ],
+              1796699896.506051
+            ]
+          ],
+          "recognized_license_plate": null,
+          "score_history": [
+            0.8917619585990906,
+            0.8703252673149109,
+            0.8528823256492615
+          ]
+        },
+        "type": "update"
+      }
+    },
+    {
+      "ts": 1796699956.9,
+      "topic": "frigate/reviews",
+      "payload": {
+        "type": "new",
+        "before": {
+          "id": "1796699895.295566-ca2w3h",
+          "camera": "stairway-tight",
+          "severity": "alert",
+          "start_time": 1796699895.29557,
+          "end_time": null,
+          "data": {
+            "objects": [
+              "car"
+            ],
+            "detections": [
+              "1796699895.295566-ca2w3h"
+            ],
+            "zones": [],
+            "audio": [],
+            "sub_labels": []
+          }
+        },
+        "after": {
+          "id": "1796699895.295566-ca2w3h",
+          "camera": "stairway-tight",
+          "severity": "alert",
+          "start_time": 1796699895.29557,
+          "end_time": null,
+          "data": {
+            "objects": [
+              "car"
+            ],
+            "detections": [
+              "1796699895.295566-ca2w3h"
+            ],
+            "zones": [],
+            "audio": [],
+            "sub_labels": []
+          }
+        }
+      }
+    },
+    {
+      "ts": 1796699991.3384652,
+      "topic": "frigate/events",
+      "payload": {
+        "before": {
+          "id": "1796699895.295566-ca2w3h",
+          "camera": "stairway-tight",
+          "frame_time": 1796699930.86529,
+          "snapshot": {
+            "frame_time": 1796699930.86529,
+            "box": [
+              746,
+              4,
+              1277,
+              384
+            ],
+            "area": 201780,
+            "region": [
+              564,
+              0,
+              1280,
+              716
+            ],
+            "score": 0.5438219904899597,
+            "attributes": [],
+            "current_estimated_speed": 0,
+            "velocity_angle": 0,
+            "path_data": [
+              [
+                [
+                  0.718,
+                  0.5083
+                ],
+                1796699895.474548
+              ],
+              [
+                [
+                  0.732,
+                  0.5194
+                ],
+                1796699895.730314
+              ],
+              [
+                [
+                  0.7891,
+                  0.5403
+                ],
+                1796699896.506051
+              ]
+            ],
+            "recognized_license_plate": null,
+            "recognized_license_plate_score": null
+          },
+          "snapshot_clean": true,
+          "label": "car",
+          "sub_label": null,
+          "top_score": 0.8669836521148682,
+          "false_positive": false,
+          "start_time": 1796699895.295566,
+          "end_time": null,
+          "score": 0.5438219904899597,
+          "computed_score": 0.5510783791542053,
+          "box": [
+            746,
+            4,
+            1277,
+            384
+          ],
+          "area": 201780,
+          "ratio": 1.3973684210526316,
+          "region": [
+            564,
+            0,
+            1280,
+            716
+          ],
+          "active": false,
+          "stationary": true,
+          "motionless_count": 172,
+          "position_changes": 1,
+          "current_zones": [
+            "parking_area"
+          ],
+          "entered_zones": [
+            "parking_area"
+          ],
+          "has_clip": false,
+          "has_snapshot": true,
+          "attributes": {},
+          "current_attributes": [],
+          "pending_loitering": false,
+          "max_severity": null,
+          "current_estimated_speed": 0,
+          "average_estimated_speed": 0,
+          "velocity_angle": 0,
+          "path_data": [
+            [
+              [
+                0.718,
+                0.5083
+              ],
+              1796699895.474548
+            ],
+            [
+              [
+                0.732,
+                0.5194
+              ],
+              1796699895.730314
+            ],
+            [
+              [
+                0.7891,
+                0.5403
+              ],
+              1796699896.506051
+            ]
+          ],
+          "recognized_license_plate": null,
+          "score_history": [
+            0.8917619585990906,
+            0.8703252673149109,
+            0.8528823256492615
+          ]
+        },
+        "after": {
+          "id": "1796699895.295566-ca2w3h",
+          "camera": "stairway-tight",
+          "frame_time": 1796699991.199501,
+          "snapshot": {
+            "frame_time": 1796699930.86529,
+            "box": [
+              746,
+              4,
+              1277,
+              384
+            ],
+            "area": 201780,
+            "region": [
+              564,
+              0,
+              1280,
+              716
+            ],
+            "score": 0.5438219904899597,
+            "attributes": [],
+            "current_estimated_speed": 0,
+            "velocity_angle": 0,
+            "path_data": [
+              [
+                [
+                  0.718,
+                  0.5083
+                ],
+                1796699895.474548
+              ],
+              [
+                [
+                  0.732,
+                  0.5194
+                ],
+                1796699895.730314
+              ],
+              [
+                [
+                  0.7891,
+                  0.5403
+                ],
+                1796699896.506051
+              ]
+            ],
+            "recognized_license_plate": null,
+            "recognized_license_plate_score": null
+          },
+          "snapshot_clean": true,
+          "label": "car",
+          "sub_label": null,
+          "top_score": 0.8669836521148682,
+          "false_positive": false,
+          "start_time": 1796699895.295566,
+          "end_time": null,
+          "score": 0.5219532251358032,
+          "computed_score": 0.5219532251358032,
+          "box": [
+            707,
+            1,
+            1279,
+            377
+          ],
+          "area": 215072,
+          "ratio": 1.5212765957446808,
+          "region": [
+            504,
+            0,
+            1280,
+            776
+          ],
+          "active": false,
+          "stationary": true,
+          "motionless_count": 471,
+          "position_changes": 1,
+          "current_zones": [
+            "parking_area"
+          ],
+          "entered_zones": [
+            "parking_area"
+          ],
+          "has_clip": false,
+          "has_snapshot": true,
+          "attributes": {},
+          "current_attributes": [],
+          "pending_loitering": false,
+          "max_severity": null,
+          "current_estimated_speed": 0,
+          "average_estimated_speed": 0,
+          "velocity_angle": 0,
+          "path_data": [
+            [
+              [
+                0.718,
+                0.5083
+              ],
+              1796699895.474548
+            ],
+            [
+              [
+                0.732,
+                0.5194
+              ],
+              1796699895.730314
+            ],
+            [
+              [
+                0.7891,
+                0.5403
+              ],
+              1796699896.506051
+            ]
+          ],
+          "recognized_license_plate": null,
+          "score_history": [
+            0.8917619585990906,
+            0.8703252673149109,
+            0.8528823256492615
+          ]
+        },
+        "type": "update"
+      }
+    },
+    {
+      "ts": 1796700051.6865878,
+      "topic": "frigate/events",
+      "payload": {
+        "before": {
+          "id": "1796699895.295566-ca2w3h",
+          "camera": "stairway-tight",
+          "frame_time": 1796699991.199501,
+          "snapshot": {
+            "frame_time": 1796699930.86529,
+            "box": [
+              746,
+              4,
+              1277,
+              384
+            ],
+            "area": 201780,
+            "region": [
+              564,
+              0,
+              1280,
+              716
+            ],
+            "score": 0.5438219904899597,
+            "attributes": [],
+            "current_estimated_speed": 0,
+            "velocity_angle": 0,
+            "path_data": [
+              [
+                [
+                  0.718,
+                  0.5083
+                ],
+                1796699895.474548
+              ],
+              [
+                [
+                  0.732,
+                  0.5194
+                ],
+                1796699895.730314
+              ],
+              [
+                [
+                  0.7891,
+                  0.5403
+                ],
+                1796699896.506051
+              ]
+            ],
+            "recognized_license_plate": null,
+            "recognized_license_plate_score": null
+          },
+          "snapshot_clean": true,
+          "label": "car",
+          "sub_label": null,
+          "top_score": 0.8669836521148682,
+          "false_positive": false,
+          "start_time": 1796699895.295566,
+          "end_time": null,
+          "score": 0.5219532251358032,
+          "computed_score": 0.5219532251358032,
+          "box": [
+            707,
+            1,
+            1279,
+            377
+          ],
+          "area": 215072,
+          "ratio": 1.5212765957446808,
+          "region": [
+            504,
+            0,
+            1280,
+            776
+          ],
+          "active": false,
+          "stationary": true,
+          "motionless_count": 471,
+          "position_changes": 1,
+          "current_zones": [
+            "parking_area"
+          ],
+          "entered_zones": [
+            "parking_area"
+          ],
+          "has_clip": false,
+          "has_snapshot": true,
+          "attributes": {},
+          "current_attributes": [],
+          "pending_loitering": false,
+          "max_severity": null,
+          "current_estimated_speed": 0,
+          "average_estimated_speed": 0,
+          "velocity_angle": 0,
+          "path_data": [
+            [
+              [
+                0.718,
+                0.5083
+              ],
+              1796699895.474548
+            ],
+            [
+              [
+                0.732,
+                0.5194
+              ],
+              1796699895.730314
+            ],
+            [
+              [
+                0.7891,
+                0.5403
+              ],
+              1796699896.506051
+            ]
+          ],
+          "recognized_license_plate": null,
+          "score_history": [
+            0.8917619585990906,
+            0.8703252673149109,
+            0.8528823256492615
+          ]
+        },
+        "after": {
+          "id": "1796699895.295566-ca2w3h",
+          "camera": "stairway-tight",
+          "frame_time": 1796700051.465231,
+          "snapshot": {
+            "frame_time": 1796699930.86529,
+            "box": [
+              746,
+              4,
+              1277,
+              384
+            ],
+            "area": 201780,
+            "region": [
+              564,
+              0,
+              1280,
+              716
+            ],
+            "score": 0.5438219904899597,
+            "attributes": [],
+            "current_estimated_speed": 0,
+            "velocity_angle": 0,
+            "path_data": [
+              [
+                [
+                  0.718,
+                  0.5083
+                ],
+                1796699895.474548
+              ],
+              [
+                [
+                  0.732,
+                  0.5194
+                ],
+                1796699895.730314
+              ],
+              [
+                [
+                  0.7891,
+                  0.5403
+                ],
+                1796699896.506051
+              ]
+            ],
+            "recognized_license_plate": null,
+            "recognized_license_plate_score": null
+          },
+          "snapshot_clean": true,
+          "label": "car",
+          "sub_label": null,
+          "top_score": 0.8669836521148682,
+          "false_positive": false,
+          "start_time": 1796699895.295566,
+          "end_time": null,
+          "score": 0.5365469455718994,
+          "computed_score": 0.5365469455718994,
+          "box": [
+            733,
+            0,
+            1277,
+            383
+          ],
+          "area": 208352,
+          "ratio": 1.4203655352480418,
+          "region": [
+            548,
+            0,
+            1280,
+            732
+          ],
+          "active": false,
+          "stationary": true,
+          "motionless_count": 769,
+          "position_changes": 1,
+          "current_zones": [
+            "parking_area"
+          ],
+          "entered_zones": [
+            "parking_area"
+          ],
+          "has_clip": false,
+          "has_snapshot": true,
+          "attributes": {},
+          "current_attributes": [],
+          "pending_loitering": false,
+          "max_severity": null,
+          "current_estimated_speed": 0,
+          "average_estimated_speed": 0,
+          "velocity_angle": 0,
+          "path_data": [
+            [
+              [
+                0.718,
+                0.5083
+              ],
+              1796699895.474548
+            ],
+            [
+              [
+                0.732,
+                0.5194
+              ],
+              1796699895.730314
+            ],
+            [
+              [
+                0.7891,
+                0.5403
+              ],
+              1796699896.506051
+            ]
+          ],
+          "recognized_license_plate": null,
+          "score_history": [
+            0.8917619585990906,
+            0.8703252673149109,
+            0.8528823256492615
+          ]
+        },
+        "type": "update"
+      }
+    },
+    {
+      "ts": 1796700056.6706598,
+      "topic": "frigate/events",
+      "payload": {
+        "before": {
+          "id": "1796699895.295566-ca2w3h",
+          "camera": "stairway-tight",
+          "frame_time": 1796700051.465231,
+          "snapshot": {
+            "frame_time": 1796699930.86529,
+            "box": [
+              746,
+              4,
+              1277,
+              384
+            ],
+            "area": 201780,
+            "region": [
+              564,
+              0,
+              1280,
+              716
+            ],
+            "score": 0.5438219904899597,
+            "attributes": [],
+            "current_estimated_speed": 0,
+            "velocity_angle": 0,
+            "path_data": [
+              [
+                [
+                  0.718,
+                  0.5083
+                ],
+                1796699895.474548
+              ],
+              [
+                [
+                  0.732,
+                  0.5194
+                ],
+                1796699895.730314
+              ],
+              [
+                [
+                  0.7891,
+                  0.5403
+                ],
+                1796699896.506051
+              ]
+            ],
+            "recognized_license_plate": null,
+            "recognized_license_plate_score": null
+          },
+          "snapshot_clean": true,
+          "label": "car",
+          "sub_label": null,
+          "top_score": 0.8669836521148682,
+          "false_positive": false,
+          "start_time": 1796699895.295566,
+          "end_time": null,
+          "score": 0.5365469455718994,
+          "computed_score": 0.5365469455718994,
+          "box": [
+            733,
+            0,
+            1277,
+            383
+          ],
+          "area": 208352,
+          "ratio": 1.4203655352480418,
+          "region": [
+            548,
+            0,
+            1280,
+            732
+          ],
+          "active": false,
+          "stationary": true,
+          "motionless_count": 769,
+          "position_changes": 1,
+          "current_zones": [
+            "parking_area"
+          ],
+          "entered_zones": [
+            "parking_area"
+          ],
+          "has_clip": false,
+          "has_snapshot": true,
+          "attributes": {},
+          "current_attributes": [],
+          "pending_loitering": false,
+          "max_severity": null,
+          "current_estimated_speed": 0,
+          "average_estimated_speed": 0,
+          "velocity_angle": 0,
+          "path_data": [
+            [
+              [
+                0.718,
+                0.5083
+              ],
+              1796699895.474548
+            ],
+            [
+              [
+                0.732,
+                0.5194
+              ],
+              1796699895.730314
+            ],
+            [
+              [
+                0.7891,
+                0.5403
+              ],
+              1796699896.506051
+            ]
+          ],
+          "recognized_license_plate": null,
+          "score_history": [
+            0.8917619585990906,
+            0.8703252673149109,
+            0.8528823256492615
+          ]
+        },
+        "after": {
+          "id": "1796699895.295566-ca2w3h",
+          "camera": "stairway-tight",
+          "frame_time": 1796700056.49365,
+          "snapshot": {
+            "frame_time": 1796700053.280909,
+            "box": [
+              732,
+              1,
+              1278,
+              390
+            ],
+            "area": 212394,
+            "region": [
+              548,
+              0,
+              1280,
+              732
+            ],
+            "score": 0.6356437802314758,
+            "attributes": [],
+            "current_estimated_speed": 0,
+            "velocity_angle": 0,
+            "path_data": [
+              [
+                [
+                  0.718,
+                  0.5083
+                ],
+                1796699895.474548
+              ],
+              [
+                [
+                  0.732,
+                  0.5194
+                ],
+                1796699895.730314
+              ],
+              [
+                [
+                  0.7891,
+                  0.5403
+                ],
+                1796699896.506051
+              ]
+            ],
+            "recognized_license_plate": null,
+            "recognized_license_plate_score": null
+          },
+          "snapshot_clean": true,
+          "label": "car",
+          "sub_label": null,
+          "top_score": 0.8669836521148682,
+          "false_positive": false,
+          "start_time": 1796699895.295566,
+          "end_time": null,
+          "score": 0.6356437802314758,
+          "computed_score": 0.6356437802314758,
+          "box": [
+            732,
+            1,
+            1278,
+            390
+          ],
+          "area": 212394,
+          "ratio": 1.4035989717223651,
+          "region": [
+            548,
+            0,
+            1280,
+            732
+          ],
+          "active": false,
+          "stationary": true,
+          "motionless_count": 794,
+          "position_changes": 1,
+          "current_zones": [
+            "parking_area"
+          ],
+          "entered_zones": [
+            "parking_area"
+          ],
+          "has_clip": false,
+          "has_snapshot": true,
+          "attributes": {},
+          "current_attributes": [],
+          "pending_loitering": false,
+          "max_severity": null,
+          "current_estimated_speed": 0,
+          "average_estimated_speed": 0,
+          "velocity_angle": 0,
+          "path_data": [
+            [
+              [
+                0.718,
+                0.5083
+              ],
+              1796699895.474548
+            ],
+            [
+              [
+                0.732,
+                0.5194
+              ],
+              1796699895.730314
+            ],
+            [
+              [
+                0.7891,
+                0.5403
+              ],
+              1796699896.506051
+            ]
+          ],
+          "recognized_license_plate": null,
+          "score_history": [
+            0.8917619585990906,
+            0.8703252673149109,
+            0.8528823256492615
+          ]
+        },
+        "type": "update"
+      }
+    },
+    {
+      "ts": 1796700124.167179,
+      "topic": "frigate/events",
+      "payload": {
+        "before": {
+          "id": "1796699895.295566-ca2w3h",
+          "camera": "stairway-tight",
+          "frame_time": 1796700056.49365,
+          "snapshot": {
+            "frame_time": 1796700053.280909,
+            "box": [
+              732,
+              1,
+              1278,
+              390
+            ],
+            "area": 212394,
+            "region": [
+              548,
+              0,
+              1280,
+              732
+            ],
+            "score": 0.6356437802314758,
+            "attributes": [],
+            "current_estimated_speed": 0,
+            "velocity_angle": 0,
+            "path_data": [
+              [
+                [
+                  0.718,
+                  0.5083
+                ],
+                1796699895.474548
+              ],
+              [
+                [
+                  0.732,
+                  0.5194
+                ],
+                1796699895.730314
+              ],
+              [
+                [
+                  0.7891,
+                  0.5403
+                ],
+                1796699896.506051
+              ]
+            ],
+            "recognized_license_plate": null,
+            "recognized_license_plate_score": null
+          },
+          "snapshot_clean": true,
+          "label": "car",
+          "sub_label": null,
+          "top_score": 0.8669836521148682,
+          "false_positive": false,
+          "start_time": 1796699895.295566,
+          "end_time": null,
+          "score": 0.6356437802314758,
+          "computed_score": 0.6356437802314758,
+          "box": [
+            732,
+            1,
+            1278,
+            390
+          ],
+          "area": 212394,
+          "ratio": 1.4035989717223651,
+          "region": [
+            548,
+            0,
+            1280,
+            732
+          ],
+          "active": false,
+          "stationary": true,
+          "motionless_count": 794,
+          "position_changes": 1,
+          "current_zones": [
+            "parking_area"
+          ],
+          "entered_zones": [
+            "parking_area"
+          ],
+          "has_clip": false,
+          "has_snapshot": true,
+          "attributes": {},
+          "current_attributes": [],
+          "pending_loitering": false,
+          "max_severity": null,
+          "current_estimated_speed": 0,
+          "average_estimated_speed": 0,
+          "velocity_angle": 0,
+          "path_data": [
+            [
+              [
+                0.718,
+                0.5083
+              ],
+              1796699895.474548
+            ],
+            [
+              [
+                0.732,
+                0.5194
+              ],
+              1796699895.730314
+            ],
+            [
+              [
+                0.7891,
+                0.5403
+              ],
+              1796699896.506051
+            ]
+          ],
+          "recognized_license_plate": null,
+          "score_history": [
+            0.8917619585990906,
+            0.8703252673149109,
+            0.8528823256492615
+          ]
+        },
+        "after": {
+          "id": "1796699895.295566-ca2w3h",
+          "camera": "stairway-tight",
+          "frame_time": 1796700123.977744,
+          "snapshot": {
+            "frame_time": 1796700053.280909,
+            "box": [
+              732,
+              1,
+              1278,
+              390
+            ],
+            "area": 212394,
+            "region": [
+              548,
+              0,
+              1280,
+              732
+            ],
+            "score": 0.6356437802314758,
+            "attributes": [],
+            "current_estimated_speed": 0,
+            "velocity_angle": 0,
+            "path_data": [
+              [
+                [
+                  0.718,
+                  0.5083
+                ],
+                1796699895.474548
+              ],
+              [
+                [
+                  0.732,
+                  0.5194
+                ],
+                1796699895.730314
+              ],
+              [
+                [
+                  0.7891,
+                  0.5403
+                ],
+                1796699896.506051
+              ]
+            ],
+            "recognized_license_plate": null,
+            "recognized_license_plate_score": null
+          },
+          "snapshot_clean": true,
+          "label": "car",
+          "sub_label": null,
+          "top_score": 0.8669836521148682,
+          "false_positive": false,
+          "start_time": 1796699895.295566,
+          "end_time": null,
+          "score": 0.5073219537734985,
+          "computed_score": 0.0,
+          "box": [
+            711,
+            1,
+            1279,
+            376
+          ],
+          "area": 213000,
+          "ratio": 1.5146666666666666,
+          "region": [
+            540,
+            0,
+            1280,
+            740
+          ],
+          "active": false,
+          "stationary": true,
+          "motionless_count": 1084,
+          "position_changes": 1,
+          "current_zones": [
+            "parking_area"
+          ],
+          "entered_zones": [
+            "parking_area"
+          ],
+          "has_clip": false,
+          "has_snapshot": true,
+          "attributes": {},
+          "current_attributes": [],
+          "pending_loitering": false,
+          "max_severity": null,
+          "current_estimated_speed": 0,
+          "average_estimated_speed": 0,
+          "velocity_angle": 0,
+          "path_data": [
+            [
+              [
+                0.718,
+                0.5083
+              ],
+              1796699895.474548
+            ],
+            [
+              [
+                0.732,
+                0.5194
+              ],
+              1796699895.730314
+            ],
+            [
+              [
+                0.7891,
+                0.5403
+              ],
+              1796699896.506051
+            ]
+          ],
+          "recognized_license_plate": null,
+          "score_history": [
+            0.8917619585990906,
+            0.8703252673149109,
+            0.8528823256492615
+          ]
+        },
+        "type": "update"
+      }
+    },
+    {
+      "ts": 1796700184.5380564,
+      "topic": "frigate/events",
+      "payload": {
+        "before": {
+          "id": "1796699895.295566-ca2w3h",
+          "camera": "stairway-tight",
+          "frame_time": 1796700123.977744,
+          "snapshot": {
+            "frame_time": 1796700053.280909,
+            "box": [
+              732,
+              1,
+              1278,
+              390
+            ],
+            "area": 212394,
+            "region": [
+              548,
+              0,
+              1280,
+              732
+            ],
+            "score": 0.6356437802314758,
+            "attributes": [],
+            "current_estimated_speed": 0,
+            "velocity_angle": 0,
+            "path_data": [
+              [
+                [
+                  0.718,
+                  0.5083
+                ],
+                1796699895.474548
+              ],
+              [
+                [
+                  0.732,
+                  0.5194
+                ],
+                1796699895.730314
+              ],
+              [
+                [
+                  0.7891,
+                  0.5403
+                ],
+                1796699896.506051
+              ]
+            ],
+            "recognized_license_plate": null,
+            "recognized_license_plate_score": null
+          },
+          "snapshot_clean": true,
+          "label": "car",
+          "sub_label": null,
+          "top_score": 0.8669836521148682,
+          "false_positive": false,
+          "start_time": 1796699895.295566,
+          "end_time": null,
+          "score": 0.5073219537734985,
+          "computed_score": 0.0,
+          "box": [
+            711,
+            1,
+            1279,
+            376
+          ],
+          "area": 213000,
+          "ratio": 1.5146666666666666,
+          "region": [
+            540,
+            0,
+            1280,
+            740
+          ],
+          "active": false,
+          "stationary": true,
+          "motionless_count": 1084,
+          "position_changes": 1,
+          "current_zones": [
+            "parking_area"
+          ],
+          "entered_zones": [
+            "parking_area"
+          ],
+          "has_clip": false,
+          "has_snapshot": true,
+          "attributes": {},
+          "current_attributes": [],
+          "pending_loitering": false,
+          "max_severity": null,
+          "current_estimated_speed": 0,
+          "average_estimated_speed": 0,
+          "velocity_angle": 0,
+          "path_data": [
+            [
+              [
+                0.718,
+                0.5083
+              ],
+              1796699895.474548
+            ],
+            [
+              [
+                0.732,
+                0.5194
+              ],
+              1796699895.730314
+            ],
+            [
+              [
+                0.7891,
+                0.5403
+              ],
+              1796699896.506051
+            ]
+          ],
+          "recognized_license_plate": null,
+          "score_history": [
+            0.8917619585990906,
+            0.8703252673149109,
+            0.8528823256492615
+          ]
+        },
+        "after": {
+          "id": "1796699895.295566-ca2w3h",
+          "camera": "stairway-tight",
+          "frame_time": 1796700184.297122,
+          "snapshot": {
+            "frame_time": 1796700053.280909,
+            "box": [
+              732,
+              1,
+              1278,
+              390
+            ],
+            "area": 212394,
+            "region": [
+              548,
+              0,
+              1280,
+              732
+            ],
+            "score": 0.6356437802314758,
+            "attributes": [],
+            "current_estimated_speed": 0,
+            "velocity_angle": 0,
+            "path_data": [
+              [
+                [
+                  0.718,
+                  0.5083
+                ],
+                1796699895.474548
+              ],
+              [
+                [
+                  0.732,
+                  0.5194
+                ],
+                1796699895.730314
+              ],
+              [
+                [
+                  0.7891,
+                  0.5403
+                ],
+                1796699896.506051
+              ]
+            ],
+            "recognized_license_plate": null,
+            "recognized_license_plate_score": null
+          },
+          "snapshot_clean": true,
+          "label": "car",
+          "sub_label": null,
+          "top_score": 0.8669836521148682,
+          "false_positive": false,
+          "start_time": 1796699895.295566,
+          "end_time": null,
+          "score": 0.5869758725166321,
+          "computed_score": 0.5869758725166321,
+          "box": [
+            739,
+            0,
+            1278,
+            375
+          ],
+          "area": 202125,
+          "ratio": 1.4373333333333334,
+          "region": [
+            540,
+            0,
+            1280,
+            740
+          ],
+          "active": false,
+          "stationary": true,
+          "motionless_count": 1383,
+          "position_changes": 1,
+          "current_zones": [
+            "parking_area"
+          ],
+          "entered_zones": [
+            "parking_area"
+          ],
+          "has_clip": false,
+          "has_snapshot": true,
+          "attributes": {},
+          "current_attributes": [],
+          "pending_loitering": false,
+          "max_severity": null,
+          "current_estimated_speed": 0,
+          "average_estimated_speed": 0,
+          "velocity_angle": 0,
+          "path_data": [
+            [
+              [
+                0.718,
+                0.5083
+              ],
+              1796699895.474548
+            ],
+            [
+              [
+                0.732,
+                0.5194
+              ],
+              1796699895.730314
+            ],
+            [
+              [
+                0.7891,
+                0.5403
+              ],
+              1796699896.506051
+            ]
+          ],
+          "recognized_license_plate": null,
+          "score_history": [
+            0.8917619585990906,
+            0.8703252673149109,
+            0.8528823256492615
+          ]
+        },
+        "type": "update"
+      }
+    },
+    {
+      "ts": 1796700244.8056033,
+      "topic": "frigate/events",
+      "payload": {
+        "before": {
+          "id": "1796699895.295566-ca2w3h",
+          "camera": "stairway-tight",
+          "frame_time": 1796700184.297122,
+          "snapshot": {
+            "frame_time": 1796700053.280909,
+            "box": [
+              732,
+              1,
+              1278,
+              390
+            ],
+            "area": 212394,
+            "region": [
+              548,
+              0,
+              1280,
+              732
+            ],
+            "score": 0.6356437802314758,
+            "attributes": [],
+            "current_estimated_speed": 0,
+            "velocity_angle": 0,
+            "path_data": [
+              [
+                [
+                  0.718,
+                  0.5083
+                ],
+                1796699895.474548
+              ],
+              [
+                [
+                  0.732,
+                  0.5194
+                ],
+                1796699895.730314
+              ],
+              [
+                [
+                  0.7891,
+                  0.5403
+                ],
+                1796699896.506051
+              ]
+            ],
+            "recognized_license_plate": null,
+            "recognized_license_plate_score": null
+          },
+          "snapshot_clean": true,
+          "label": "car",
+          "sub_label": null,
+          "top_score": 0.8669836521148682,
+          "false_positive": false,
+          "start_time": 1796699895.295566,
+          "end_time": null,
+          "score": 0.5869758725166321,
+          "computed_score": 0.5869758725166321,
+          "box": [
+            739,
+            0,
+            1278,
+            375
+          ],
+          "area": 202125,
+          "ratio": 1.4373333333333334,
+          "region": [
+            540,
+            0,
+            1280,
+            740
+          ],
+          "active": false,
+          "stationary": true,
+          "motionless_count": 1383,
+          "position_changes": 1,
+          "current_zones": [
+            "parking_area"
+          ],
+          "entered_zones": [
+            "parking_area"
+          ],
+          "has_clip": false,
+          "has_snapshot": true,
+          "attributes": {},
+          "current_attributes": [],
+          "pending_loitering": false,
+          "max_severity": null,
+          "current_estimated_speed": 0,
+          "average_estimated_speed": 0,
+          "velocity_angle": 0,
+          "path_data": [
+            [
+              [
+                0.718,
+                0.5083
+              ],
+              1796699895.474548
+            ],
+            [
+              [
+                0.732,
+                0.5194
+              ],
+              1796699895.730314
+            ],
+            [
+              [
+                0.7891,
+                0.5403
+              ],
+              1796699896.506051
+            ]
+          ],
+          "recognized_license_plate": null,
+          "score_history": [
+            0.8917619585990906,
+            0.8703252673149109,
+            0.8528823256492615
+          ]
+        },
+        "after": {
+          "id": "1796699895.295566-ca2w3h",
+          "camera": "stairway-tight",
+          "frame_time": 1796700244.630438,
+          "snapshot": {
+            "frame_time": 1796700053.280909,
+            "box": [
+              732,
+              1,
+              1278,
+              390
+            ],
+            "area": 212394,
+            "region": [
+              548,
+              0,
+              1280,
+              732
+            ],
+            "score": 0.6356437802314758,
+            "attributes": [],
+            "current_estimated_speed": 0,
+            "velocity_angle": 0,
+            "path_data": [
+              [
+                [
+                  0.718,
+                  0.5083
+                ],
+                1796699895.474548
+              ],
+              [
+                [
+                  0.732,
+                  0.5194
+                ],
+                1796699895.730314
+              ],
+              [
+                [
+                  0.7891,
+                  0.5403
+                ],
+                1796699896.506051
+              ]
+            ],
+            "recognized_license_plate": null,
+            "recognized_license_plate_score": null
+          },
+          "snapshot_clean": true,
+          "label": "car",
+          "sub_label": null,
+          "top_score": 0.8669836521148682,
+          "false_positive": false,
+          "start_time": 1796699895.295566,
+          "end_time": null,
+          "score": 0.5510783791542053,
+          "computed_score": 0.5510783791542053,
+          "box": [
+            740,
+            0,
+            1278,
+            378
+          ],
+          "area": 203364,
+          "ratio": 1.4232804232804233,
+          "region": [
+            552,
+            0,
+            1280,
+            728
+          ],
+          "active": false,
+          "stationary": true,
+          "motionless_count": 1680,
+          "position_changes": 1,
+          "current_zones": [
+            "parking_area"
+          ],
+          "entered_zones": [
+            "parking_area"
+          ],
+          "has_clip": false,
+          "has_snapshot": true,
+          "attributes": {},
+          "current_attributes": [],
+          "pending_loitering": false,
+          "max_severity": null,
+          "current_estimated_speed": 0,
+          "average_estimated_speed": 0,
+          "velocity_angle": 0,
+          "path_data": [
+            [
+              [
+                0.718,
+                0.5083
+              ],
+              1796699895.474548
+            ],
+            [
+              [
+                0.732,
+                0.5194
+              ],
+              1796699895.730314
+            ],
+            [
+              [
+                0.7891,
+                0.5403
+              ],
+              1796699896.506051
+            ]
+          ],
+          "recognized_license_plate": null,
+          "score_history": [
+            0.8917619585990906,
+            0.8703252673149109,
+            0.8528823256492615
+          ]
+        },
+        "type": "update"
+      }
+    },
+    {
+      "ts": 1796700257.7509785,
+      "topic": "frigate/events",
+      "payload": {
+        "before": {
+          "id": "1796699895.295566-ca2w3h",
+          "camera": "stairway-tight",
+          "frame_time": 1796700244.630438,
+          "snapshot": {
+            "frame_time": 1796700053.280909,
+            "box": [
+              732,
+              1,
+              1278,
+              390
+            ],
+            "area": 212394,
+            "region": [
+              548,
+              0,
+              1280,
+              732
+            ],
+            "score": 0.6356437802314758,
+            "attributes": [],
+            "current_estimated_speed": 0,
+            "velocity_angle": 0,
+            "path_data": [
+              [
+                [
+                  0.718,
+                  0.5083
+                ],
+                1796699895.474548
+              ],
+              [
+                [
+                  0.732,
+                  0.5194
+                ],
+                1796699895.730314
+              ],
+              [
+                [
+                  0.7891,
+                  0.5403
+                ],
+                1796699896.506051
+              ]
+            ],
+            "recognized_license_plate": null,
+            "recognized_license_plate_score": null
+          },
+          "snapshot_clean": true,
+          "label": "car",
+          "sub_label": null,
+          "top_score": 0.8669836521148682,
+          "false_positive": false,
+          "start_time": 1796699895.295566,
+          "end_time": null,
+          "score": 0.5510783791542053,
+          "computed_score": 0.5510783791542053,
+          "box": [
+            740,
+            0,
+            1278,
+            378
+          ],
+          "area": 203364,
+          "ratio": 1.4232804232804233,
+          "region": [
+            552,
+            0,
+            1280,
+            728
+          ],
+          "active": false,
+          "stationary": true,
+          "motionless_count": 1680,
+          "position_changes": 1,
+          "current_zones": [
+            "parking_area"
+          ],
+          "entered_zones": [
+            "parking_area"
+          ],
+          "has_clip": false,
+          "has_snapshot": true,
+          "attributes": {},
+          "current_attributes": [],
+          "pending_loitering": false,
+          "max_severity": null,
+          "current_estimated_speed": 0,
+          "average_estimated_speed": 0,
+          "velocity_angle": 0,
+          "path_data": [
+            [
+              [
+                0.718,
+                0.5083
+              ],
+              1796699895.474548
+            ],
+            [
+              [
+                0.732,
+                0.5194
+              ],
+              1796699895.730314
+            ],
+            [
+              [
+                0.7891,
+                0.5403
+              ],
+              1796699896.506051
+            ]
+          ],
+          "recognized_license_plate": null,
+          "score_history": [
+            0.8917619585990906,
+            0.8703252673149109,
+            0.8528823256492615
+          ]
+        },
+        "after": {
+          "id": "1796699895.295566-ca2w3h",
+          "camera": "stairway-tight",
+          "frame_time": 1796700246.988345,
+          "snapshot": {
+            "frame_time": 1796700053.280909,
+            "box": [
+              732,
+              1,
+              1278,
+              390
+            ],
+            "area": 212394,
+            "region": [
+              548,
+              0,
+              1280,
+              732
+            ],
+            "score": 0.6356437802314758,
+            "attributes": [],
+            "current_estimated_speed": 0,
+            "velocity_angle": 0,
+            "path_data": [
+              [
+                [
+                  0.718,
+                  0.5083
+                ],
+                1796699895.474548
+              ],
+              [
+                [
+                  0.732,
+                  0.5194
+                ],
+                1796699895.730314
+              ],
+              [
+                [
+                  0.7891,
+                  0.5403
+                ],
+                1796699896.506051
+              ]
+            ],
+            "recognized_license_plate": null,
+            "recognized_license_plate_score": null
+          },
+          "snapshot_clean": true,
+          "label": "car",
+          "sub_label": null,
+          "top_score": 0.8669836521148682,
+          "false_positive": false,
+          "start_time": 1796699895.295566,
+          "end_time": 1796700257.176092,
+          "score": 0.5510783791542053,
+          "computed_score": 0.0,
+          "box": [
+            740,
+            0,
+            1278,
+            378
+          ],
+          "area": 203364,
+          "ratio": 1.4232804232804233,
+          "region": [
+            552,
+            0,
+            1280,
+            728
+          ],
+          "active": false,
+          "stationary": true,
+          "motionless_count": 1692,
+          "position_changes": 1,
+          "current_zones": [
+            "parking_area"
+          ],
+          "entered_zones": [
+            "parking_area"
+          ],
+          "has_clip": false,
+          "has_snapshot": true,
+          "attributes": {},
+          "current_attributes": [],
+          "pending_loitering": false,
+          "max_severity": null,
+          "current_estimated_speed": 0,
+          "average_estimated_speed": 0,
+          "velocity_angle": 0,
+          "path_data": [
+            [
+              [
+                0.718,
+                0.5083
+              ],
+              1796699895.474548
+            ],
+            [
+              [
+                0.732,
+                0.5194
+              ],
+              1796699895.730314
+            ],
+            [
+              [
+                0.7891,
+                0.5403
+              ],
+              1796699896.506051
+            ]
+          ],
+          "recognized_license_plate": null,
+          "score_history": [
+            0.8917619585990906,
+            0.8703252673149109,
+            0.8528823256492615
+          ]
+        },
+        "type": "end"
+      }
+    }
+  ]
+}

@@ -33,6 +33,13 @@ SCENARIOS = sorted(p.stem for p in replay.SCENARIOS_DIR.glob("*.json"))
 #: replay device (a Live-Activity-capable phone). One visit is one row; a
 #: walk across several cameras is still one visit.
 ROW_BUDGET = {
+    # No push at all: a parked car the detector picked up again.
+    "cap-parked-car-redetected": 0,
+    # One row while the car is in view; kept, closed with "tracked for".
+    "card-car-arrives-and-parks": 1,
+    # Created when it moves, gone from view seconds later: the brief-visit
+    # rule removes the row with the resolve.
+    "card-parked-car-drives-off": 0,
     "card-escalate-urgent": 1,
     "card-la-package": 0,
     "card-la-person-60s": 0,

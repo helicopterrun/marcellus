@@ -219,13 +219,45 @@ the resolve row on those devices only.
 |---|---|---|
 | this device was sent no card (e.g. Glance only, with a Live Activity) | no | no push |
 | sent a card, but never a Quiet/Urgent one | no | `ephemeral: true` — removed, scoped to the event's lifetime |
-| delivered a Quiet (`silent`) or Urgent card | — | `ephemeral: false` — row replaced in place, body `"…left after 4 min"`, kept until the person opens or clears it |
+| delivered a Quiet (`silent`) or Urgent card | — | `ephemeral: false` — row replaced in place, body `"…left after 4 min"` (`"…tracked for 4 min"` for a vehicle lost where it stands), kept until the person opens or clears it |
 | any | yes | `ephemeral: false` |
 
 `ephemeral` is always explicit, never omitted — an app reading it absent
 treats the row as coming from an old sidecar and falls back to its own 24h
 sweep, while an explicit `false` means "user-visible story, keep it around
 until the user acts or the sweep ages it out".
+
+### A vehicle that has not moved
+
+A vehicle gets no card until its track has moved
+(`delivery_vehicle_hold_stationary`, on by default). The detector sometimes
+starts a new track on a car that is already parked, holds it for a few
+minutes and drops it; routing only looks at subject, place and zone, so that
+used to arrive as a new vehicle row and close as "left after 6 min".
+
+- Movement is read from the object stream's `path_data`: the larger of the
+  horizontal and vertical shift of the box's bottom-centre, as a fraction of
+  the frame, since the object last stood still (`TrackState.moved_frac`). It
+  is zeroed whenever Frigate reports the object `stationary`, so a car that
+  drove in hours ago and has been parked since counts as not moved.
+  Frigate's `stationary` flag alone is not used as evidence of movement: it
+  is `false` for the first seconds of every new track, and it flips on
+  parked cars when the box jitters.
+- Below `delivery_vehicle_min_move_frac` (default `0.1`) the event is held:
+  no card, no Live Activity, no row, and one `suppressed` decision with stage
+  `stationary_vehicle`. The held event is kept in memory, and the first
+  object update that shows enough movement runs it through delivery, so the
+  card is created the moment the vehicle moves, at its normal level.
+- A track the object stream has said nothing about is never held (there
+  would be no later signal to release it on). A track that already has a
+  card is never held either.
+- The resolve of a vehicle card says `left after …` only when the vehicle
+  left: its last position is within `delivery_vehicle_edge_frac` (default
+  `0.05`) of a frame edge, it is outside every zone it had been in, or it was
+  still moving when the track ended. Otherwise the body reads
+  `tracked for 6 min` (`brief sighting` under 5 s).
+
+Vehicles only. People, animals and packages are delivered as before.
 
 ### Sound accounting — the entire anti-spam policy
 
@@ -566,6 +598,7 @@ line there, under the same `kind` (`create`, `escalate`, `deescalate`). `stage` 
 | `safety` | Safety exception: always urgent |
 | `zone_override` | Your rule for {subject} in {zone} |
 | `off_cell` | {subject} in {place} is set to Ignore |
+| `stationary_vehicle` | Vehicle has not moved: nothing sent until it does |
 | `table` | {subject} in {place} is set to {level} |
 | `nudge_up` | raised one step (nobody home / night / approaching …) |
 | `nudge_down` | lowered one step (known / leaving …) |
@@ -583,7 +616,9 @@ change that cell (or one-tap **Quiet this** via `POST /v1/push/silence`),
 and the next evaluation uses the new policy. Events silenced by an Ignore
 cell are traced too (level `"off"`, reason `suppressed`, once per track) —
 otherwise the feed goes dark for exactly the cells the user silenced and
-there is no evidence trail to dial one back up. `POST /v1/push/feedback`
+there is no evidence trail to dial one back up. A vehicle held for not
+moving is traced the same way (level `"off"`, stage `stationary_vehicle`,
+reasons ending `suppressed,stationary_vehicle`, once per track). `POST /v1/push/feedback`
 logs a per-card verdict (tuning trace only; no routing changes yet).
 
 ### Status, silence, and overrides
