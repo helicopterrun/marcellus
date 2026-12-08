@@ -299,13 +299,17 @@ async def test_merge_on_routes_second_camera_onto_the_first_card(
     first, second = transport.sent[0]["payload"], transport.sent[1]["payload"]
     assert first["mutation"] == "create"
     assert second["mutation"] == "enrich", "a camera crossing is an ENRICH, not a new kind"
-    assert second["secondary"] == "Alley Wide → Stairway Wide"
-    assert "also on" not in second["secondary"]
+    # A visit row: the title names where it started and where it is now,
+    # the body counts cameras (tests/test_push_visit_rows.py has the rest).
+    assert second["primary"] == "Person \u00b7 Front Door to Side Path"
+    assert second["secondary"] == "2 cameras"
     assert second["cameras_path"] == ["alley_wide", "stairway_wide"]
-    # The create names its own track; the cross-camera enrich, whose payload
-    # `camera` is the first camera's, carries no event id from the second.
+    # The row keeps the first camera; the enrich names the second camera's
+    # track and says which camera that track is on.
     assert first["event_id"] == "trkA" and first["label"] == "person"
-    assert "event_id" not in second and "label" not in second
+    assert "event_camera" not in first
+    assert second["camera"] == "alley_wide"
+    assert (second["event_id"], second["event_camera"]) == ("trkB", "stairway_wide")
     # One story, one collapse id.
     assert transport.sent[0]["collapse_id"] == transport.sent[1]["collapse_id"]
 

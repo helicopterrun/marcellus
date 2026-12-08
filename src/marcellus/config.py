@@ -1493,6 +1493,11 @@ class PushSection(BaseModel):
     # story's card instead of adding a second Notification Center row.
     # 0 turns re-entry coalescing off.
     delivery_reentry_window_s: float = 120.0
+    # With `encounter_merge` on: how long after a visit's row resolved it can
+    # still be reopened by a new sighting that the linker put in the same
+    # encounter. The encounter decides whether it is the same visit; this
+    # only caps how old a row may be brought back. 0 = never reopen.
+    delivery_visit_reopen_max_s: float = 900.0
     # How often the urgent re-sound sweep runs. Only ever emits the one
     # re-sound a card is owed -- not a keep-alive.
     delivery_resound_sweep_interval_s: float = 15.0

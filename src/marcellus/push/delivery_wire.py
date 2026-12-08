@@ -776,6 +776,172 @@ def _cameras_path_text(cameras_path: Sequence[str]) -> str:
     return "\u2026 " + " \u2192 ".join(pretty[-_CAMERAS_PATH_MAX:])
 
 
+def _place_name(entry: str) -> str:
+    """Display name for one `zones_path` entry: a zone's display name, or
+    the pretty camera name for an `@<camera>` start marker."""
+    if entry.startswith("@"):
+        return _pretty_camera(entry[1:])
+    return policy_settings.zone_display_name(entry) or entry.replace("_", " ").title()
+
+
+def _visit_copy(
+    subject_kind: str,
+    label: str,
+    *,
+    title: str,
+    body: str,
+    zones_path: Sequence[str],
+    cameras_path: Sequence[str],
+    urgent_zone: str = "",
+    story: str = "",
+    duration_s: float | None = None,
+    closing: bool = False,
+) -> tuple[str, str]:
+    """Title and body of a visit row (`push.encounter_merge`).
+
+    One camera so far: the ordinary copy (`title`/`body`, from `_copy`).
+    From the second camera on the title names where the visit started and
+    where the subject is now ("Person · Alley to Parking Area") and the body
+    counts cameras; at the close it adds the duration ("3 cameras · 48 s").
+    A live body never carries a running time: a delivered notification
+    cannot tick.
+
+    Whatever the camera count, a row that is or was Urgent because of a zone
+    its title does not name says so ("was at Charger"), or it would give no
+    clue why it alerted.
+    """
+    places = [_place_name(z) for z in zones_path]
+    first = places[0] if places else ""
+    latest = places[-1] if places else ""
+    cameras = len(dict.fromkeys(cameras_path))
+    named = {title}
+    if cameras >= 2:
+        who = _SUBJECT_COPY.get(subject_kind) or pretty_label(label) or "Motion"
+        if first and latest and first != latest:
+            title = f"{who} \u00b7 {first} to {latest}"
+            named = {first, latest}
+        parts = [story if not closing else "", f"{cameras} cameras"]
+        if closing:
+            parts.append(_fmt_elapsed(duration_s or 0.0) or "brief visit")
+        body = " \u00b7 ".join(p for p in parts if p)
+    if urgent_zone:
+        urgent_place = _place_name(urgent_zone)
+        if not any(urgent_place in n for n in named):
+            still_there = bool(zones_path) and zones_path[-1] == urgent_zone
+            clue = f"{'at' if still_there and not closing else 'was at'} {urgent_place}"
+            body = f"{body} \u00b7 {clue}" if body else clue
+    return title, body
+
+
+async def _fold_into_visit(
+    conn: sqlite3.Connection,
+    *,
+    encounter_id: str,
+    natural_key: str,
+    label: str,
+    subject_kind: str,
+    devices: list[Device],
+    transport: PushTransport,
+    config: PushSection,
+    now: float,
+) -> str | None:
+    """One row per visit (`push.encounter_merge`): when two or more open
+    cards turn out to belong to one encounter, keep the oldest and fold the
+    rest into it. Returns the surviving card's key, or None when there was
+    nothing to fold.
+
+    This is how a late encounter link is repaired. The link has
+    `push.encounter_link_timeout_s`; when it misses, a second camera cannot
+    find the visit's card and opens its own. The next evaluation that knows
+    the encounter sees both and folds the younger. Two encounters that are
+    merged while their cards are open fold the same way.
+
+    Each folded card gets a resolve marked `ephemeral` with `merged_into`,
+    so the phone removes its row, and its tracks are re-routed to the
+    survivor. The caller's own evaluation then continues on the survivor and
+    sends the update that shows the grown path.
+    """
+    cards = [
+        c for c in card_store.list_open_cards_by_encounter(
+            conn, encounter_id, also_key=natural_key,
+        )
+        if _encounter_family_compatible(
+            card_store.get_card_context(conn, c.card_key) or {},
+            label=label, subject_kind=subject_kind,
+        )
+    ]
+    if len(cards) < 2:
+        return None
+    # The oldest card that ever reached a phone survives (its row stays put);
+    # with none delivered, simply the oldest.
+    survivor = next((c for c in cards if c.peak_level != "log"), cards[0])
+    folded = [c for c in cards if c.card_key != survivor.card_key]
+    # Whether the survivor's founding track has already ended: then it is
+    # kept open by driving tracks, and the tracks joining now drive it too.
+    survivor_driven = card_store.has_driving_alias(conn, survivor.card_key)
+    for card in folded:
+        ctx = card_store.get_card_context(conn, card.card_key) or {}
+        kind = ctx.get("subject_kind") or subject_kind
+        camera = ctx.get("camera") or ""
+        zone = ctx.get("zone_name") or ""
+        ctx_label = ctx.get("label") or ""
+        founding = _founding_event(card.card_key)
+        closed, _mutation, _sound = _advance_card(
+            card, card.level, card_key=card.card_key, now=now, resolved=True,
+        )
+        primary, secondary = _copy(kind, ctx_label, camera, zone, 0.0)
+        payload = build_card_payload(
+            closed, RESOLVE, sound=False, subject_kind=kind,
+            place_class=ctx.get("place_class") or "", label=ctx_label, camera=camera,
+            zone_name=zone, glyph=_glyph_for(kind, ctx_label),
+            primary=primary, secondary=secondary, event_ts=now,
+            encounter_id=encounter_id,
+            thread_by_encounter=bool(config.encounter_threading),
+            event_id=founding, event_label=ctx_label, first_event_id=founding,
+            started_ts=_visit_started(founding, card.created_at) if founding else None,
+            merged_into=survivor.card_key,
+        )
+        record: dict[str, Any] = {}
+        sent = await send_card_mutation(
+            conn, transport, devices, closed, RESOLVE, payload,
+            subject_kind=kind, place_class=ctx.get("place_class") or "", camera=camera,
+            zone_name=zone, label=ctx_label, family=ctx.get("family") or "",
+            encounter_id=encounter_id, now=now, la_available=config.delivery_la_enabled,
+            record_out=record, force_ephemeral=True,
+        )
+        # A folded card kept open only by driving tracks has no founding
+        # track left to re-route.
+        founder_live = not card_store.has_driving_alias(conn, card.card_key)
+        moved = card_store.repoint_track_aliases(
+            conn, card.card_key, survivor.card_key, drives=survivor_driven,
+        )
+        if founding and camera and founder_live:
+            card_store.set_track_alias(
+                conn, camera, founding, survivor.card_key, now, drives=survivor_driven,
+            )
+        _contributor_levels.pop(card.card_key, None)
+        if card.peak_level != "log":
+            decision_trace.append(
+                conn, camera=camera, label=ctx_label, subject=kind,
+                zones=[zone] if zone else [], place=ctx.get("place_class") or "",
+                level=card.level, reasons=["visit_fold"], event_id=founding or card.card_key,
+                card_key=card.card_key, mutation="resolve", zone=zone, sent=sent,
+                encounter_id=encounter_id, kind="fold",
+            )
+            decision_trace.annotate(
+                conn, founding or card.card_key,
+                delivery=_delivery_record(devices, record, ()),
+            )
+        STATS.incr("push.encounter_merge.folded")
+        store.bump_counter(conn, "encounter_merge.folded", now=now)
+        logger.info(
+            "encounter_merge: folded card=%s into %s (encounter=%s, %d track(s) re-routed)",
+            card.card_key, survivor.card_key, encounter_id, moved,
+        )
+    conn.commit()
+    return survivor.card_key
+
+
 def _resolve_card_for_track(
     conn: sqlite3.Connection,
     *,
@@ -791,6 +957,8 @@ def _resolve_card_for_track(
     encounter_merge: bool = False,
     label: str = "",
     reentry_window_s: float = 0.0,
+    visit_reopen_s: float = 0.0,
+    banner_cooldown_s: float = 0.0,
 ) -> tuple[str, Card | None, str, bool, bool]:
     """Which card this (camera, track_id) evaluation belongs to, applying
     cross-camera dedup (docs/push-notifications.md "Cross-camera
@@ -877,7 +1045,13 @@ def _resolve_card_for_track(
                     STATS.incr("push.encounter_merge.shadow")
                     store.bump_counter(conn, "encounter_merge.shadow", now=now)
                 else:
-                    card_store.set_track_alias(conn, camera, track_id, enc_card.card_key, now)
+                    # A track joining after the card's founding track has
+                    # ended keeps the card open like the tracks already
+                    # driving it; otherwise it is a plain contributor.
+                    card_store.set_track_alias(
+                        conn, camera, track_id, enc_card.card_key, now,
+                        drives=card_store.has_driving_alias(conn, enc_card.card_key),
+                    )
                     logger.info(
                         "encounter_merge: adopted card=%s for %s/%s (encounter=%s)",
                         enc_card.card_key, camera, track_id, encounter_id,
@@ -894,7 +1068,7 @@ def _resolve_card_for_track(
             # second row. This track keeps it open from here (`drives`).
             ended = card_store.find_resolved_card_by_encounter(
                 conn, encounter_id, exclude_key=natural_key, now=now,
-                window_s=reentry_window_s,
+                window_s=visit_reopen_s,
             )
             if ended is not None:
                 ended_ctx = card_store.get_card_context(conn, ended.card_key) or {}
@@ -910,8 +1084,15 @@ def _resolve_card_for_track(
                         "encounter_merge: reopened card=%s for %s/%s (encounter=%s)",
                         ended.card_key, camera, track_id, encounter_id,
                     )
+                    reopened = replace(ended, resolved=False, closed=False)
+                    if now - ended.updated_at > banner_cooldown_s:
+                        # A genuine return, not a gap between cameras: the
+                        # row starts over at the bottom of the ladder, so a
+                        # return to Urgent is a rise and may banner again.
+                        # Inside the cooldown the reopen is a silent update.
+                        reopened = replace(reopened, level="log", sound_count=0)
                     return (
-                        ended.card_key, replace(ended, resolved=False, closed=False),
+                        ended.card_key, reopened,
                         ended_ctx.get("camera") or camera, False, True,
                     )
 
@@ -1735,7 +1916,17 @@ async def handle_delivery_event(
         trace_reasons.append("running")
 
     mutated = 0
+    visit_rows = bool(config.encounter_merge)
     for track_id in track_ids:
+        if visit_rows and encounter_id:
+            await _fold_into_visit(
+                conn, encounter_id=encounter_id,
+                natural_key=build_card_key(
+                    camera=event.camera, subject_kind=subject_kind, subject_id=track_id,
+                ),
+                label=snapshot.label, subject_kind=subject_kind, devices=devices,
+                transport=transport, config=config, now=now,
+            )
         card_key, existing, owning_camera, via_geo, via_encounter = _resolve_card_for_track(
             conn, camera=event.camera, track_id=track_id, subject_kind=subject_kind,
             zone_name=zone_name, zones=event.zones, now=now,
@@ -1745,6 +1936,8 @@ async def handle_delivery_event(
             encounter_merge=bool(config.encounter_merge),
             label=snapshot.label,
             reentry_window_s=config.delivery_reentry_window_s,
+            visit_reopen_s=config.delivery_visit_reopen_max_s,
+            banner_cooldown_s=config.delivery_urgent_banner_cooldown_s,
         )
         # A card that re-entry just reopened has no Live Activity any more
         # (it ended with the resolve), so its Glance surface must start again.
@@ -1859,7 +2052,28 @@ async def handle_delivery_event(
             0.0 if mutation == RESOLVE else elapsed,
             story=story,
         )
-        if len(cameras_path) >= 2:
+        # Visit rows: where the subject is now, the cell that set the level,
+        # and the zone that made the story Urgent -- persisted with the card
+        # and used for its copy.
+        here_zone = snapshot.zone or ""
+        level_cell = (
+            (event.camera, here_zone or zone_name, place_class)
+            if mutation in (CREATE, ESCALATE, DEESCALATE) and not held_up else None
+        )
+        urgent_zone = (
+            (here_zone or zone_name) if card.level == "urgent" and not held_up else ""
+        )
+        zones_path = card_store.next_zones_path(conn, card_key, here_zone, event.camera)
+        if visit_rows:
+            stored_ctx = card_store.get_card_context(conn, card_key) or {}
+            primary, secondary = _visit_copy(
+                subject_kind, snapshot.label, title=primary, body=secondary,
+                zones_path=zones_path,
+                cameras_path=cameras_path,
+                urgent_zone=stored_ctx.get("urgent_zone") or urgent_zone,
+                story=story,
+            )
+        elif len(cameras_path) >= 2:
             # An encounter (or any multi-camera story) reads as a path:
             # "Alley Wide → Stairway Wide → Gate Walkway". This REPLACES the
             # body rather than decorating it -- the crossing IS the news --
@@ -1979,7 +2193,7 @@ async def handle_delivery_event(
             conn, devices, transport, config=config, card=card,
             # A reopened story's activity ended with its resolve: an enrich
             # alone would never start one again.
-            mutation=CREATE if (reopened and mutation == ENRICH) else mutation,
+            mutation=CREATE if (reopened and mutation in (ENRICH, ESCALATE)) else mutation,
             family=family, camera=owning_camera, subject_kind=subject_kind,
             label=snapshot.label, primary=primary, secondary=secondary,
             elapsed_seconds=int(elapsed), media_handle=media_handle, now=now,
@@ -2072,6 +2286,15 @@ async def handle_delivery_event(
                 engine, event_camera=event.camera, card_camera=owning_camera,
                 track_id=track_id, review_labels=event.labels,
             )
+            card_event_camera = ""
+            if visit_rows and not card_event_id and track_id:
+                # A visit row names the track this push is about even when
+                # another camera owns the row, and says which camera it is on.
+                card_event_id, card_event_label = _card_event(
+                    engine, event_camera=event.camera, card_camera=event.camera,
+                    track_id=track_id, review_labels=event.labels,
+                )
+                card_event_camera = event.camera
             payload = build_card_payload(
                 card, mutation, sound=sound and not la_only,
                 subject_kind=subject_kind, place_class=place_class,
@@ -2083,6 +2306,7 @@ async def handle_delivery_event(
                 cameras_path=cameras_path if len(cameras_path) >= 2 else None,
                 thread_by_encounter=bool(config.encounter_threading),
                 event_id=card_event_id, event_label=card_event_label,
+                event_camera=card_event_camera,
                 first_event_id=_founding_event(card_key),
                 started_ts=_visit_started(
                     _founding_event(card_key) or track_id, card.created_at,
@@ -2107,6 +2331,7 @@ async def handle_delivery_event(
             la_available=config.delivery_la_enabled,
             record_out=sent_record,
             banner_cooldown_s=config.delivery_urgent_banner_cooldown_s,
+            level_cell=level_cell, urgent_zone=urgent_zone, zones_path=zones_path,
         )
         if mutation in (CREATE, ESCALATE, DEESCALATE):
             decision_trace.annotate(
@@ -2269,15 +2494,28 @@ async def handle_delivery_resolve(
         else:
             elapsed = max(0.0, now - card.state_since_at)
             story = ""
+        # A track on another camera can be the one that ends a visit's card
+        # (it reopened or took the card over). The row keeps the camera it
+        # was created on; the ending track is named with its own camera.
+        visit_rows = bool(config.encounter_merge)
+        card_camera = (ctx.get("camera") or camera) if visit_rows else camera
         primary, secondary = _copy(
-            kind, ctx_label, camera, zone, 0.0 if mutation == RESOLVE else elapsed,
+            kind, ctx_label, card_camera, zone, 0.0 if mutation == RESOLVE else elapsed,
             story=story,
         )
+        zones_path = card_store.parse_cameras_path(ctx.get("zones_path_json"))
+        if visit_rows:
+            primary, secondary = _visit_copy(
+                kind, ctx_label, title=primary, body=secondary,
+                zones_path=zones_path, cameras_path=cameras_path,
+                urgent_zone=ctx.get("urgent_zone") or "",
+                duration_s=duration, closing=mutation == RESOLVE,
+            )
         # End the LA first; if the end landed on a confirmed activity, the
         # resolve card push goes out quiet (NC text only, no banner).
         la_covered = await _deliver_live_activities(
             conn, devices, transport, config=config, card=card, mutation=mutation,
-            family=None, camera=camera, subject_kind=kind, label="",
+            family=None, camera=card_camera, subject_kind=kind, label="",
             primary=primary, secondary=secondary, elapsed_seconds=int(elapsed),
             media_handle=None, now=now, sound_allowed=sound,
             state_since_ts=round(card.state_since_at, 1) if card.state_since_at else None,
@@ -2315,7 +2553,7 @@ async def handle_delivery_resolve(
             # returned above), so the ended track IS its event.
             payload = build_card_payload(
                 card, mutation, sound=sound and not la_only, subject_kind=kind,
-                place_class=place_class, label=ctx_label, camera=camera, zone_name=zone,
+                place_class=place_class, label=ctx_label, camera=card_camera, zone_name=zone,
                 glyph=_glyph_for(kind, ctx_label),
                 primary=primary, secondary=secondary, event_ts=now, media=media,
                 la_active=la_only,
@@ -2326,15 +2564,21 @@ async def handle_delivery_resolve(
                 # to another Notification Center group.
                 thread_by_encounter=bool(config.encounter_threading),
                 event_id=track_id, event_label=label or ctx_label,
+                event_camera=camera,
                 first_event_id=_founding_event(card_key),
                 duration_s=duration,
                 started_ts=started,
                 ended_ts=now if mutation == RESOLVE else None,
+                zones_path=card_store.zones_only(zones_path) if visit_rows else None,
+                cameras_count=(
+                    len(dict.fromkeys(cameras_path)) or 1
+                    if visit_rows and mutation == RESOLVE else None
+                ),
             )
         sent_record: dict[str, Any] = {}
         sent_count = await send_card_mutation(
             conn, transport, devices, card, mutation, payload,
-            subject_kind=kind, place_class=place_class, camera=camera, zone_name=zone,
+            subject_kind=kind, place_class=place_class, camera=card_camera, zone_name=zone,
             label=ctx_label, family=ctx.get("family") or "",
             encounter_id=encounter_id, cameras_path=cameras_path or None,
             now=now, demote_tokens=demote_resolve,

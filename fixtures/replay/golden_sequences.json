@@ -750,5 +750,141 @@
         "type": "end"
       }
     ]
+  },
+  "card-visit-four-cameras": {
+    "rows": [
+      "alley-wide:person:replay-card-visit-four-cameras-golden-t1"
+    ],
+    "sequence": [
+      {
+        "sends": [
+          {
+            "body": "Alley-Wide camera",
+            "collapse_id": "alley-wide:person:replay-card-visit-four-cameras-golden-t1",
+            "interruption_level": "passive",
+            "level": "silent",
+            "mutation": "create",
+            "sounded": false,
+            "thread_id": "replay-visit",
+            "title": "Person near Alley"
+          }
+        ],
+        "step": 2,
+        "type": "new"
+      },
+      {
+        "sends": [
+          {
+            "body": "Alley-Wide camera \u00b7 5 s",
+            "collapse_id": "alley-wide:person:replay-card-visit-four-cameras-golden-t1",
+            "interruption_level": "passive",
+            "level": "silent",
+            "mutation": "enrich",
+            "sounded": false,
+            "thread_id": "replay-visit",
+            "title": "Person near Alley"
+          }
+        ],
+        "step": 4,
+        "type": "update"
+      },
+      {
+        "sends": [
+          {
+            "body": "2 cameras",
+            "collapse_id": "alley-wide:person:replay-card-visit-four-cameras-golden-t1",
+            "interruption_level": "passive",
+            "level": "silent",
+            "mutation": "enrich",
+            "sounded": false,
+            "thread_id": "replay-visit",
+            "title": "Person \u00b7 Alley to Parking Area"
+          }
+        ],
+        "step": 6,
+        "type": "new"
+      },
+      {
+        "sends": [
+          {
+            "body": "3 cameras",
+            "collapse_id": "alley-wide:person:replay-card-visit-four-cameras-golden-t1",
+            "interruption_level": "passive",
+            "level": "silent",
+            "mutation": "enrich",
+            "sounded": false,
+            "thread_id": "replay-visit",
+            "title": "Person \u00b7 Alley to Parking Area"
+          }
+        ],
+        "step": 9,
+        "type": "new"
+      },
+      {
+        "sends": [
+          {
+            "body": "3 cameras",
+            "collapse_id": "alley-wide:person:replay-card-visit-four-cameras-golden-t1",
+            "interruption_level": "passive",
+            "level": "silent",
+            "mutation": "enrich",
+            "sounded": false,
+            "thread_id": "replay-visit",
+            "title": "Person \u00b7 Alley to Back Walkway"
+          }
+        ],
+        "step": 12,
+        "type": "update"
+      },
+      {
+        "sends": [
+          {
+            "body": "4 cameras",
+            "collapse_id": "alley-wide:person:replay-card-visit-four-cameras-golden-t1",
+            "interruption_level": "passive",
+            "level": "silent",
+            "mutation": "enrich",
+            "sounded": false,
+            "thread_id": "replay-visit",
+            "title": "Person \u00b7 Alley to Back Walkway"
+          }
+        ],
+        "step": 14,
+        "type": "new"
+      },
+      {
+        "sends": [
+          {
+            "body": "4 cameras",
+            "collapse_id": "alley-wide:person:replay-card-visit-four-cameras-golden-t1",
+            "interruption_level": "passive",
+            "level": "silent",
+            "mutation": "enrich",
+            "sounded": false,
+            "thread_id": "replay-visit",
+            "title": "Person \u00b7 Alley to Back Walkway"
+          }
+        ],
+        "step": 16,
+        "type": "update"
+      },
+      {
+        "sends": [
+          {
+            "body": "4 cameras \u00b7 45 s",
+            "collapse_id": "alley-wide:person:replay-card-visit-four-cameras-golden-t1",
+            "ephemeral": false,
+            "interruption_level": "passive",
+            "level": "silent",
+            "mutation": "resolve",
+            "sounded": false,
+            "thread_id": "replay-visit",
+            "title": "Person \u00b7 Alley to Back Walkway"
+          }
+        ],
+        "step": 17,
+        "type": "end"
+      }
+    ]
   }
 }

@@ -1,11 +1,15 @@
 {
   "files": {
-    "capabilities.json": "070f59b2df70ff985731750d1a2061d4617ba3a73e5e319ea0b9f659651c1c69",
+    "capabilities.json": "b2cb626899cbcd3dc78472ab12d76d5d8c69c8646f7b63cd7dfad1142a1c88c4",
     "card_push.json": "e42ccc22a284b1300b09e9f239ecdb2ce3db617397514678d1eca90287b09c45",
     "card_push_resolve.json": "48781b1e134e7e714bb3a62bb56cbddad7b8c24a2e7c246a950ea17ed8a2e0a5",
     "card_push_resolve_encounter.json": "c5bba78038d2e0f7dfa8bab39615b5faf0582ac4841bf485ee472f6d85a822fe",
     "card_push_silent.json": "01e34308a82e9619fdecae5a551fdbd7feb8b3b8bdaf1b6de61f661c4dc33b9b",
     "card_push_test.json": "b3aa845223322fd9ebed4e7d4b7fdd7692f72e05382228a1d541f6ce722e6f9a",
+    "card_push_visit_close.json": "49cc532a04241db2eec98f7c29fad8d18fd65685efe47ee19a05ea8ee63d398d",
+    "card_push_visit_create.json": "ccd9e1ba5e8f5f82356eca555911692c96430096049ba471787a63b4953d8070",
+    "card_push_visit_fold.json": "da58eee71f7dab3c163fb95af87ee0da65f3783f13d1453c76760c478f907be3",
+    "card_push_visit_update.json": "49dfcf2a1cb530f767dabb3423fff9fe46238ea08090f16e14d1639fb0037748",
     "la_content_state.json": "27d36f0de347bb0d45c12668616ef69b00b46733b72395801f3b994f9c2960a8",
     "la_content_state_minimal.json": "a05f8d9c750d6c9c3db4db5039178f61c2d6025b6c6b2e5b37612f655170bd41",
     "la_end.json": "5de1b6f86288a7f1f4e62f04fea1302404d85fac9a500e94d910ab1bbeeb2760",

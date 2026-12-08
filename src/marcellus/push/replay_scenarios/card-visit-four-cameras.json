@@ -1,0 +1,173 @@
+{
+  "id": "card-visit-four-cameras",
+  "camera": "alley-wide",
+  "label": "person",
+  "description": "One person walks from the alley across the parking pad to the back walkway, past four cameras, as one encounter with push.encounter_merge on. The phone keeps one row: the first camera's card, updated by each later camera and closed when the last track ends.",
+  "push": {
+    "encounter_merge": true
+  },
+  "encounter": "replay-visit",
+  "policy": {
+    "zone_classes": {
+      "alley": "street",
+      "parking_area": "yard",
+      "back_walkway": "yard",
+      "charger": "off_limits"
+    },
+    "ladder": {
+      "person": {
+        "street": "silent",
+        "yard": "silent"
+      }
+    }
+  },
+  "steps": [
+    {
+      "type": "new",
+      "delay_s": 0,
+      "topic": "frigate/events",
+      "zones": [
+        "alley"
+      ],
+      "camera": "alley-wide"
+    },
+    {
+      "type": "new",
+      "delay_s": 1,
+      "topic": "frigate/reviews",
+      "zones": [
+        "alley"
+      ],
+      "camera": "alley-wide"
+    },
+    {
+      "type": "update",
+      "delay_s": 4,
+      "topic": "frigate/events",
+      "zones": [
+        "parking_area"
+      ],
+      "camera": "alley-wide"
+    },
+    {
+      "type": "update",
+      "delay_s": 1,
+      "topic": "frigate/reviews",
+      "zones": [
+        "alley",
+        "parking_area"
+      ],
+      "camera": "alley-wide"
+    },
+    {
+      "type": "new",
+      "delay_s": 3,
+      "topic": "frigate/events",
+      "zones": [
+        "parking_area"
+      ],
+      "camera": "stairway-wide"
+    },
+    {
+      "type": "new",
+      "delay_s": 1,
+      "topic": "frigate/reviews",
+      "zones": [
+        "parking_area"
+      ],
+      "camera": "stairway-wide"
+    },
+    {
+      "type": "end",
+      "delay_s": 3,
+      "topic": "frigate/events",
+      "zones": [],
+      "camera": "alley-wide"
+    },
+    {
+      "type": "new",
+      "delay_s": 4,
+      "topic": "frigate/events",
+      "zones": [
+        "parking_area"
+      ],
+      "camera": "stairway-tight"
+    },
+    {
+      "type": "new",
+      "delay_s": 1,
+      "topic": "frigate/reviews",
+      "zones": [
+        "parking_area"
+      ],
+      "camera": "stairway-tight"
+    },
+    {
+      "type": "end",
+      "delay_s": 3,
+      "topic": "frigate/events",
+      "zones": [],
+      "camera": "stairway-wide"
+    },
+    {
+      "type": "update",
+      "delay_s": 3,
+      "topic": "frigate/events",
+      "zones": [
+        "back_walkway"
+      ],
+      "camera": "stairway-tight"
+    },
+    {
+      "type": "update",
+      "delay_s": 1,
+      "topic": "frigate/reviews",
+      "zones": [
+        "parking_area",
+        "back_walkway"
+      ],
+      "camera": "stairway-tight"
+    },
+    {
+      "type": "new",
+      "delay_s": 4,
+      "topic": "frigate/events",
+      "zones": [
+        "back_walkway"
+      ],
+      "camera": "shed"
+    },
+    {
+      "type": "new",
+      "delay_s": 1,
+      "topic": "frigate/reviews",
+      "zones": [
+        "back_walkway"
+      ],
+      "camera": "shed"
+    },
+    {
+      "type": "end",
+      "delay_s": 3,
+      "topic": "frigate/events",
+      "zones": [],
+      "camera": "stairway-tight"
+    },
+    {
+      "type": "update",
+      "delay_s": 5,
+      "topic": "frigate/reviews",
+      "zones": [
+        "back_walkway"
+      ],
+      "camera": "shed"
+    },
+    {
+      "type": "end",
+      "delay_s": 8,
+      "topic": "frigate/events",
+      "zones": [],
+      "camera": "shed"
+    }
+  ]
+}

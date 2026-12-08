@@ -842,6 +842,90 @@ def _build_card_push() -> dict[str, Any]:
     )
 
 
+# One Notification Center row per visit (`push.encounter_merge`): the four
+# pushes of a visit that crosses cameras. Every one is under the first
+# camera's ordinary card key, which is also the collapse id.
+VISIT_KEY = "alley:person:1785952527.704-first1"
+VISIT_FIRST = "1785952527.704-first1"
+VISIT_ENCOUNTER = "e_4c1d9a7b2f0e4a6c8d3b5f7a9c1e2d4f"
+VISIT_START = SENT_AT - 95.0
+
+
+def _visit_payload(
+    mutation: str, *, at: float, title: str, body: str, **extra: Any
+) -> dict[str, Any]:
+    closed = mutation == "resolve"
+    card = Card(
+        card_key=extra.pop("card_key", VISIT_KEY), level="silent",
+        created_at=VISIT_START, updated_at=at, state_since_at=VISIT_START,
+        peak_level="silent", resolved=closed, closed=closed, kept_row=True,
+    )
+    payload = build_card_payload(
+        card, mutation, sound=False, subject_kind="person", place_class="yard",
+        label="person", camera=extra.pop("camera", "alley"),
+        zone_name=extra.pop("zone_name", "alley"), glyph="figure.walk",
+        primary=title, secondary=body, event_ts=at, media=HANDLE,
+        encounter_id=VISIT_ENCOUNTER, thread_by_encounter=True,
+        started_ts=VISIT_START, **extra,
+    )
+    if closed:
+        payload["aps"]["interruption-level"] = "passive"
+    return payload
+
+
+def _build_card_push_visit_create() -> dict[str, Any]:
+    """The first camera sees the visitor: an ordinary create. Nothing in it
+    says "visit" yet except `encounter_id`."""
+    return _visit_payload(
+        "create", at=VISIT_START + 1.0, title="Person near Alley", body="Alley camera",
+        event_id=VISIT_FIRST, event_label="person", first_event_id=VISIT_FIRST,
+    )
+
+
+def _build_card_push_visit_update() -> dict[str, Any]:
+    """A second camera picks the visitor up: a passive enrich of the SAME
+    row. `camera` stays the first camera; `event_id` is the second camera's
+    track and `event_camera` says so; the title names start and current
+    place, the body counts cameras."""
+    return _visit_payload(
+        "enrich", at=VISIT_START + 20.0, title="Person \u00b7 Alley to Parking Area",
+        body="2 cameras", cameras_path=["alley", "stairway"],
+        event_id="1785952545.332-second", event_label="person", event_camera="stairway",
+        first_event_id=VISIT_FIRST,
+    )
+
+
+def _build_card_push_visit_fold() -> dict[str, Any]:
+    """Late link: the second camera opened a row of its own before the
+    encounter was known. This resolve removes that row (`ephemeral: true`)
+    and `merged_into` names the row that carries the visit from here on. The
+    update of that row (`card_push_visit_update.json`) follows it."""
+    second = "1785952545.332-second"
+    payload = _visit_payload(
+        "resolve", at=VISIT_START + 22.0, title="Person near Parking Area",
+        body="Stairway camera", card_key=f"stairway:person:{second}", camera="stairway",
+        zone_name="parking_area", event_id=second, event_label="person",
+        first_event_id=second, merged_into=VISIT_KEY,
+    )
+    payload["ephemeral"] = True
+    return payload
+
+
+def _build_card_push_visit_close() -> dict[str, Any]:
+    """The last track of the visit ended: the resolve is the visit's close.
+    Full camera and zone paths, duration, the ending track with its camera,
+    and the track the visit began with. No later push follows."""
+    payload = _visit_payload(
+        "resolve", at=SENT_AT, title="Person \u00b7 Alley to Back Walkway",
+        body="3 cameras \u00b7 1 min", cameras_path=["alley", "stairway", "shed"],
+        zones_path=["alley", "parking_area", "back_walkway"], cameras_count=3,
+        event_id="1785952590.101-third3", event_label="person", event_camera="shed",
+        first_event_id=VISIT_FIRST, duration_s=95.0, ended_ts=SENT_AT,
+    )
+    payload["ephemeral"] = False
+    return payload
+
+
 # ---------------------------------------------------------------------------
 # /v1 route goldens (Wave 6A-1) -- each builder spins up its own tiny
 # TestClient over a canned Frigate/sidecar DB so the fixture is fully
@@ -2182,6 +2266,10 @@ FIXTURE_BUILDERS: dict[str, Callable[[], dict[str, Any]]] = {
     "card_push_silent.json": _build_card_push_silent,
     "card_push_resolve.json": _build_card_push_resolve,
     "card_push_resolve_encounter.json": _build_card_push_resolve_encounter,
+    "card_push_visit_create.json": _build_card_push_visit_create,
+    "card_push_visit_update.json": _build_card_push_visit_update,
+    "card_push_visit_fold.json": _build_card_push_visit_fold,
+    "card_push_visit_close.json": _build_card_push_visit_close,
     "card_push_test.json": _build_card_push_test,
     "push_receipts.json": _build_push_receipts,
     "push_device_detail.json": _build_push_device_detail,

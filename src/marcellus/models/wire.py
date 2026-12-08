@@ -61,6 +61,8 @@ class PushCapabilities(_Wire):
     #: `PUT /v1/push/devices/...` accepts a per-install `relay_credential`.
     #: Additive; absent on older sidecars.
     relay_credentials: bool = False
+    #: One Notification Center row per visit (`push.encounter_merge`).
+    visit_rows: bool = False
 
 
 class DecisionsCapabilities(_Wire):

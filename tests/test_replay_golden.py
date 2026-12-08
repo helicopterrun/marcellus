@@ -44,6 +44,8 @@ ROW_BUDGET = {
     "card-ignore-street": 0,
     "card-charger-brush-past": 1,
     "card-two-camera-urgent-flip": 1,
+    # The visit owns the row: four cameras, `push.encounter_merge` on.
+    "card-visit-four-cameras": 1,
     # One person, two cameras: one row per camera today. Becomes 1 when the
     # visit owns the row (`push.encounter_merge`).
     "cap-charger-person-two-cams": 2,
@@ -90,7 +92,10 @@ async def _run(name: str, monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any
     policy = scenario.get("policy")
     if name.startswith("cap-"):
         policy = {"zone_classes": dict(CAPTURE_ZONE_CLASSES)}
-    return await replay.dry_run_scenario(messages, sleep=sleep, policy=policy)
+    return await replay.dry_run_scenario(
+        messages, sleep=sleep, policy=policy,
+        push=scenario.get("push"), encounter=scenario.get("encounter"),
+    )
 
 
 def _sequence(decisions: list[dict[str, Any]]) -> list[dict[str, Any]]:
