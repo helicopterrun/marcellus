@@ -270,8 +270,14 @@ def build_card_payload(
     duration_s: float | None = None,
     started_ts: float | None = None,
     ended_ts: float | None = None,
+    first_event_id: str = "",
 ) -> dict[str, Any]:
     """The full APNs body for one card mutation (`docs/apns-payload-spec.md`).
+
+    `first_event_id` is the Frigate event the story began with, on the card's
+    own `camera`, and `started_ts` when that story began. Together they are
+    where a tap should land: on a card that re-entry reopened, `event_id` is
+    the track that reopened it, not the one the visit started with. Additive.
 
     `event_id` is the Frigate event id this mutation is about, on the card's
     own `camera`; `event_label` that event's Frigate label. Both additive and
@@ -340,10 +346,13 @@ def build_card_payload(
         payload["event_id"] = event_id
         if event_label:
             payload["label"] = event_label
+    if first_event_id:
+        payload["first_event_id"] = first_event_id
     if cameras_path:
         payload["cameras_path"] = list(cameras_path)
-    # Additive, optional (no `v` bump): the visit's bounds and length, sent
-    # on the resolve so the app can show a real duration of its own.
+    # Additive, optional (no `v` bump): the visit's start on every mutation,
+    # its end and length on the resolve, so the app can show a real duration
+    # of its own and land a tap on the start of the visit.
     if duration_s is not None:
         payload["duration_s"] = round(duration_s, 1)
     if started_ts is not None:

@@ -166,3 +166,29 @@ async def test_an_ignored_story_is_never_reused(sidecar_db_path: Path) -> None:
         assert run.cards() == []
     finally:
         run.conn.close()
+
+
+@pytest.mark.asyncio
+async def test_reopened_card_names_the_track_the_visit_began_with(
+    sidecar_db_path: Path,
+) -> None:
+    """A tap lands on the start of the visit: every mutation carries the
+    founding track as `first_event_id` and the visit's start as `started_ts`,
+    while `event_id` follows the track the mutation is about."""
+    _apply()
+    run = _Run(sidecar_db_path)
+    first, again = f"{T0:.1f}-first1", f"{T0 + 60:.1f}-again2"
+    try:
+        await run.see(_event(first), 2)
+        await run.gone(first, 30)
+        await run.see(_event(again), 62)
+        await run.gone(again, 90)
+    finally:
+        run.conn.close()
+    cards = run.cards()
+    assert [c["mutation"] for c in cards] == ["create", "resolve", "enrich", "resolve"]
+    assert {c["first_event_id"] for c in cards} == {first}
+    assert {c["started_ts"] for c in cards} == {T0}
+    assert cards[-1]["event_id"] == again
+    assert cards[-1]["duration_s"] == 90.0
+    assert cards[-1]["aps"]["alert"]["body"].startswith("left after 1 min")

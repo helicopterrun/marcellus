@@ -511,7 +511,12 @@ entry: `id`, `ts`, `camera`, `label`, `subject`, `zones`, `place`, `level` (`off
 `reasons`, `event_id`, plus `stage`, `modifiers`, `card_key`, `mutation`,
 `zone`, `sound`, `sent` (and, once annotated, `family`/`la_started`/
 `la_reason`) and a `silenced` field computed at read time against
-`push_silences`. `stage` names which rule produced the level and
+`push_silences`. `la_reason` is `open_activity` when no start or update was
+sent for the decision because the device's Live Activity was already open
+and counts the story; that device's `devices` outcome is `live_activity`.
+`title` and `body` are the words of the decision whichever surface showed
+them: a Glance decision records the Live Activity's headline and detail
+line there, under the same `kind` (`create`, `escalate`, `deescalate`). `stage` names which rule produced the level and
 `modifiers` are the nudges/caps applied on top:
 
 | stage/modifier | plain English |
@@ -561,7 +566,11 @@ logs a per-card verdict (tuning trace only; no routing changes yet).
   routed through (its zone override, or its ladder cell if it has no
   zone) to `silent` (Quiet), responding `applied: "silent"`, through the same validate → normalize → save → apply
   path as `PUT /settings`, and records a `push_silences` audit row. 404
-  `card_not_found` for an unknown key.
+  `card_not_found` for an unknown key. An optional `level` names the level
+  to lower the cell TO, not the card's own level: `ignore` (also `log` or
+  `off`) lowers it to Ignore, and anything else, including a card level
+  such as `quiet` or `urgent`, means the default, Quiet. It only ever
+  lowers, and answers `changed: false` when the cell was already there.
 - `PUT /v1/push/overrides` — the fine-grained editor: set or clear one
   `zone_override` cell (`level: null` removes it), or set one `outcome_cell`
   directly (`level` may not be `null` there — a ladder cell always has a

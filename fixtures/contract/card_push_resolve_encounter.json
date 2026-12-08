@@ -1,0 +1,38 @@
+{
+  "aps": {
+    "alert": {
+      "body": "left after 1 min",
+      "title": "Person near Parking Area"
+    },
+    "category": "card.silent",
+    "interruption-level": "passive",
+    "mutable-content": 1,
+    "thread-id": "e_4c1d9a7b2f0e4a6c8d3b5f7a9c1e2d4f"
+  },
+  "camera": "alley",
+  "cameras_path": [
+    "alley",
+    "stairway"
+  ],
+  "card_key": "alley:person:1785952527.704-first1",
+  "duration_s": 95.0,
+  "encounter_id": "e_4c1d9a7b2f0e4a6c8d3b5f7a9c1e2d4f",
+  "ended_ts": 1785952622.704,
+  "ephemeral": false,
+  "event_id": "1785952590.101-again2",
+  "event_ts": 1785952622.704,
+  "first_event_id": "1785952527.704-first1",
+  "glyph": "figure.walk",
+  "label": "person",
+  "level": "silent",
+  "media": "h_9f3a1c2d3e4f5061",
+  "mutation": "resolve",
+  "place_class": "yard",
+  "primary": "Person near Parking Area",
+  "secondary": "left after 1 min",
+  "started_ts": 1785952527.704,
+  "state_since_ts": 1785952527.704,
+  "subject_kind": "person",
+  "v": 1,
+  "zone_name": "parking_area"
+}

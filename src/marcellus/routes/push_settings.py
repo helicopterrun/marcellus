@@ -228,8 +228,20 @@ async def refresh_frigate_config(request: Request) -> dict[str, Any]:
 class SilenceRequest(BaseModel):
     card_key: str
     #: The level to lower the cell to: `silent` (Quiet, the default and the
-    #: only behaviour before this field existed) or `ignore`. Additive.
-    level: Literal["silent", "ignore"] | None = None
+    #: only behaviour before this field existed) or `ignore`. Additive. Any
+    #: other word (a card's own level, say) is read as the default rather
+    #: than refused: see `_silence_target`.
+    level: str | None = None
+
+
+#: Words that ask "Not this" for Ignore; everything else means Quiet.
+_SILENCE_IGNORE_WORDS = frozenset({"ignore", "log", "off"})
+
+
+def _silence_target(level: str | None) -> str:
+    """The ladder value "Not this" lowers a cell to. Never raises: a button
+    on a notification has nowhere to show a validation error."""
+    return "ignore" if (level or "").strip().lower() in _SILENCE_IGNORE_WORDS else "silent"
 
 
 #: Engine levels quietest first, with `off` (a suppressed non-person Ignore
@@ -384,7 +396,7 @@ async def silence_card(body: SilenceRequest, request: Request) -> dict[str, Any]
     # zone override, or as the ladder cell. It only ever lowers: a cell
     # already at or below the requested level is left exactly as it is
     # ("Not this" on an Ignore cell used to *raise* it to Quiet).
-    value = body.level or "silent"
+    value = _silence_target(body.level)
     cell_place = ladder_policy.canonical_place(place)
     cell_now = _cell_level(active, subject, cell_place)
     if kind == "zone_override":
