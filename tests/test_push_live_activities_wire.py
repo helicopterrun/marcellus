@@ -1318,3 +1318,35 @@ async def test_escalation_bypasses_min_interval_throttle(sidecar_db_path: Path):
     assert esc_aps["interruption-level"] == "passive"
     assert not esc_aps.get("sound")
     assert esc_aps["mutable-content"] == 1
+
+
+@pytest.mark.asyncio
+async def test_decisions_feed_records_glance_text_and_an_open_activity(sidecar_db_path: Path):
+    """A Glance decision is a Live Activity, not a card push, and the feed
+    still records its words. A second Glance story that sends no start or
+    update of its own, because the device's activity is already open and
+    counts it, is `open_activity` on a device that got `live_activity` --
+    not a device that cannot show one."""
+    from marcellus.push import decision_trace
+
+    conn = db.open_sidecar(sidecar_db_path)
+    transport = LogTransport()
+    device = make_device()
+    config = PushSection(delivery_enabled=True)
+
+    await handle_delivery_event(
+        make_event("doorbell", "trkD", "package", zones=("pool",)),
+        conn=conn, devices=[device], transport=transport, config=config, now=0.0,
+    )
+    await handle_delivery_event(
+        make_event("porch", "trkE", "cat", zones=("pool",)),
+        conn=conn, devices=[device], transport=transport, config=config, now=1.0,
+    )
+    by_event = {e["event_id"]: e for e in decision_trace.recent(conn, limit=200)}
+    first, second = by_event["trkD"], by_event["trkE"]
+    assert first["kind"] == "create" and first["title"] and first["body"] is not None
+    assert first["devices"] == {device.device_id: "live_activity"}
+    assert (second["level"], second["la_reason"]) == ("quiet", "open_activity"), second
+    assert second["devices"] == {device.device_id: "live_activity"}
+    assert second["title"]
+    conn.close()

@@ -666,11 +666,66 @@ def _build_card_push_resolve() -> dict[str, Any]:
         media=HANDLE,
         event_id=TRACK_ID,
         event_label="package",
+        first_event_id=TRACK_ID,
         duration_s=ended - started,
         started_ts=started,
         ended_ts=ended,
     )
     # What `send_card_mutation` adds to every resolve.
+    payload["aps"]["interruption-level"] = "passive"
+    payload["ephemeral"] = False
+    return payload
+
+
+def _build_card_push_resolve_encounter() -> dict[str, Any]:
+    """The resolve of a story that was linked to an encounter and reopened by
+    a re-entry: `encounter_id` (the app clears the visit's sibling rows by
+    it) with the encounter as `thread-id`, the camera path, and `event_id`
+    (the track that ended) differing from `first_event_id` (the track the
+    visit began with, at `started_ts`).
+
+    A resolve carries `encounter_id` whenever any earlier mutation of the
+    same card knew it: the card stores it, and the resolve is built from the
+    stored card."""
+    from marcellus.push.delivery_wire import _visit_story
+
+    started, ended = SENT_AT - 95.0, SENT_AT
+    encounter = "e_4c1d9a7b2f0e4a6c8d3b5f7a9c1e2d4f"
+    card = Card(
+        card_key="alley:person:1785952527.704-first1",
+        level="silent",
+        created_at=started,
+        updated_at=ended,
+        state_since_at=started,
+        peak_level="silent",
+        resolved=True,
+        closed=True,
+        kept_row=True,
+    )
+    payload = build_card_payload(
+        card,
+        "resolve",
+        sound=False,
+        subject_kind="person",
+        place_class="yard",
+        label="person",
+        camera="alley",
+        zone_name="parking_area",
+        glyph="figure.walk",
+        primary="Person near Parking Area",
+        secondary=_visit_story(ended - started),
+        event_ts=ended,
+        media=HANDLE,
+        encounter_id=encounter,
+        cameras_path=["alley", "stairway"],
+        thread_by_encounter=True,
+        event_id="1785952590.101-again2",
+        event_label="person",
+        first_event_id="1785952527.704-first1",
+        duration_s=ended - started,
+        started_ts=started,
+        ended_ts=ended,
+    )
     payload["aps"]["interruption-level"] = "passive"
     payload["ephemeral"] = False
     return payload
@@ -782,6 +837,8 @@ def _build_card_push() -> dict[str, Any]:
         deep_link=f"elsinore://camera/{CAMERA}",
         event_id=TRACK_ID,
         event_label="package",
+        first_event_id=TRACK_ID,
+        started_ts=SENT_AT - 42.0,
     )
 
 
@@ -2124,6 +2181,7 @@ FIXTURE_BUILDERS: dict[str, Callable[[], dict[str, Any]]] = {
     "card_push.json": _build_card_push,
     "card_push_silent.json": _build_card_push_silent,
     "card_push_resolve.json": _build_card_push_resolve,
+    "card_push_resolve_encounter.json": _build_card_push_resolve_encounter,
     "card_push_test.json": _build_card_push_test,
     "push_receipts.json": _build_push_receipts,
     "push_device_detail.json": _build_push_device_detail,

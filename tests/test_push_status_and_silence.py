@@ -485,10 +485,6 @@ class TestV3Silence:
         ).json()
         assert (again["applied"], again["changed"]) == ("log", False)
 
-    def test_silence_rejects_a_level_that_would_raise(self, client: TestClient):
-        resp = client.post("/v1/push/silence", json={"card_key": "x", "level": "urgent"})
-        assert resp.status_code == 422
-
 
 def test_status_says_how_each_device_gets_glance(client: TestClient, sidecar_conn) -> None:
     """A device with no push-to-start token gets Glance as rows; the status
@@ -512,3 +508,22 @@ def test_status_says_how_each_device_gets_glance(client: TestClient, sidecar_con
     assert states[without]["push_to_start_token"] is False
     assert states[without]["glance_delivery"] == "row"
     assert "ptsA" not in str(body) and "tokA" not in str(body)
+
+
+class TestSilenceLevelWords:
+    """`level` is the level to lower TO. A word that is not one (a card's own
+    level, sent by a notification button) means the default, never a 422."""
+
+    @pytest.mark.parametrize("word", ["urgent", "quiet", "silent", "nonsense", ""])
+    def test_other_words_mean_quiet(self, client: TestClient, sidecar_conn, word: str):
+        _make_zone_card(sidecar_conn)
+        resp = client.post("/v1/push/silence", json={"card_key": CARD_KEY_ZONE, "level": word})
+        assert resp.status_code == 200
+        assert resp.json()["applied"] == "silent"
+
+    @pytest.mark.parametrize("word", ["ignore", "log", "off", "Ignore"])
+    def test_ignore_words_mean_ignore(self, client: TestClient, sidecar_conn, word: str):
+        _make_zone_card(sidecar_conn)
+        resp = client.post("/v1/push/silence", json={"card_key": CARD_KEY_ZONE, "level": word})
+        assert resp.status_code == 200
+        assert resp.json()["applied"] == "log"

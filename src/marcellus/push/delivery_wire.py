@@ -332,6 +332,21 @@ def _visit_started(track_id: str, created_at: float) -> float:
     return created_at
 
 
+def _founding_event(card_key: str) -> str:
+    """The Frigate event a detection card was created for: the tail of its
+    own key (`{camera}:{subject}:{track_id}`), or "" for a key that does not
+    end in a Frigate id (a system card, an opening)."""
+    tail = card_key.rsplit(":", 1)[-1]
+    head, sep, _rest = tail.partition("-")
+    if not sep:
+        return ""
+    try:
+        float(head)
+    except ValueError:
+        return ""
+    return tail
+
+
 def _delivery_record(
     devices: Sequence[Device], record: dict[str, Any], la_covered: Iterable[str],
 ) -> dict[str, Any]:
@@ -2036,6 +2051,14 @@ async def handle_delivery_event(
                 "push: card push demoted to passive for %d device(s) — LA covers %s mutation=%s",
                 len(demote_tokens), card_key, mutation,
             )
+        if (
+            mutation in (CREATE, ESCALATE, DEESCALATE)
+            and family is not None and not la_covered and demote_tokens
+        ):
+            # No start or update went out for this mutation, but the device's
+            # open Live Activity already counts this story: it is not a
+            # device that cannot show one.
+            decision_trace.annotate(conn, event.event_id, la_reason="open_activity")
 
         # RESOLVE always builds a payload, even for a card whose level never
         # reached a pushable one (alerts-slice2 §E): `send_card_mutation`'s
@@ -2060,6 +2083,10 @@ async def handle_delivery_event(
                 cameras_path=cameras_path if len(cameras_path) >= 2 else None,
                 thread_by_encounter=bool(config.encounter_threading),
                 event_id=card_event_id, event_label=card_event_label,
+                first_event_id=_founding_event(card_key),
+                started_ts=_visit_started(
+                    _founding_event(card_key) or track_id, card.created_at,
+                ),
             )
 
         fallback_devices: list[str] = []
@@ -2085,7 +2112,9 @@ async def handle_delivery_event(
             decision_trace.annotate(
                 conn, event.event_id, sent=sent_count,
                 sound=bool(sound and not la_only and sent_count > 0),
-                delivery=_delivery_record(devices, sent_record, la_covered),
+                delivery=_delivery_record(
+                    devices, sent_record, set(la_covered) | demote_tokens,
+                ),
                 encounter_id=encounter_id or None,
             )
             if fallback_devices:
@@ -2229,7 +2258,9 @@ async def handle_delivery_resolve(
         place_class = ctx.get("place_class") or ""
         encounter_id = ctx.get("encounter_id") or ""
         cameras_path = card_store.parse_cameras_path(ctx.get("cameras_path_json"))
-        started = _visit_started(track_id, card.created_at)
+        # From the track the card was created for: on a card that re-entry
+        # reopened, the ending track is not the one the visit began with.
+        started = _visit_started(_founding_event(card_key) or track_id, card.created_at)
         duration: float | None = None
         if mutation == RESOLVE:
             duration = max(0.0, now - started)
@@ -2295,8 +2326,9 @@ async def handle_delivery_resolve(
                 # to another Notification Center group.
                 thread_by_encounter=bool(config.encounter_threading),
                 event_id=track_id, event_label=label or ctx_label,
+                first_event_id=_founding_event(card_key),
                 duration_s=duration,
-                started_ts=started if mutation == RESOLVE else None,
+                started_ts=started,
                 ended_ts=now if mutation == RESOLVE else None,
             )
         sent_record: dict[str, Any] = {}
