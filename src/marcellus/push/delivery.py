@@ -271,6 +271,10 @@ def build_card_payload(
     started_ts: float | None = None,
     ended_ts: float | None = None,
     first_event_id: str = "",
+    event_camera: str = "",
+    merged_into: str = "",
+    zones_path: list[str] | None = None,
+    cameras_count: int | None = None,
 ) -> dict[str, Any]:
     """The full APNs body for one card mutation (`docs/apns-payload-spec.md`).
 
@@ -278,6 +282,13 @@ def build_card_payload(
     own `camera`, and `started_ts` when that story began. Together they are
     where a tap should land: on a card that re-entry reopened, `event_id` is
     the track that reopened it, not the one the visit started with. Additive.
+
+    Visit rows (`push.encounter_merge`), all additive: `event_camera` names
+    the camera `event_id` is on when that is not the card's own `camera`;
+    `merged_into` rides the ephemeral resolve of a card that was folded into
+    the visit's card and names that card's key; `zones_path` and
+    `cameras_count` are the zones crossed in order and how many cameras saw
+    the visit.
 
     `event_id` is the Frigate event id this mutation is about, on the card's
     own `camera`; `event_label` that event's Frigate label. Both additive and
@@ -346,6 +357,14 @@ def build_card_payload(
         payload["event_id"] = event_id
         if event_label:
             payload["label"] = event_label
+        if event_camera and event_camera != camera:
+            payload["event_camera"] = event_camera
+    if merged_into:
+        payload["merged_into"] = merged_into
+    if zones_path:
+        payload["zones_path"] = list(zones_path)
+    if cameras_count:
+        payload["cameras_count"] = cameras_count
     if first_event_id:
         payload["first_event_id"] = first_event_id
     if cameras_path:
@@ -519,6 +538,10 @@ async def send_card_mutation(
     brief_quiet_s: float = 0.0,
     record_out: dict[str, Any] | None = None,
     banner_cooldown_s: float = 0.0,
+    level_cell: tuple[str, str, str] | None = None,
+    urgent_zone: str = "",
+    zones_path: list[str] | None = None,
+    force_ephemeral: bool = False,
 ) -> int:
     """Persist `card` and send to eligible devices, honoring per-device
     filtering, snooze, quiet resolves, and the global sounding rate cap.
@@ -553,7 +576,8 @@ async def send_card_mutation(
         conn, card, subject_kind=subject_kind, place_class=place_class,
         camera=camera, zone_name=zone_name, zones=zones, label=label, family=family,
         encounter_id=encounter_id, event_camera=event_camera or camera,
-        cameras_path=cameras_path,
+        cameras_path=cameras_path, level_cell=level_cell, urgent_zone=urgent_zone,
+        zones_path=zones_path,
     )
     if payload is None:
         return 0
@@ -584,6 +608,9 @@ async def send_card_mutation(
             and not card.zone_override_hit
             and now - card.created_at < brief_quiet_s
         ):
+            payload["ephemeral"] = True
+        # A card folded into its visit's card: its row goes, whatever it was.
+        if force_ephemeral:
             payload["ephemeral"] = True
 
     # Glance (§5.3): a `quiet` card is a Live Activity and pushes no card --
@@ -624,7 +651,7 @@ async def send_card_mutation(
         dev_payload = payload
         is_fallback = False
         device_la = device.can_live_activity and la_available
-        if mutation == RESOLVE and not device_la and card.fallback_row:
+        if mutation == RESOLVE and not device_la and card.fallback_row and not force_ephemeral:
             dev_payload = dict(payload)
             dev_payload["ephemeral"] = not ephemeral_exempt(card, fallback_device=True)
         if glance_card or (mutation == RESOLVE and glance_story):

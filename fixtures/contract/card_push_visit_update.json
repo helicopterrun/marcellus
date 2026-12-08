@@ -1,0 +1,36 @@
+{
+  "aps": {
+    "alert": {
+      "body": "2 cameras",
+      "title": "Person \u00b7 Alley to Parking Area"
+    },
+    "category": "card.silent",
+    "interruption-level": "passive",
+    "mutable-content": 1,
+    "thread-id": "e_4c1d9a7b2f0e4a6c8d3b5f7a9c1e2d4f"
+  },
+  "camera": "alley",
+  "cameras_path": [
+    "alley",
+    "stairway"
+  ],
+  "card_key": "alley:person:1785952527.704-first1",
+  "encounter_id": "e_4c1d9a7b2f0e4a6c8d3b5f7a9c1e2d4f",
+  "event_camera": "stairway",
+  "event_id": "1785952545.332-second",
+  "event_ts": 1785952547.704,
+  "first_event_id": "1785952527.704-first1",
+  "glyph": "figure.walk",
+  "label": "person",
+  "level": "silent",
+  "media": "h_9f3a1c2d3e4f5061",
+  "mutation": "enrich",
+  "place_class": "yard",
+  "primary": "Person \u00b7 Alley to Parking Area",
+  "secondary": "2 cameras",
+  "started_ts": 1785952527.704,
+  "state_since_ts": 1785952527.704,
+  "subject_kind": "person",
+  "v": 1,
+  "zone_name": "alley"
+}

@@ -140,7 +140,10 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"error: --policy {args.policy}: {exc}", file=sys.stderr)
                 return 1
         decisions = asyncio.run(
-            dry_run_scenario(messages, speed=args.speed, camera=camera, policy=policy)
+            dry_run_scenario(
+                messages, speed=args.speed, camera=camera, policy=policy,
+                push=scenario.get("push"), encounter=scenario.get("encounter"),
+            )
         )
         print_decisions(decisions)
         return 0

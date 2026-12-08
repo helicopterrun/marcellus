@@ -96,16 +96,21 @@ the notification carries the encounter so tapping through opens the
 Observations screen on that crossing rather than on one camera's clip.
 
 Turn on `encounter_merge` and it goes further: instead of one notification
-per camera, you get **one notification that updates as the subject moves**.
-The title stays put; the body becomes the path — "Alley Wide → Stairway
-Wide → Gate Walkway" — and there is no second buzz for the same walk. It is
-off by default so you can watch the logs first; with it off, the sidecar
-simply records which notifications it *would* have merged.
+per camera, you get **one notification per visit, updated as the subject
+moves**. Once a second camera sees them, the title names where the visit
+started and where they are now ("Person · Alley to Parking Area"), the body
+counts cameras, and the final update adds how long the visit lasted
+("3 cameras · 48 s"). There is no second buzz for the same walk. If someone
+leaves and comes back within the same visit, the same notification reopens;
+it only alerts again when the return is a real one, more than
+`delivery_urgent_banner_cooldown_s` later. It is off by default so you can
+watch the counters first; with it off, the sidecar simply records which
+notifications it *would* have merged.
 
 | Field | Default | Effect |
 |---|---|---|
 | `encounter_threading` | `true` | Every notification from one crossing lands in the same Notification Center group, whichever camera saw it, and carries the encounter id so a tap opens the crossing. Presentation only. |
-| `encounter_merge` | `false` | One notification that updates as the subject moves, instead of one per camera. With it off the sidecar only records what it would have merged. |
+| `encounter_merge` | `false` | One notification per visit, updated as the subject moves, instead of one per camera. With it off the sidecar only records what it would have merged. |
 | `encounter_link_timeout_s` | `0.25` | How long, in seconds, a notification waits for its encounter link before sending unthreaded rather than delaying the buzz. |
 
 All three are live-tunable from [Settings](/settings).
@@ -236,6 +241,7 @@ The `push:` config section:
 | `delivery_urgent_resound_max` | `1` | Cap on the number of times a single card may re-sound. |
 | `delivery_urgent_banner_cooldown_s` | `120.0` | At most one Urgent banner per story per device in this many seconds; a repeat inside it updates the row and Live Activity without alerting. `0` turns this off. |
 | `delivery_reentry_window_s` | `120.0` | A new track on the same camera for the same kind of subject within this many seconds of a story ending reopens that story's row instead of adding a new one. `0` turns this off. |
+| `delivery_visit_reopen_max_s` | `900.0` | With `encounter_merge` on, a visit's row can be reopened by a new sighting in the same encounter for this many seconds after it resolved. `0` never reopens. |
 | `delivery_quiet_brief_resolve_s` | `20.0` | A Quiet row whose visit ends within this many seconds is removed from Notification Center when the visit ends. `0` keeps every Quiet row. Urgent rows are never removed. |
 | `delivery_resound_sweep_interval_s` | `15.0` | How often, in seconds, the urgent re-sound sweep runs. |
 

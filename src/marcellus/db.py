@@ -437,7 +437,15 @@ CREATE TABLE IF NOT EXISTS push_cards (
     -- keeps until opened/cleared, so the resolve must not be ephemeral
     -- (for `fallback_row`: on those devices only).
     kept_row      INTEGER NOT NULL DEFAULT 0,
-    fallback_row  INTEGER NOT NULL DEFAULT 0
+    fallback_row  INTEGER NOT NULL DEFAULT 0,
+    -- Visit rows: zones crossed in order (JSON list), the camera/zone/place
+    -- of the evaluation that last set or raised the level, and the zone that
+    -- first made the story Urgent.
+    zones_path_json TEXT NOT NULL DEFAULT '[]',
+    level_camera  TEXT NOT NULL DEFAULT '',
+    level_zone    TEXT NOT NULL DEFAULT '',
+    level_place   TEXT NOT NULL DEFAULT '',
+    urgent_zone   TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS idx_push_cards_open
     ON push_cards(closed, level, last_sound_at);
@@ -1120,6 +1128,16 @@ _ADDED_COLUMNS: dict[str, list[tuple[str, str]]] = {
         # is how the pre-v3 rule judged it too.
         ("kept_row", "INTEGER NOT NULL DEFAULT 0"),
         ("fallback_row", "INTEGER NOT NULL DEFAULT 0"),
+        # Visit rows (2026-12-08): the zones a story has crossed in order,
+        # the camera/zone/place of the evaluation that last set or raised
+        # its level ("Not this" lowers THAT cell, not the latest camera's),
+        # and the zone that first made it Urgent (named in the body once the
+        # subject has moved on).
+        ("zones_path_json", "TEXT NOT NULL DEFAULT '[]'"),
+        ("level_camera", "TEXT NOT NULL DEFAULT ''"),
+        ("level_zone", "TEXT NOT NULL DEFAULT ''"),
+        ("level_place", "TEXT NOT NULL DEFAULT ''"),
+        ("urgent_zone", "TEXT NOT NULL DEFAULT ''"),
     ],
     "push_devices": [
         # v2 registration shape (notification-experience plan §8). Everything

@@ -136,6 +136,10 @@ per-situation category to select actions by in this phase.
 | `first_event_id` | string, optional | Additive. The Frigate event the story began with, on the payload's own `camera`: the track the card was created for. Equal to `event_id` until another track takes the story over (a re-entry reopens the card under a new Frigate id, and `event_id` then names that newer track). A tap that should open the start of the visit lands on `first_event_id` at `started_ts`; one that should open the latest sighting lands on `event_id`. Omitted for a card not created for a Frigate track. |
 | `started_ts` | float, optional | Additive. On every mutation of a detection card: when the visit began -- Frigate's own start for the card's founding track when the track id carries one, else when the card was created. |
 | `ended_ts` | float, optional | Additive. On `resolve` only: when the tracked object ended. |
+| `event_camera` | string, optional | Additive. Visit rows only (`push.encounter_merge`): the camera `event_id` is on, sent when that is not the row's own `camera` -- a later camera updating the first camera's row, or ending it. |
+| `merged_into` | string, optional | Additive. Visit rows only: on the `resolve` (always `ephemeral: true`) of a row that was folded into its visit's row, the `card_key` of that surviving row. The app removes this row; the visit continues under the other key. |
+| `zones_path` | [string], optional | Additive. Visit rows only: the zones the subject crossed, in order, as zone ids. |
+| `cameras_count` | int, optional | Additive. Visit rows only, on `resolve`: how many distinct cameras saw the visit. |
 
 Size: the two fields add at most ~60 bytes. With the longest realistic values everywhere (64-character camera and zone names, full-length `primary`/`secondary`, a 32-hex `encounter_id`, a five-camera `cameras_path`, `media` and `deep_link`) a card body is about 1.9 KB, under half of APNs' 4 KB (`tests/test_push_delivery_payload.py`).
 

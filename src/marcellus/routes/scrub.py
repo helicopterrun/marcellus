@@ -326,6 +326,14 @@ async def capabilities(request: Request) -> dict[str, Any]:
             # (docs/push-notifications.md). The app asks the relay for one
             # only when it sees this. Additive.
             "relay_credentials": True,
+            # One Notification Center row per visit (`push.encounter_merge`):
+            # later cameras update the first camera's row, whose `card_key`
+            # keeps its usual shape. An app that knows this opens the visit
+            # by `encounter_id`; one that does not simply sees fewer rows.
+            # Additive.
+            "visit_rows": bool(
+                settings.push.encounter_merge and settings.encounters.enabled
+            ),
         },
         "decisions": {"enabled": True},
         # `/v1/motion` may carry the absolute series (`rate`, `recorded`,

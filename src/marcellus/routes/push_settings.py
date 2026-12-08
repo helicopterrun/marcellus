@@ -319,19 +319,29 @@ def _scope_for_card(row: Any) -> dict[str, Any]:
     """Derive the silence scope from a `push_cards` row (§C): a card with a
     `zone_name` is scoped to that zone's per-subject override; otherwise it's
     scoped to the subject/place outcome cell."""
-    if row["zone_name"]:
+    # A row several cameras feed (a visit row) is at its level because of
+    # ONE of them. "Not this" lowers that cell -- the camera, zone and place
+    # recorded when the level was last set or raised -- not whichever camera
+    # happened to update the row most recently.
+    keys = row.keys()
+    level_camera = row["level_camera"] if "level_camera" in keys else ""
+    if level_camera:
+        zone, camera, place = row["level_zone"], level_camera, row["level_place"]
+    else:
+        zone, camera, place = row["zone_name"], row["camera"], row["place_class"]
+    if zone:
         return {
             "kind": "zone_override",
-            "zone": row["zone_name"],
+            "zone": zone,
             "subject": row["subject_kind"],
-            "camera": row["camera"],
-            "place": row["place_class"],
+            "camera": camera,
+            "place": place,
         }
     return {
         "kind": "outcome_cell",
         "subject": row["subject_kind"],
-        "camera": row["camera"],
-        "place": row["place_class"],
+        "camera": camera,
+        "place": place,
     }
 
 

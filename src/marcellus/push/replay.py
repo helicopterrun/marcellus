@@ -681,9 +681,16 @@ async def dry_run_scenario(
     camera: str = "doorbell",
     sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
     policy: dict[str, Any] | None = None,
+    push: dict[str, Any] | None = None,
+    encounter: str | None = None,
 ) -> list[dict[str, Any]]:
     """Run the scenario through the real card pipeline in-process with
     LogTransport, returning a decision log for each step.
+
+    `push` overrides `push.*` settings for the run (a scenario's own `push`
+    block: `{"encounter_merge": true}`). `encounter` stands in for the
+    encounter linker: every review of the run is linked to that one
+    encounter id, the way a single visit crossing several cameras is.
 
     Each step also lists every card push it sent (`sends`: collapse id,
     mutation, level, title, body, thread id, interruption level, sound,
@@ -721,8 +728,10 @@ async def dry_run_scenario(
 
         transport = LogTransport()
         engine = PushEngine(db_path=str(db_path), transport=transport, server_id="replay")
-        config = PushSection(delivery_enabled=True)
+        config = PushSection(delivery_enabled=True, **(push or {}))
         engine.push_config = config
+        if encounter:
+            engine.encounter_link = lambda _event: encounter
 
         start_time = time.time()
         for i, msg in enumerate(messages):
@@ -959,7 +968,11 @@ async def _execute_run(
                 for i, (_name, msgs) in enumerate(all_messages):
                     if i > 0:
                         await asyncio.sleep(stagger / speed)
-                    decisions = await dry_run_scenario(msgs, speed=speed)
+                    scenario = load_scenario(resolve_scenario_path(_name))
+                    decisions = await dry_run_scenario(
+                        msgs, speed=speed, policy=scenario.get("policy"),
+                        push=scenario.get("push"), encounter=scenario.get("encounter"),
+                    )
                     run.decisions.extend(decisions)
                     run.messages_sent += len(msgs)
             else:

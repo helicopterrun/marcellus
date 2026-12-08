@@ -100,7 +100,8 @@
     "enabled": false,
     "ladder_version": 3,
     "relay_credentials": true,
-    "transport": "auto"
+    "transport": "auto",
+    "visit_rows": false
   },
   "scrub_cache": {
     "cameras": [],

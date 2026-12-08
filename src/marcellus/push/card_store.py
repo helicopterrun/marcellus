@@ -68,8 +68,18 @@ def upsert_card(
     encounter_id: str = "",
     event_camera: str = "",
     cameras_path: list[str] | None = None,
+    level_cell: tuple[str, str, str] | None = None,
+    urgent_zone: str = "",
+    zones_path: list[str] | None = None,
 ) -> None:
     """Insert or fully overwrite the row for `card.card_key`.
+
+    `level_cell` is `(camera, zone, place)` of the evaluation that set or
+    raised the card's level; None (an enrich, a resolve) keeps what is
+    stored. `urgent_zone` is the zone that made the story Urgent, sticky
+    once set. `zones_path` is the story's ordered zone path after this
+    write (`next_zones_path`); None keeps the stored one, extended with
+    `zone_name` on a first write so every card has a starting place.
 
     Unlike `store.upsert_device` (an idempotent PUT that must preserve
     fields the caller didn't send), a card's row is always written by the
@@ -83,9 +93,22 @@ def upsert_card(
         zone_set.add(zone_name)
     existing = conn.execute(
         "SELECT zones_csv, zone_override_hit, media_handle, encounter_id, "
-        "cameras_path_json, kept_row, fallback_row FROM push_cards WHERE card_key = ?",
+        "cameras_path_json, kept_row, fallback_row, zones_path_json, level_camera, "
+        "level_zone, level_place, urgent_zone FROM push_cards WHERE card_key = ?",
         (card.card_key,),
     ).fetchone()
+    if zones_path is None:
+        zones_path = (
+            parse_cameras_path(existing["zones_path_json"]) if existing is not None
+            else _next_zones([], [], zone_name, event_camera or camera)
+        )
+    if level_cell is None:
+        level_cell = (
+            (existing["level_camera"], existing["level_zone"], existing["level_place"])
+            if existing is not None else ("", "", "")
+        )
+    if existing is not None and existing["urgent_zone"]:
+        urgent_zone = existing["urgent_zone"]
     if existing is not None and existing["zones_csv"]:
         zone_set.update(z for z in existing["zones_csv"].split(",") if z)
     zones_csv = ",".join(sorted(zone_set))
@@ -128,8 +151,10 @@ def upsert_card(
         " created_at, updated_at, state_since_at, sound_count, handled, handled_at, "
         " last_sound_at, resound_count, resolved, closed, zone_override_hit, "
         " label, family, media_handle, encounter_id, cameras_path_json, "
-        " kept_row, fallback_row) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+        " kept_row, fallback_row, zones_path_json, level_camera, level_zone, "
+        " level_place, urgent_zone) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, "
+        "?, ?, ?, ?, ?) "
         "ON CONFLICT(card_key) DO UPDATE SET "
         "level=excluded.level, peak_level=excluded.peak_level, "
         "subject_kind=excluded.subject_kind, "
@@ -145,7 +170,10 @@ def upsert_card(
         "media_handle=excluded.media_handle, "
         "encounter_id=excluded.encounter_id, "
         "cameras_path_json=excluded.cameras_path_json, "
-        "kept_row=excluded.kept_row, fallback_row=excluded.fallback_row",
+        "kept_row=excluded.kept_row, fallback_row=excluded.fallback_row, "
+        "zones_path_json=excluded.zones_path_json, level_camera=excluded.level_camera, "
+        "level_zone=excluded.level_zone, level_place=excluded.level_place, "
+        "urgent_zone=excluded.urgent_zone",
         (
             card.card_key, card.level, card.peak_level, subject_kind, place_class,
             camera, zone_name, zones_csv,
@@ -153,10 +181,43 @@ def upsert_card(
             int(card.handled), card.handled_at, card.last_sound_at, card.resound_count,
             int(card.resolved), int(card.closed), int(zone_override_hit),
             label, family, media_handle, encounter_id, json.dumps(cameras_path),
-            int(kept_row), int(fallback_row),
+            int(kept_row), int(fallback_row), json.dumps(zones_path),
+            level_cell[0], level_cell[1], level_cell[2], urgent_zone,
         ),
     )
     conn.commit()
+
+
+def _next_zones(
+    zones: list[str], cameras: list[str], zone: str, event_camera: str
+) -> list[str]:
+    """`zones_path` after one more sighting. A zone is appended when it
+    differs from the last entry. A sighting outside any zone is recorded as
+    `@<camera>`, but only where it says something: as the story's first
+    entry, or when a camera new to the story picks the subject up -- not for
+    every zone-less moment between two zones on one camera."""
+    if zone:
+        return _append_camera(zones, zone)
+    if event_camera and (not zones or (cameras and cameras[-1] != event_camera)):
+        return _append_camera(zones, f"@{event_camera}")
+    return zones
+
+
+def next_zones_path(
+    conn: sqlite3.Connection, card_key: str, zone: str, event_camera: str
+) -> list[str]:
+    """What `card_key`'s `zones_path` becomes once a sighting in `zone` on
+    `event_camera` is persisted -- for copy built before the upsert."""
+    row = conn.execute(
+        "SELECT zones_path_json, cameras_path_json FROM push_cards WHERE card_key = ?",
+        (card_key,),
+    ).fetchone()
+    if row is None:
+        return _next_zones([], [], zone, event_camera)
+    return _next_zones(
+        parse_cameras_path(row["zones_path_json"]),
+        parse_cameras_path(row["cameras_path_json"]), zone, event_camera,
+    )
 
 
 def parse_cameras_path(raw: object) -> list[str]:
@@ -224,6 +285,68 @@ def find_open_card_by_encounter(
         (encounter_id, exclude_key),
     ).fetchone()
     return _row_to_card(row) if row is not None else None
+
+
+def zones_only(path: list[str]) -> list[str]:
+    """A stored `zones_path` without its `@<camera>` start marker."""
+    return [z for z in path if not z.startswith("@")]
+
+
+def encounter_track_ids(conn: sqlite3.Connection, encounter_id: str) -> set[str]:
+    """The Frigate track ids of every member the linker has put in this
+    encounter (`encounter_members.event_ids_json`). Empty when encounters
+    are off or the table cannot be read."""
+    tracks: set[str] = set()
+    try:
+        rows = conn.execute(
+            "SELECT event_ids_json FROM encounter_members WHERE encounter_id = ?",
+            (encounter_id,),
+        ).fetchall()
+    except sqlite3.Error:
+        return tracks
+    for row in rows:
+        tracks.update(t for t in parse_cameras_path(row["event_ids_json"]) if t)
+    return tracks
+
+
+def list_open_cards_by_encounter(
+    conn: sqlite3.Connection, encounter_id: str, *, also_key: str = ""
+) -> list[Card]:
+    """Every open card that belongs to this encounter, oldest first: those
+    stamped with it, the card under `also_key` whatever it is stamped with,
+    and any card created for a track the linker has since put in the
+    encounter. The last two matter because a card whose encounter link
+    arrived late is not stamped until its next write, which may never come.
+    The visit-row fold (`delivery_wire._fold_into_visit`) keeps one and
+    folds the rest into it."""
+    if not encounter_id:
+        return []
+    rows = conn.execute(
+        "SELECT * FROM push_cards WHERE closed = 0 AND resolved = 0 "
+        "AND level != 'suppressed' ORDER BY created_at ASC, card_key ASC",
+    ).fetchall()
+    tracks = encounter_track_ids(conn, encounter_id)
+    return [
+        _row_to_card(r) for r in rows
+        if r["encounter_id"] == encounter_id
+        or r["card_key"] == also_key
+        or (not r["encounter_id"] and r["card_key"].rsplit(":", 1)[-1] in tracks)
+    ]
+
+
+def repoint_track_aliases(
+    conn: sqlite3.Connection, from_key: str, to_key: str, *, drives: bool
+) -> int:
+    """Move every track routed onto `from_key` over to `to_key` (a folded
+    card's contributors now feed the visit's card). `drives` is what they
+    become there: plain contributors while that card's founding track
+    lives, drivers once it has ended. Returns how many moved."""
+    cur = conn.execute(
+        "UPDATE push_card_track_aliases SET card_key = ?, drives = ? WHERE card_key = ?",
+        (to_key, int(drives), from_key),
+    )
+    conn.commit()
+    return cur.rowcount
 
 
 def find_resolved_card_by_encounter(
@@ -395,7 +518,8 @@ def get_card_context(conn: sqlite3.Connection, card_key: str) -> dict[str, str] 
     deduplication")."""
     row = conn.execute(
         "SELECT subject_kind, place_class, camera, zone_name, label, family, "
-        "encounter_id, cameras_path_json, media_handle FROM push_cards WHERE card_key = ?",
+        "encounter_id, cameras_path_json, media_handle, zones_path_json, level_camera, "
+        "level_zone, level_place, urgent_zone FROM push_cards WHERE card_key = ?",
         (card_key,),
     ).fetchone()
     return dict(row) if row is not None else None
@@ -700,6 +824,14 @@ def _row_to_ctx(row: sqlite3.Row) -> dict[str, str]:
     except (IndexError, KeyError):
         ctx["encounter_id"] = ""
         ctx["cameras_path_json"] = "[]"
+    for key, default in (
+        ("zones_path_json", "[]"), ("level_camera", ""), ("level_zone", ""),
+        ("level_place", ""), ("urgent_zone", ""),
+    ):
+        try:
+            ctx[key] = row[key] or default
+        except (IndexError, KeyError):
+            ctx[key] = default
     return ctx
 
 

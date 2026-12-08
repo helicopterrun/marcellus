@@ -309,6 +309,46 @@ Two flags, independently useful:
   duplicates can be counted against it before switching it on — the same
   validation shape `geometric_dedup` used.
 
+#### One row per visit
+
+With `push.encounter_merge` on, a visit that crosses cameras keeps one
+Notification Center row, and `/v1/capabilities` reports
+`push.visit_rows: true`.
+
+- **Key.** The row is the first camera's card under its ordinary key,
+  `{camera}:{subject}:{track_id}`, which is also the collapse id. No new key
+  format exists; clients treat `card_key` as opaque and group by
+  `encounter_id`.
+- **Later cameras** send a passive `enrich` of that row. `camera` stays the
+  first camera; `event_id` names the later camera's track and
+  `event_camera` its camera. From the second camera on the title names
+  where the visit started and where the subject is now
+  ("Person · Alley to Parking Area") and the body counts cameras.
+- **Level.** The row holds the highest level any live track of the visit
+  supports. A row that is or was Urgent because of a zone its title does not
+  name says so in the body ("was at Charger"). "Not this" lowers the cell
+  that set the level, not the latest camera's.
+- **Late link.** The encounter link has `encounter_link_timeout_s`. When it
+  misses, a second camera opens a row of its own. The next evaluation that
+  knows the encounter folds every other open card of the visit into the
+  oldest delivered one: each folded card gets a `resolve` with
+  `ephemeral: true` and `merged_into: <surviving card_key>`, its tracks are
+  re-routed, and the survivor's update follows. A card that never learned
+  its encounter is still found, through the tracks the linker has put in
+  the encounter. Two encounters merged while their cards are open fold the
+  same way. Rows whose card has resolved are never rewritten.
+- **End and reopen.** The row resolves when the last track of the visit
+  ends; that resolve is the visit's close and carries `cameras_path`,
+  `zones_path`, `cameras_count`, `duration_s`, `started_ts`, `ended_ts`.
+  Nothing is sent when the encounter seals. A new sighting the linker puts
+  in the same encounter reopens the row for up to
+  `delivery_visit_reopen_max_s`. Inside
+  `delivery_urgent_banner_cooldown_s` the reopen is a silent update; after
+  it the row starts over at the bottom of the ladder, so a return to Urgent
+  can alert again, once.
+- **Counters** (`/v1/push/status` `counters`): `encounter_merge.applied`,
+  `.reopened`, `.folded`, and `.shadow` while the flag is off.
+
 Routing order in `_resolve_card_for_track`: track alias → **encounter** →
 zone/geo dedup → natural key. The encounter step is gated on subject
 family (`encounters.linker.family_of` over the card's stored label and the
