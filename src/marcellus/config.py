@@ -1096,9 +1096,9 @@ class TriageSection(BaseModel):
 
 class VisitClassSection(BaseModel):
     """Visit class (`encounters/visit_class.py`): label each person visit by
-    how close it came to one boundary line drawn on one camera. Record-only:
-    the class is stored on the encounter and logged, and changes no alert.
-    Off by default."""
+    how close it came to one boundary line drawn on one camera. The class is
+    stored on the encounter and logged, and changes no alert; `mqtt_topic`
+    optionally announces it on MQTT. Off by default."""
 
     enabled: bool = False
 
@@ -1134,6 +1134,12 @@ class VisitClassSection(BaseModel):
     door_zones: list[str] = Field(default_factory=list)
     door_rects: list[list[float]] = Field(default_factory=list)
 
+    # Announce class changes on MQTT: each time a visit still in progress
+    # changes class, publish a JSON message to `<mqtt_topic>/<class>` (e.g.
+    # `marcellus/visits/crossing`) on the push broker, for a home automation
+    # hub to act on. Needs `push.enabled`. Empty = publish nothing.
+    mqtt_topic: str = ""
+
 
 class EncountersSection(BaseModel):
     """Encounters (docs/encounters.md): group Frigate review segments
@@ -1151,7 +1157,7 @@ class EncountersSection(BaseModel):
 
     enabled: bool = False
 
-    # Record-only visit classification by distance to a boundary line: the
+    # Visit classification by distance to a boundary line: the
     # fields of `VisitClassSection`, validated when read (a nested model
     # would not fit the tuning knobs, which compare plain values).
     visit_class: dict[str, Any] = Field(default_factory=dict)

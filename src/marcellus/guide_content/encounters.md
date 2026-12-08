@@ -186,10 +186,11 @@ set by `latitude` and `longitude`; without them it falls back to 22:00 to
 
 Visit class is a second, optional label for visits that include a person. It
 says how close the person came to one boundary, such as the edge between an
-alley and a parking pad. It is record-only: the class is stored on the
-encounter (`visit_class`, with `visit_edge_ft` and `visit_reason`) and written
-to the log, and it changes no notification. Use it to check a rule against
-real visits before letting anything alert on it.
+alley and a parking pad. The class is stored on the encounter (`visit_class`,
+with `visit_edge_ft` and `visit_reason`) and written to the log, and it
+changes no notification. Use it to check a rule against real visits before
+letting anything alert on it. It can also be announced on MQTT, so a home
+automation hub can act on it; see below.
 
 You draw the boundary as a line on one camera, the edge camera. Pick the
 camera that looks most steeply down on the boundary, and give it its lens,
@@ -215,6 +216,58 @@ The class is worked out again each time the visit gains or updates a member,
 so it can change while the visit is still going on. A track that Frigate
 picks up late can only be judged from where it was picked up.
 
+### Announcing the class on MQTT
+
+Set `mqtt_topic` and Marcellus publishes a message each time a visit changes
+class, on the same broker it reads Frigate's reviews from (so this needs
+`push.enabled`). The class is the last part of the topic: with
+`mqtt_topic: marcellus/visits`, a crossing goes to `marcellus/visits/crossing`.
+A hub can then switch a light on when someone steps over the line, usually
+within a few seconds of it happening.
+
+The message is JSON:
+
+| Key | Meaning |
+|---|---|
+| `encounter_id` | The visit. |
+| `class` | The new class, the same word as in the topic: `resident`, `car_arrival`, `unseen`, `pass_by`, `appeared_inside` or `crossing`. |
+| `previous` | The class the visit had before, or `null`. |
+| `reason` | Why it got this class, e.g. `reached_edge`. |
+| `edge_ft` | Deepest point reached, in feet past the line; negative means the person stayed short of it. |
+| `camera` | The edge camera. |
+| `night` | Whether the sun is down, by the same rule as the notability stamp. |
+| `ts` | When the message was sent, in epoch seconds. |
+
+Messages are not retained and go out once per change. A visit can be
+announced more than once as its class changes, for example `pass_by` and then
+`crossing`. Only visits in progress are announced: one that Marcellus picks
+up later, after a restart or an outage, is classified but stays silent. If
+the broker is down at that moment the message is lost, and the log says so.
+
+A Home Assistant automation that turns a light on for three minutes at a
+night crossing:
+
+```yaml
+triggers:
+  - trigger: mqtt
+    topic: marcellus/visits/crossing
+conditions:
+  - condition: state
+    entity_id: sun.sun
+    state: below_horizon
+actions:
+  - action: light.turn_on
+    target:
+      entity_id: light.driveway
+  - delay:
+      minutes: 3
+  - action: light.turn_off
+    target:
+      entity_id: light.driveway
+```
+
+### Settings
+
 The knobs live under `encounters.visit_class:` in `sidecar.yml` and need a
 restart:
 
@@ -231,6 +284,7 @@ restart:
 | `door_cameras` | `[]` | A visit whose first person sighting is on one of these cameras starts at a door. |
 | `door_zones` | `[]` | A visit whose first person sighting starts in one of these Frigate zones starts at a door. |
 | `door_rects` | `[]` | Rectangles `[x0, y0, x1, y1]` of the edge camera's image; a track that first appears inside one starts at a door. |
+| `mqtt_topic` | unset | Topic prefix to announce class changes under, e.g. `marcellus/visits`. Empty publishes nothing. |
 
 ## Retention
 
@@ -274,7 +328,7 @@ cycle, with no restart; the others need a restart.
 | `linger_s` | `60.0` | no | Seconds an encounter must last to be tagged notable ("lingered") rather than a passer-by. |
 | `latitude` | unset | no | Property latitude (-90 to 90), used with `longitude` to decide when it is night. Unset: night is 22:00-06:00 server time. |
 | `longitude` | unset | no | Property longitude (-180 to 180); see `latitude`. |
-| `visit_class` | `{}` | no | Record-only labelling of person visits by distance to a boundary line; see the Visit class section above. |
+| `visit_class` | `{}` | no | Labelling of person visits by distance to a boundary line; see the Visit class section above. |
 | `retention_days` | `30` | no | Age at which the hourly prune drops sealed encounters; unsealed ones are never pruned. |
 | `transitions_enabled` | `false` | no | Whether the learner writes per-camera-pair transition times into `camera_transitions`. |
 | `transition_min_samples` | `8` | yes | Samples an edge needs before its own percentiles are trusted (`learned`) rather than defaulted. |

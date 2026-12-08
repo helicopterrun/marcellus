@@ -34,6 +34,10 @@ logger = logging.getLogger(__name__)
 #: safety net if it's ever exceeded, so dropping past this point is fine.
 _QUEUE_MAXSIZE = 1000
 
+#: A visit-class change is announced on MQTT only when the visit's newest
+#: evidence is at most this old (seconds): live visits, never backfill.
+_ANNOUNCE_MAX_AGE_S = 60.0
+
 #: Grace period (seconds) before a member row with no matching `reviewsegment`
 #: row is considered vanished. Frigate publishes the MQTT new/update message
 #: (which the live hook links immediately) before it writes the `reviewsegment`
@@ -142,6 +146,9 @@ class EncounterService:
         # worker (via `asyncio.to_thread`) or `reconcile`.
         self._queue: asyncio.Queue[ReviewEvent] = asyncio.Queue(maxsize=_QUEUE_MAXSIZE)
         self._queue_drop_logged = False
+        #: `(topic, json_payload) -> sent?`, set by `server.py` to the push
+        #: MQTT connection's `publish`. None = visit classes are not announced.
+        self.publish_visit: Callable[[str, str], bool] | None = None
 
     def _conn(self) -> sqlite3.Connection:
         return db.open_sidecar(self.settings.sidecar.db_path)
@@ -171,10 +178,11 @@ class EncounterService:
         frigate_conn: sqlite3.Connection | None = None,
         commit: bool = True,
     ) -> None:
-        """Record-only visit class for one encounter (`visit_class.py`),
-        re-derived every time a member changes. Opens its own Frigate RO
-        connection unless handed one. Never raises: a class is a side note,
-        and must never block linking."""
+        """Visit class for one encounter (`visit_class.py`), re-derived every
+        time a member changes, and announced on MQTT when it changes
+        (`_announce_visit`). Opens its own Frigate RO connection unless
+        handed one. Never raises: a class is a side note, and must never
+        block linking."""
         try:
             rig = visit_class.rig_from_settings(self.settings.encounters.visit_class)
             if rig is None:
@@ -192,6 +200,7 @@ class EncounterService:
                 conn.commit()
             if vc is not None and vc.cls != before:
                 enc = self.settings.encounters
+                night = notability.is_night(self._now(), enc.latitude, enc.longitude)
                 logger.info(
                     "encounters: visit %s class %s -> %s (%s, deepest %s ft past the line, %s)",
                     encounter_id,
@@ -199,12 +208,55 @@ class EncounterService:
                     vc.cls,
                     vc.reason,
                     vc.edge_ft,
-                    "night"
-                    if notability.is_night(self._now(), enc.latitude, enc.longitude)
-                    else "day",
+                    "night" if night else "day",
                 )
+                self._announce_visit(rig, encounter_id, vc, before, night=night)
         except Exception:  # noqa: BLE001 -- record-only, never fatal
             logger.debug("encounters: visit class failed for %s", encounter_id, exc_info=True)
+
+    def _announce_visit(
+        self,
+        rig: visit_class.Rig,
+        encounter_id: str,
+        vc: visit_class.VisitClass,
+        before: str | None,
+        *,
+        night: bool,
+    ) -> None:
+        """Publish one class change to `<mqtt_topic>/<class>` through
+        `publish_visit` (the push MQTT connection, wired in `server.py`).
+
+        Only for a visit still in progress: the reconciler also classifies
+        visits it backfills after downtime, and a light that comes on for
+        somebody who left an hour ago is worse than no light. Best-effort,
+        at most once per change: a broker that is down loses the message."""
+        publish = self.publish_visit
+        if publish is None or not rig.mqtt_topic:
+            return
+        now = self._now()
+        if vc.latest_ts is None or now - vc.latest_ts > _ANNOUNCE_MAX_AGE_S:
+            return
+        payload = {
+            "encounter_id": encounter_id,
+            "class": vc.cls,
+            "previous": before,
+            "reason": vc.reason,
+            "edge_ft": vc.edge_ft,
+            "camera": rig.camera,
+            "night": night,
+            "ts": round(now, 3),
+        }
+        try:
+            sent = publish(f"{rig.mqtt_topic}/{vc.cls}", json.dumps(payload))
+        except Exception:  # noqa: BLE001 -- an announcement must never block linking
+            logger.debug("encounters: visit announce failed for %s", encounter_id, exc_info=True)
+            return
+        if not sent:
+            logger.warning(
+                "encounters: visit %s class %s not announced (MQTT not connected)",
+                encounter_id,
+                vc.cls,
+            )
 
     def _refresh_adjacency(self) -> None:
         """Rebuild `self.adjacency` when the effective `encounters.adjacency`/

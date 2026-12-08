@@ -390,6 +390,18 @@ class MqttReviewSubscriber:
         """
         return self._client is not None and self._client.is_connected()
 
+    def publish(self, topic: str, payload: str) -> bool:
+        """Publish one non-retained QoS 1 message on the same connection
+        (used for visit-class announcements). Safe from any thread -- paho's
+        `publish` is. False, with nothing sent or queued, while disconnected:
+        a late announcement is worse than none."""
+        client = self._client
+        if client is None or not client.is_connected():
+            return False
+        client.publish(topic, payload, qos=1, retain=False)
+        STATS.incr("mqtt.published")
+        return True
+
     def is_stale(self, *, now: float | None = None) -> bool:
         """True once the broker's been silent long enough that Frigate might
         be offline (spec §5 / §12.6's stale/live model)."""

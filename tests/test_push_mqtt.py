@@ -215,3 +215,29 @@ async def test_backfill_since_handles_request_error(tmp_path: Path) -> None:
     )
     assert notified == 0
     await client.aclose()
+
+
+def test_publish_sends_only_while_connected(tmp_path: Path) -> None:
+    sub, _engine = _subscriber(tmp_path)
+    assert sub.publish("home/visits/crossing", "{}") is False  # no client yet
+
+    class _Client:
+        def __init__(self, up: bool) -> None:
+            self.up = up
+            self.sent: list[tuple[str, str, int, bool]] = []
+
+        def is_connected(self) -> bool:
+            return self.up
+
+        def publish(self, topic: str, payload: str, qos: int = 0, retain: bool = False) -> None:
+            self.sent.append((topic, payload, qos, retain))
+
+    down = _Client(up=False)
+    sub._client = down  # type: ignore[assignment]
+    assert sub.publish("home/visits/crossing", "{}") is False
+    assert down.sent == []
+
+    up = _Client(up=True)
+    sub._client = up  # type: ignore[assignment]
+    assert sub.publish("home/visits/crossing", '{"class": "crossing"}') is True
+    assert up.sent == [("home/visits/crossing", '{"class": "crossing"}', 1, False)]
