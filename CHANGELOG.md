@@ -9,6 +9,10 @@ may change behaviour). Numbers are pull requests.
 
 ### Added
 
+- **Reel events carry Frigate's box.** `/v1/reel` events (and so
+  `/v1/timeline` lanes) gain `box`: Frigate's `data.box`, `[x, y, w, h]`
+  normalised 0..1, as stored; `null` when Frigate recorded none. Feeds the
+  app's Yard heat map without one request per event.
 - **Shadow counters survive a restart.** `/v1/push/status` gains `counters`
   (`encounter_merge.shadow`, `geometric_dedup.shadow`, and the applied and
   re-entry counts), kept in the database.
