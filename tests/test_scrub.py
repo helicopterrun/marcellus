@@ -1202,7 +1202,13 @@ def rich_client(
         "INSERT INTO event (id, camera, label, start_time, end_time, top_score, zones, "
         "sub_label, has_clip, has_snapshot, data) VALUES ('e3', 'alley-wide', 'person', ?, ?, "
         "NULL, '[]', NULL, 1, 1, ?)",
-        (t0, t0 + 40, json.dumps({"top_score": 0.9, "path_data": path})),
+        (
+            t0,
+            t0 + 40,
+            json.dumps(
+                {"top_score": 0.9, "path_data": path, "box": [0.125, 0.25, 0.0625, 0.5]}
+            ),
+        ),
     )
     # e4 on ANOTHER camera, same label as e3, starting 12s after e3 -- the
     # continuation target.
@@ -1300,6 +1306,7 @@ def test_reel_events_survive_a_frigate_without_the_new_columns(
         assert ev["has_snapshot"] is False
         # No `data` column -> no trajectory; the field is null, never absent.
         assert ev["path"] is None
+        assert ev["box"] is None
         assert "continues" in ev
 
 
@@ -1323,6 +1330,32 @@ def test_reel_events_carry_a_path_summary(
     assert d1 - d0 == pytest.approx(16.0, abs=2.5)
 
     assert events["e1"]["path"] is None  # no data blob seeded
+
+
+def test_reel_events_carry_frigates_box_as_stored(
+    rich_client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`box` is Frigate's `data.box` verbatim ([x, y, w, h], 0..1); an event
+    without one carries null -- present, never absent."""
+    events = {e["id"]: e for e in _rich_reel(rich_client, monkeypatch)["events"]}
+
+    assert events["e3"]["box"] == [0.125, 0.25, 0.0625, 0.5]
+    assert "box" in events["e1"] and events["e1"]["box"] is None  # no data blob
+    assert events["e2"]["box"] is None
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [None, [], [0.1, 0.2, 0.3], [0.1, 0.2, 0.3, "x"], [0.1, 0.2, 0.3, True],
+     [0.1, 0.2, 0.3, float("nan")], "0.1,0.2,0.3,0.4", {"x": 0.1}],
+)
+def test_event_box_rejects_malformed_values(raw: object) -> None:
+    assert scrub_routes._event_box({"box": raw}) is None
+
+
+def test_event_box_accepts_ints_and_floats() -> None:
+    assert scrub_routes._event_box({"box": [0, 0.5, 1, 0.25]}) == [0.0, 0.5, 1.0, 0.25]
+    assert scrub_routes._event_box({}) is None
 
 
 def test_reel_events_link_their_cross_camera_continuation(

@@ -492,6 +492,9 @@ class ReelEvent(_Wire):
     continues: ReelContinuation | None
     #: Animal events only, once classified (minutes after the event ends).
     species: EventSpecies | None = None
+    #: Frigate's `data.box` as stored: [x, y, w, h], 0..1 of the camera
+    #: picture. Null when Frigate recorded none.
+    box: list[float] | None = None
 
 
 class ReelReview(_Wire):

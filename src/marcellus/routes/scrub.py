@@ -20,6 +20,7 @@ import hashlib
 import io
 import json
 import logging
+import math
 import sqlite3
 import threading
 import time
@@ -1164,9 +1165,26 @@ def _events_json(
                 # Trajectory digest for the wheel's wiggle/dwell rendering;
                 # null when the blob is missing or too short to say anything.
                 "path": _path_summary(parsed, shift),
+                # Frigate's own `data.box` ([x, y, w, h], 0..1 of the detect
+                # frame), served as stored -- never recomputed. Null when
+                # Frigate recorded none or the value is malformed.
+                "box": _event_box(parsed),
             }
         )
     return out
+
+
+def _event_box(parsed: dict[str, Any]) -> list[float] | None:
+    """`data.box` when it is four finite numbers, else None."""
+    raw = parsed.get("box")
+    if not isinstance(raw, list) or len(raw) != 4:
+        return None
+    box: list[float] = []
+    for v in raw:
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v):
+            return None
+        box.append(float(v))
+    return box
 
 
 def _reviews_json(

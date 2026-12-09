@@ -1245,7 +1245,11 @@ def _build_v1_reel() -> dict[str, Any]:
             "INSERT INTO event (id, camera, label, start_time, end_time, top_score, zones, "
             "sub_label, has_clip, has_snapshot, data) VALUES ('e1', 'doorbell', 'package', ?, "
             "?, 0.91, '[\"front_door\"]', 'amazon', 1, 1, ?)",
-            (SENT_AT - 150, SENT_AT - 140, json.dumps({"top_score": 0.91})),
+            (
+                SENT_AT - 150,
+                SENT_AT - 140,
+                json.dumps({"top_score": 0.91, "box": [0.4125, 0.55, 0.1, 0.1875]}),
+            ),
         )
         conn.execute(
             "INSERT INTO event (id, camera, label, start_time, end_time, top_score, zones, "
