@@ -37,6 +37,18 @@ _CAMERAS = {"camera_a": 24_000, "camera_b": 5_000, "camera_c": 1_500, "camera_d"
 _LABELS = ("person", "car", "dog", "cat", "package")
 _BASE_T = 1_780_000_000.0
 
+#: The SQL score path needs JSON `->` (SQLite 3.38). Production probes for it
+#: (`sql_scores_supported`) and falls back to Python; the tests force each path,
+#: so the forced SQL path is skipped where this SQLite cannot run it.
+_SQL_SCORES_PARAM = pytest.param(
+    True,
+    id="sql-scores",
+    marks=pytest.mark.skipif(
+        sqlite3.sqlite_version_info < (3, 38, 0),
+        reason=f"SQLite {sqlite3.sqlite_version} has no JSON '->' (needs 3.38)",
+    ),
+)
+
 
 def _populate(conn: sqlite3.Connection, seed: int = 7) -> list[float]:
     """Insert ~30k events across four cameras (inserted in shuffled order, so
@@ -419,7 +431,9 @@ def _old_items(settings: Settings, camera: str, before: float, limit: int) -> li
     return items
 
 
-@pytest.mark.parametrize("sql_scores", [True, False], ids=["sql-scores", "python-scores"])
+@pytest.mark.parametrize(
+    "sql_scores", [_SQL_SCORES_PARAM, pytest.param(False, id="python-scores")]
+)
 @pytest.mark.parametrize("correction", [True, False])
 def test_items_match_the_old_read_score_for_score(
     tmp_path: Path, correction: bool, sql_scores: bool, monkeypatch: pytest.MonkeyPatch
@@ -492,7 +506,9 @@ def test_items_match_the_old_read_score_for_score(
                 assert json.dumps(new) == json.dumps(_old_items(settings, camera, before, limit))
 
 
-@pytest.mark.parametrize("sql_scores", [True, False], ids=["sql-scores", "python-scores"])
+@pytest.mark.parametrize(
+    "sql_scores", [_SQL_SCORES_PARAM, pytest.param(False, id="python-scores")]
+)
 @pytest.mark.parametrize("blob", ['"just a string"', "42", "[0.5]"])
 def test_a_non_object_blob_fails_as_it_always_did(
     tmp_path: Path, blob: str, sql_scores: bool, monkeypatch: pytest.MonkeyPatch
