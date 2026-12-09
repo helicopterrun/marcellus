@@ -2112,7 +2112,19 @@ def _get_highlights(client: TestClient, now: float, **extra: Any) -> list[dict[s
     return out
 
 
-@pytest.mark.parametrize("sql_scores", [True, False])
+@pytest.mark.parametrize(
+    "sql_scores",
+    [
+        pytest.param(
+            True,
+            marks=pytest.mark.skipif(
+                sqlite3.sqlite_version_info < (3, 38, 0),
+                reason=f"SQLite {sqlite3.sqlite_version} has no JSON '->' (needs 3.38)",
+            ),
+        ),
+        False,
+    ],
+)
 def test_highlights_carry_id_and_severity_only_when_known(
     client: TestClient,
     frigate_db_with_recordings: Path,

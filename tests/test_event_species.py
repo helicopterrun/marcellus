@@ -109,6 +109,17 @@ ANSWERS = [
 
 @pytest.fixture
 def settings(frigate_db_path: Path, sidecar_db_path: Path, tmp_path: Path) -> Settings:
+    # The shared fixture times its events from the clock at fixture time, ROWS
+    # from NOW (module import). Put the shared rows on NOW's clock too, or the
+    # newest-first order (r1 before e3) flips once a long suite reaches this
+    # module more than 300 s after collection.
+    conn = sqlite3.connect(frigate_db_path)
+    conn.execute(
+        "UPDATE event SET start_time = start_time - ?1, end_time = end_time - ?1",
+        (time.time() - NOW,),
+    )
+    conn.commit()
+    conn.close()
     _add(frigate_db_path, ROWS)
     fake_config = tmp_path / "frigate-config.yml"
     fake_config.write_text("cameras: {}\n")
