@@ -523,6 +523,56 @@ async def _face_enrich_loop(app: FastAPI) -> None:
             logger.exception("face_enrich: cycle failed")
 
 
+PLUS_PROBE_RETRY_S = (5.0, 60.0)
+PLUS_PROBE_REFRESH_S = 300.0
+
+
+async def _plus_probe_loop(
+    app: FastAPI,
+    *,
+    retry_s: tuple[float, float] = PLUS_PROBE_RETRY_S,
+    refresh_s: float = PLUS_PROBE_REFRESH_S,
+) -> None:
+    """Keep `app.state.plus_enabled` in step with Frigate's `plus.enabled`.
+
+    A failed probe keeps the last known value and retries with backoff
+    (`retry_s` = first delay, cap). That matters at boot: Marcellus often
+    starts before Frigate's API answers, and a single probe that failed then
+    left the Plus controls hidden ("Frigate+ isn't configured") until the
+    next Marcellus restart. Once a probe succeeds it re-checks every
+    `refresh_s`, so turning Plus on or off in Frigate shows up without one.
+    """
+    settings: Settings = app.state.settings
+
+    def _probe() -> bool:
+        with FrigateClient(
+            settings.frigate.base_url, verify_tls=settings.frigate.verify_tls
+        ) as fc:
+            return fc.plus_enabled()
+
+    first, cap = retry_s
+    delay = first
+    failing_logged = False
+    while True:
+        try:
+            enabled = await asyncio.to_thread(_probe)
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            if not failing_logged:
+                logger.warning("plus probe: Frigate config unavailable, retrying: %s", exc)
+                failing_logged = True
+            await asyncio.sleep(delay)
+            delay = min(delay * 2, cap)
+            continue
+        if enabled != getattr(app.state, "plus_enabled", None) or failing_logged:
+            logger.info("plus probe: Frigate+ %s", "enabled" if enabled else "not enabled")
+        app.state.plus_enabled = enabled
+        failing_logged = False
+        delay = first
+        await asyncio.sleep(refresh_s)
+
+
 async def _plus_outbox_loop(app: FastAPI) -> None:
     """Send due Frigate+ uploads (triage/outbox.py) every
     `triage.outbox_interval_s`. Each upload is one blocking HTTP call, so the
@@ -614,20 +664,9 @@ async def _delivery_resound_sweep_loop(app: FastAPI) -> None:
 async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
     settings: Settings = app.state.settings
 
-    # One-shot probe so the UI knows whether to surface Plus controls.
-    # Best-effort and off the event loop: if Frigate is down or slow right now,
-    # we just hide them rather than stalling startup on a sync HTTP call.
-    async def _probe_plus() -> None:
-        def _probe() -> bool:
-            with FrigateClient(
-                settings.frigate.base_url, verify_tls=settings.frigate.verify_tls
-            ) as fc:
-                return fc.plus_enabled()
-
-        with contextlib.suppress(Exception):
-            app.state.plus_enabled = await asyncio.to_thread(_probe)
-
-    probe_task = asyncio.create_task(_probe_plus())
+    # Keeps `app.state.plus_enabled` current so the UI knows whether to
+    # surface Plus controls. Runs in the background: startup never waits on it.
+    probe_task = asyncio.create_task(_plus_probe_loop(app))
 
     # How late the loop wakes up -- /healthz `checks.loop_lag_max_ms`, and a
     # warning when something synchronous holds it (loop_lag.py).

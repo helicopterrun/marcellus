@@ -417,16 +417,14 @@ class FrigateClient:
         return data if isinstance(data, list) else []
 
     def plus_enabled(self) -> bool:
-        """Best-effort: returns True if Frigate reports a configured Plus API key.
+        """True if Frigate reports a configured Plus API key.
 
-        Reads `config.plus.enabled` from `/api/config`. Returns False if the
-        config can't be fetched (Frigate down, network error) so the UI hides
-        the Plus controls gracefully instead of showing a button that errors.
+        Reads `config.plus.enabled` from `/api/config`. Raises
+        `FrigateAPIError` when the config can't be fetched (Frigate down or
+        still starting), so the caller can tell "Plus is off" apart from
+        "couldn't ask" and retry the latter -- see `server._plus_probe_loop`.
         """
-        try:
-            return bool(self.config().get("plus", {}).get("enabled"))
-        except FrigateAPIError:
-            return False
+        return bool(self.config().get("plus", {}).get("enabled"))
 
     def submit_plus(self, event_id: str, *, include_annotation: bool = True) -> str:
         """Submit an event to Frigate+ as a true positive. Returns the plus_id.
