@@ -7,7 +7,10 @@ on:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    # Pinned: on 2026-12-10 ubuntu-latest moved to a 26.04 image whose apt
+    # sources held only packages.microsoft.com, so `apt-get install ffmpeg`
+    # failed with "Unable to locate package". Revisit when 26.04 is fixed.
+    runs-on: ubuntu-24.04
     strategy:
       matrix:
         # 3.10 is what prod runs (bare-metal LXC); 3.12 is the Docker image.
