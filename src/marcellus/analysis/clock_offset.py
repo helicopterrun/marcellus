@@ -66,8 +66,11 @@ def invalidate() -> None:
 def event_clock_offset_s(settings: Any, camera: str) -> float:
     """Seconds to add to detect-stream event times to land on the record clock.
 
-    The config value wins when set; otherwise a sidecar-side override applied
-    from the Settings page (`event_clock_offsets`) is used.
+    An automatic measurement (`scrub/clock_auto.py`, `clock_auto_measurements`)
+    wins whenever the camera has one and `scrub.clock_auto` is on. Otherwise
+    the hand-entered values, as before: the config's `annotation_offset` when
+    set, else the override applied from the Settings page
+    (`event_clock_offsets`).
     """
     from marcellus import db
 
@@ -79,7 +82,18 @@ def event_clock_offset_s(settings: Any, camera: str) -> float:
     cached = _cache.get(camera)
     if cached is not None and cached[0] == mtime and cached[1] == _epoch:
         return cached[2]
-    offset_ms = annotation_offset_ms(config_path, camera)
+    offset_ms: int | None = None
+    if getattr(getattr(settings, "scrub", None), "clock_auto", False):
+        try:
+            conn = db.open_sidecar(settings.sidecar.db_path)
+            try:
+                offset_ms = db.clock_auto_offsets(conn).get(camera)
+            finally:
+                conn.close()
+        except Exception:  # noqa: BLE001 -- alignment is best-effort, never a 500
+            offset_ms = None
+    if offset_ms is None:
+        offset_ms = annotation_offset_ms(config_path, camera)
     if offset_ms == 0:
         try:
             conn = db.open_sidecar(settings.sidecar.db_path)

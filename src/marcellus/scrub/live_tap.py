@@ -79,6 +79,12 @@ _SAR = re.compile(r"SAR (\d+):(\d+)")
 
 _JPEG_QUALITY = 85
 
+#: Grayscale thumbnail of every stored frame, kept (with its arrival time) for
+#: the automatic clock-offset job (`clock_auto`), which matches them against
+#: the same minutes' recordings. 64x36 bytes each; 20 minutes at 1 fps.
+THUMB_W, THUMB_H = 64, 36
+_THUMB_KEEP = 1200
+
 #: Frames that arrive this close together were queued, not captured that close
 #: together: go2rtc/ffmpeg hand over the 3-4 keyframes buffered while the
 #: stream was being probed in one burst at every (re)connect (measured), and a
@@ -149,6 +155,9 @@ class _Reader:
     lock: threading.Lock = field(default_factory=threading.Lock)
     stop: threading.Event = field(default_factory=threading.Event)
     buffer: collections.deque[grid.Frame] = field(default_factory=collections.deque)
+    thumbs: collections.deque[tuple[float, bytes]] = field(
+        default_factory=lambda: collections.deque(maxlen=_THUMB_KEEP)
+    )
     thread: threading.Thread | None = None
     proc: subprocess.Popen[bytes] | None = None
     proc_started: float = 0.0
@@ -244,6 +253,21 @@ class LiveTap:
             while r.buffer and r.buffer[0].timestamp < before_ts:
                 out.append(r.buffer.popleft())
         return out
+
+    def thumbs(self, camera: str, t0: float, t1: float) -> list[tuple[float, bytes]]:
+        """`(arrival, 64x36 gray bytes)` for `camera`'s frames that arrived in
+        `[t0, t1)`, oldest first. Kept for `_THUMB_KEEP` frames regardless of
+        whether the generator has drained them."""
+        with self._lock:
+            r = self._readers.get(camera)
+        if r is None:
+            return []
+        with r.lock:
+            return [(t, b) for t, b in r.thumbs if t0 <= t < t1]
+
+    def cameras(self) -> list[str]:
+        with self._lock:
+            return sorted(self._readers)
 
     @staticmethod
     def release(frames: Sequence[grid.Frame]) -> None:
@@ -474,14 +498,15 @@ class LiveTap:
         r.seq += 1
         path = r.work_dir / f"{r.seq:09d}.jpg"
         try:
-            Image.frombytes("RGB", (r.cell_w, r.cell_h), buf).save(
-                path, "JPEG", quality=_JPEG_QUALITY
-            )
+            img = Image.frombytes("RGB", (r.cell_w, r.cell_h), buf)
+            img.save(path, "JPEG", quality=_JPEG_QUALITY)
         except OSError as exc:
             r.last_error = f"could not write frame: {exc}"
             return
+        thumb = img.convert("L").resize((THUMB_W, THUMB_H), Image.Resampling.BILINEAR).tobytes()
         dropped: list[grid.Frame] = []
         with r.lock:
+            r.thumbs.append((ts, thumb))
             r.buffer.append(grid.Frame(timestamp=ts, path=str(path)))
             while len(r.buffer) > _MAX_BUFFERED:
                 dropped.append(r.buffer.popleft())

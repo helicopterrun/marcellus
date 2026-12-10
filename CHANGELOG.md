@@ -9,6 +9,15 @@ may change behaviour). Numbers are pull requests.
 
 ### Added
 
+- **Automatic event clock offsets.** With the live tap on, each camera's
+  detect->record clock offset is measured hourly by matching its tapped
+  frames against the same minutes' recording keyframes
+  (`scrub.clock_auto`, default on). The median of recent measurements
+  outranks Frigate's `annotation_offset` and the Settings-page override for
+  events and tapped cells; the override is removed once a camera has a
+  value. Still scenes produce no measurement. Optionally written back into
+  Frigate's config (`clock_auto_write_frigate`). `GET /analysis/clock-auto`
+  shows values and history.
 - **Scrub live tap (#219).** `scrub.live_tap` (off by default) feeds the
   recent tier's live edge from one long-running ffmpeg per camera on the
   go2rtc restream (`<camera>-sub` when it exists and has the camera's

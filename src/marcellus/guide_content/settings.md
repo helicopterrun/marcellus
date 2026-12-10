@@ -57,6 +57,13 @@ the sidecar's own knobs in one place.
   Frigate's next start: calibrate as many cameras as you like, then press
   **Restart Frigate to apply** once (~30 s of blind cameras). Worth doing once at setup and again if
   a camera is replaced or its streams reconfigured.
+  **With the scrub live tap on, this is automatic** (`scrub.clock_auto`,
+  see [Scrub cache](/guide/scrub)): every hour Marcellus matches each
+  camera's restreamed frames against its recordings and keeps the median of
+  the recent measurements, which then outranks both values above — a
+  camera's override from this page is removed once it has its own
+  measurement. A quiet scene produces no measurement, so the last good value
+  stays. `GET /analysis/clock-auto` lists each camera's value and history.
 
   The offset is not the whole story. Frigate names each ten-second recording
   segment after the whole second its file was opened, so the footage inside

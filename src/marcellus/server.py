@@ -224,12 +224,46 @@ async def _scrub_generation_loop(app: FastAPI) -> None:
         app.state.scrub_live_tap = live_tap
     # Measured GOP and aspect per camera, kept for the process lifetime.
     profile = SourceProfile(live_tap=live_tap)
+    clock_task: asyncio.Task[None] | None = None
+    if live_tap is not None and settings.scrub.clock_auto:
+        clock_task = asyncio.create_task(_clock_auto_loop(app, settings, live_tap, profile))
     try:
         await _scrub_generation_ticks(app, settings, tick, next_prune, profile)
     finally:
+        if clock_task is not None:
+            clock_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await clock_task
         if live_tap is not None:
             app.state.scrub_live_tap = None
             await asyncio.to_thread(live_tap.close)
+
+
+async def _clock_auto_loop(app: FastAPI, settings: Settings, tap: Any, profile: Any) -> None:
+    """Automatic detect->record clock offsets from the live tap
+    (`scrub/clock_auto.py`): one camera per minute, each camera every
+    `scrub.clock_auto_interval_s`. Off the event loop (ffmpeg + sqlite)."""
+    from marcellus.scrub.clock_auto import AutoClock, frigate_writer
+    from marcellus.scrub.generator import hwaccel_input_args
+
+    auto = AutoClock(
+        settings, tap,
+        hwaccel_args=lambda camera: hwaccel_input_args(settings.scrub, profile, camera),
+        frigate_writer=frigate_writer(settings),
+    )
+    app.state.clock_auto = auto
+    # Let the readers fill their thumbnail windows first.
+    await asyncio.sleep(_CLOCK_AUTO_START_S)
+    while True:
+        try:
+            await asyncio.to_thread(auto.step)
+        except Exception:
+            logger.exception("clock auto: measurement failed")
+        await asyncio.sleep(60.0)
+
+
+#: Readers need `clock_auto.WINDOW_FAR_S` of thumbnails before a first measurement.
+_CLOCK_AUTO_START_S = 450.0
 
 
 async def _scrub_generation_ticks(

@@ -637,6 +637,19 @@ def segment_clock_endpoint(
     }
 
 
+@router.get("/clock-auto")
+def clock_auto_state(request: Request) -> Any:
+    """Automatic clock offsets (`scrub/clock_auto.py`): per camera, the
+    effective value, its recent measurements and the last attempt."""
+    from marcellus.scrub import clock_auto
+
+    s = _settings(request)
+    return {
+        "enabled": bool(s.scrub.clock_auto and s.scrub.live_tap),
+        "cameras": clock_auto.status(s, getattr(request.app.state, "clock_auto", None)),
+    }
+
+
 @router.get("/annotation-offset/state")
 def alignment_state(request: Request) -> Any:
     """The measurement job plus what's currently in effect per camera."""

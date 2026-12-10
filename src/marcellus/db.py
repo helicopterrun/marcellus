@@ -16,6 +16,7 @@ import contextlib
 import json
 import logging
 import sqlite3
+import statistics
 import sys
 import threading
 import time
@@ -105,6 +106,18 @@ CREATE TABLE IF NOT EXISTS event_clock_offsets (
     camera     TEXT PRIMARY KEY,
     offset_ms  INTEGER NOT NULL,
     updated_at REAL NOT NULL
+);
+
+-- Automatic detect->record clock offset measurements (scrub/clock_auto.py):
+-- one row per accepted measurement; the effective value is the median of a
+-- camera's recent rows, and it outranks the hand-entered offsets.
+CREATE TABLE IF NOT EXISTS clock_auto_measurements (
+    camera      TEXT NOT NULL,
+    measured_at REAL NOT NULL,
+    offset_ms   INTEGER NOT NULL,
+    matches     INTEGER NOT NULL,
+    spread_ms   INTEGER NOT NULL,
+    PRIMARY KEY (camera, measured_at)
 );
 
 -- Scrub-cache: uniform-cadence sprite sheets (docs/scrub-cache-and-proxy-spec.md).
@@ -1934,6 +1947,68 @@ def set_event_clock_offset(conn: sqlite3.Connection, camera: str, offset_ms: int
             (camera, offset_ms, time.time()),
         )
     conn.commit()
+
+
+#: How many recent accepted measurements the automatic offset is the median
+#: of, and how old one may be and still count.
+CLOCK_AUTO_WINDOW = 5
+CLOCK_AUTO_MAX_AGE_S = 7 * 86400.0
+
+
+def add_clock_auto_measurement(
+    conn: sqlite3.Connection, camera: str, *, offset_ms: int, matches: int, spread_ms: int,
+    measured_at: float | None = None,
+) -> None:
+    conn.execute(
+        "INSERT OR REPLACE INTO clock_auto_measurements "
+        "(camera, measured_at, offset_ms, matches, spread_ms) VALUES (?, ?, ?, ?, ?)",
+        (camera, measured_at if measured_at is not None else time.time(),
+         int(offset_ms), int(matches), int(spread_ms)),
+    )
+    # Keep the table small: nothing older than the window can count again.
+    conn.execute(
+        "DELETE FROM clock_auto_measurements WHERE measured_at < ?",
+        (time.time() - 4 * CLOCK_AUTO_MAX_AGE_S,),
+    )
+    conn.commit()
+
+
+def clock_auto_offsets(
+    conn: sqlite3.Connection, *, now: float | None = None
+) -> dict[str, int]:
+    """camera -> automatic offset (ms): the median of its last
+    `CLOCK_AUTO_WINDOW` measurements within `CLOCK_AUTO_MAX_AGE_S`. Cameras
+    with none are absent (their hand-entered value, if any, still applies)."""
+    cutoff = (now if now is not None else time.time()) - CLOCK_AUTO_MAX_AGE_S
+    try:
+        rows = conn.execute(
+            "SELECT camera, offset_ms FROM clock_auto_measurements "
+            "WHERE measured_at >= ? ORDER BY camera, measured_at DESC",
+            (cutoff,),
+        ).fetchall()
+    except sqlite3.OperationalError:  # table predates this schema
+        return {}
+    by_cam: dict[str, list[int]] = {}
+    for r in rows:
+        vals = by_cam.setdefault(r["camera"], [])
+        if len(vals) < CLOCK_AUTO_WINDOW:
+            vals.append(int(r["offset_ms"]))
+    return {cam: int(statistics.median(v)) for cam, v in by_cam.items()}
+
+
+def clock_auto_history(
+    conn: sqlite3.Connection, camera: str, limit: int = 20
+) -> list[dict[str, Any]]:
+    try:
+        return [
+            dict(r) for r in conn.execute(
+                "SELECT measured_at, offset_ms, matches, spread_ms FROM clock_auto_measurements "
+                "WHERE camera = ? ORDER BY measured_at DESC LIMIT ?",
+                (camera, limit),
+            )
+        ]
+    except sqlite3.OperationalError:
+        return []
 
 
 def event_clock_offsets(conn: sqlite3.Connection) -> dict[str, int]:

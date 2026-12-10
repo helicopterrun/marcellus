@@ -887,6 +887,23 @@ class ScrubSection(BaseModel):
     live_tap_offset_s: float = 0.0
     # A reader that delivers no frame for this long is killed and restarted.
     live_tap_stall_s: float = 20.0
+    # Automatic detect->record clock offsets (scrub/clock_auto.py). Needs the
+    # live tap: each camera's tapped frames (detect clock) are matched against
+    # the same minutes' recording keyframes, and the median of the camera's
+    # recent measurements replaces the hand-entered offset -- Frigate's
+    # `annotation_offset` and the Settings-page override -- everywhere events
+    # and tapped frames are placed. Off: hand-entered values only, as before.
+    clock_auto: bool = True
+    # How often each camera is measured. A measurement needs motion in the
+    # scene, so quiet hours simply produce none.
+    clock_auto_interval_s: float = 3600.0
+    # Also write the automatic value into Frigate's config.yml
+    # (`detect.annotation_offset`, via Frigate's config API, plus a git commit
+    # when the config is in a repo) so Frigate's own UI matches, when it moves
+    # by at least `clock_auto_write_min_ms`. Frigate applies it at its next
+    # restart; Marcellus never restarts Frigate for this.
+    clock_auto_write_frigate: bool = False
+    clock_auto_write_min_ms: int = 150
 
     @field_validator("format")
     @classmethod
