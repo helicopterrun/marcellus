@@ -35,8 +35,10 @@ from typing import Any
 from PIL import Image
 
 from marcellus import db
+from marcellus.analysis import clock_offset
 from marcellus.config import ScrubSection, Settings
 from marcellus.scrub import ffmpeg_io, grid, tiling
+from marcellus.scrub.live_tap import LiveTap
 from marcellus.scrub.mapping import map_recording_path
 from marcellus.scrub.stats import CycleStats
 
@@ -138,8 +140,9 @@ class SourceProfile:
     cache_sizing_logged: bool
     hw_failures: dict[str, int]
     hwaccel_disabled: set[str]
+    live_tap: LiveTap | None
 
-    def __init__(self) -> None:
+    def __init__(self, live_tap: LiveTap | None = None) -> None:
         self.gop_s = {}
         self.aspect = {}
         self.backfill_cursor = 0
@@ -167,6 +170,9 @@ class SourceProfile:
         # other camera back to software decode within seconds of each start.
         self.hw_failures = {}
         self.hwaccel_disabled = set()
+        # Restream readers feeding the live edge (#219), owned by whoever
+        # created them (the generation loop); None = recordings only.
+        self.live_tap = live_tap
         # Reset by `generate_cycle`; lives here because every generation entry
         # point already takes the profile.
         self.stats = CycleStats()
@@ -1152,6 +1158,47 @@ async def _generate_tier(
     )
 
 
+async def _feed_live_derived(
+    live_derived: list[_TierWriter],
+    frames: list[grid.Frame],
+    drive_interval_s: float,
+    camera: str,
+    stats: CycleStats,
+) -> None:
+    """Hand the live edge's frames to every derived writer still in
+    `live_derived`, dropping a writer from the list on a DB failure."""
+    for dw in list(live_derived):
+        # Only frames on the derived grid *as the drive tier sees
+        # it* -- exactly the cells Pass 3's `_decimate_source`
+        # would pick. Without this a writer takes the first frame
+        # of the slot's half-interval window it is handed (decoded
+        # segments are ~10s long), which for an hourly tier is up
+        # to half an hour before the slot, and `_last_slot` then
+        # refuses the frame that sits on it.
+        ratio = round(dw.interval_s / drive_interval_s)
+        on_grid = [
+            f for f in frames
+            if round(f.timestamp / drive_interval_s) % ratio == 0
+        ]
+        if not on_grid:
+            continue
+        try:
+            accepted = await dw.feed(on_grid)
+        except Exception:
+            # Same connection as the drive tier: end the failed
+            # write's transaction or the next write fails too.
+            db.rollback_quietly(dw.conn)
+            db.log_db_failure(
+                logger,
+                "scrub: feeding derived %gs tier for %s from the live edge "
+                "failed; Pass 3 will carry on from what it stored",
+                dw.interval_s, camera, level=logging.WARNING,
+            )
+            live_derived.remove(dw)
+            continue
+        stats.derived_live_cells += accepted
+
+
 async def _generate_tiers(
     settings: Settings,
     camera: str,
@@ -1332,36 +1379,9 @@ async def _generate_tiers(
                     raise result
                 if result:
                     await writer.feed(result)
-                    for dw in list(live_derived):
-                        # Only frames on the derived grid *as the drive tier sees
-                        # it* -- exactly the cells Pass 3's `_decimate_source`
-                        # would pick. Without this a writer takes the first frame
-                        # of the slot's half-interval window it is handed (decoded
-                        # segments are ~10s long), which for an hourly tier is up
-                        # to half an hour before the slot, and `_last_slot` then
-                        # refuses the frame that sits on it.
-                        ratio = round(dw.interval_s / drive_interval_s)
-                        on_grid = [
-                            f for f in result
-                            if round(f.timestamp / drive_interval_s) % ratio == 0
-                        ]
-                        if not on_grid:
-                            continue
-                        try:
-                            accepted = await dw.feed(on_grid)
-                        except Exception:
-                            # Same connection as the drive tier: end the failed
-                            # write's transaction or the next write fails too.
-                            db.rollback_quietly(dw.conn)
-                            db.log_db_failure(
-                                logger,
-                                "scrub: feeding derived %gs tier for %s from the live edge "
-                                "failed; Pass 3 will carry on from what it stored",
-                                dw.interval_s, camera, level=logging.WARNING,
-                            )
-                            live_derived.remove(dw)
-                            continue
-                        profile.stats.derived_live_cells += accepted
+                    await _feed_live_derived(
+                        live_derived, result, drive_interval_s, camera, profile.stats
+                    )
                 if fed is not None and row["end_time"] <= window_end:
                     fed.ends[row["path"]] = row["end_time"]
 
@@ -1930,7 +1950,105 @@ async def generate_live_edge(
         fed=profile.fed_segments.setdefault((camera, interval_s), _FedSegments()),
         derived_writers=derived_writers,
     )
+    if profile.live_tap is not None:
+        tapped = await _feed_from_tap(
+            settings, camera, profile.live_tap,
+            interval_s=interval_s, window_start=window_start, window_end=window_end,
+            frigate_conn=frigate_conn, sidecar_conn=sidecar_conn, now=now, profile=profile,
+        )
+        result["new_frames"] += tapped
     return {"camera": camera, **result}
+
+
+async def _feed_from_tap(
+    settings: Settings,
+    camera: str,
+    tap: LiveTap,
+    *,
+    interval_s: float,
+    window_start: float,
+    window_end: float,
+    frigate_conn: sqlite3.Connection,
+    sidecar_conn: sqlite3.Connection,
+    now: float,
+    profile: SourceProfile,
+) -> int:
+    """Feed the restream frames buffered since last cycle to the recent tier
+    (and the caught-up derived tiers), after the recording-based pass above.
+
+    Running after that pass rather than instead of it is what makes the tap
+    safe to lose: while the tap is healthy the tier's `generated_through` sits
+    ahead of the newest recording, so the recording pass finds nothing to
+    decode and costs nothing; while it is down, the frontier stops moving and
+    the recording pass takes the edge back on its own. A span the tap missed
+    while the recording pass had already moved past it is a hole for backfill.
+
+    Starts the camera's reader on first use (lazily, because the cell size is
+    only known once the camera's recordings have been probed). Returns the
+    number of cells stored in the recent tier.
+    """
+    scrub = settings.scrub
+    cell_w, cell_h = await camera_cell_size(
+        settings, camera, frigate_conn=frigate_conn, profile=profile
+    )
+    if not tap.ensure(
+        camera, cell_w=cell_w, cell_h=cell_h,
+        hwaccel_args=hwaccel_input_args(scrub, profile, camera),
+    ):
+        return 0
+    # Arrival is the detect clock; cells live on the record clock. Same shift
+    # as events, so cells and event bars agree (see `live_tap`).
+    shift = clock_offset.event_clock_shift(settings, camera)
+    # Frames whose shifted time would land past the window wait for the next
+    # cycle rather than being dropped by the writer's window check.
+    ahead = max(0.0, shift.constant_s + shift.max_dev_s - scrub.live_tap_offset_s)
+    frames = tap.drain(camera, before_ts=window_end - ahead)
+    if not frames:
+        return 0
+    profile.stats.tap_frames += len(frames)
+    try:
+        through = db.latest_generated_through(sidecar_conn, camera, interval_s)
+        on_grid = grid.decimate_to_grid(
+            [
+                grid.Frame(
+                    timestamp=shift.shift(f.timestamp) - scrub.live_tap_offset_s, path=f.path
+                )
+                for f in frames
+            ],
+            interval_s,
+        )
+        writer = _TierWriter(
+            settings, camera,
+            interval_s=interval_s, window_start=window_start, window_end=window_end,
+            cell_w=cell_w, cell_h=cell_h, sidecar_conn=sidecar_conn,
+            stats=profile.stats, canvas_cache=profile.canvas_cache, use_canvas_cache=True,
+        )
+        writer.resume(through if through is not None else on_grid[0].timestamp)
+        live_derived: list[_TierWriter] = []
+        if scrub.derived_from_live_edge:
+            live_derived = await _open_derived_writers(
+                settings, camera, drive_interval_s=interval_s,
+                live_since=through if through is not None else on_grid[0].timestamp,
+                frigate_conn=frigate_conn, sidecar_conn=sidecar_conn, now=now, profile=profile,
+            )
+        accepted = await writer.feed(on_grid)
+        profile.stats.tap_cells += accepted
+        await writer.flush()
+        await _feed_live_derived(live_derived, on_grid, interval_s, camera, profile.stats)
+        for dw in live_derived:
+            try:
+                await dw.flush()
+            except Exception:
+                db.rollback_quietly(dw.conn)
+                db.log_db_failure(
+                    logger, "scrub: flushing derived %gs tier for %s failed",
+                    dw.interval_s, camera, level=logging.WARNING,
+                )
+        return accepted
+    finally:
+        # Accepted frames are hard-linked into the cell store by now; the
+        # scratch copies go either way.
+        tap.release(frames)
 
 
 async def generate_backfill(
@@ -2593,6 +2711,7 @@ async def generate_cycle(
     sem = asyncio.Semaphore(scrub.ffmpeg_concurrency)
     profile = profile if profile is not None else SourceProfile()
     profile.stats = stats = CycleStats()
+    tap_cpu0 = profile.live_tap.cpu_seconds() if profile.live_tap is not None else 0.0
 
     conn = db.open_joined(
         settings.frigate.db_path, settings.sidecar.db_path,
@@ -2934,6 +3053,8 @@ async def generate_cycle(
         tiers = " ".join(
             f"{grid.fmt_time(r['interval_s'])}s={r['hours'] or 0:.1f}h" for r in tier_rows
         )
+        if profile.live_tap is not None:
+            stats.tap_cpu_s = profile.live_tap.cpu_seconds() - tap_cpu0
         logger.info(
             "scrub: cycle %.0fs, %d cameras (%d backfilled), %d segments, %d frames; "
             "coverage %s; worst live-edge lag %.0fs; %s; %s",

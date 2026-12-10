@@ -89,6 +89,14 @@
         {{ (status.scrub.last_cycle_s_ago ~ 's ago') if status.scrub.last_cycle_s_ago is not none else '—' }}
       </div>
     </div>
+    {% if status.scrub.live_tap is defined %}
+    <div class="stat-card" title="{% for cam, why in status.scrub.live_tap.not_running.items() %}{{ cam }} — {{ why }}&#10;{% endfor %}">
+      <div class="stat-label">Live tap</div>
+      <div class="stat-value cell-class {{ 'ok' if status.scrub.live_tap.running == status.scrub.live_tap.total else 'noise' }}" data-k="live-tap">
+        {{ status.scrub.live_tap.running }}/{{ status.scrub.live_tap.total }} reading
+      </div>
+    </div>
+    {% endif %}
     <div class="stat-card">
       <div class="stat-label">Scrub sheets</div>
       <div class="stat-value" data-k="sheets">{{ status.scrub.sheet_count | default('—') }}</div>

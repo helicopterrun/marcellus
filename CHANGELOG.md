@@ -9,6 +9,18 @@ may change behaviour). Numbers are pull requests.
 
 ### Added
 
+- **Scrub live tap (#219).** `scrub.live_tap` (off by default) feeds the
+  recent tier's live edge from one long-running ffmpeg per camera on the
+  go2rtc restream (`<camera>-sub` when it exists and has the camera's
+  shape, else the main stream), keyframes only, instead of decoding every
+  new recording segment of the main stream: ~0.01-0.02 core per camera
+  against ~0.04. The restream is the one Frigate's detect role reads, so
+  frames are placed with the same detect->record clock shift as events
+  (annotation offset plus segment-clock correction); the new
+  `fsc scrub tap-calibrate` reports any residual. Recordings stay the backstop: while a reader
+  is down the recording pass resumes on its own, and any span the tap
+  missed is backfilled. Status page gains a **Live tap** card; the cycle
+  log gains `tap_frames`, `tap_cells` and `tap_cpu_s`.
 - **Reel events carry Frigate's box.** `/v1/reel` events (and so
   `/v1/timeline` lanes) gain `box`: Frigate's `data.box`, `[x, y, w, h]`
   normalised 0..1, as stored; `null` when Frigate recorded none. Feeds the

@@ -56,6 +56,12 @@ class CycleStats:
     # Cells accepted by derived-tier writers fed from the live edge (Pass 1)
     # rather than built by Pass 3 decimation.
     derived_live_cells: int = 0
+    # Live tap (#219): frames drained from the restream readers this cycle,
+    # how many the recent tier accepted, and the readers' ffmpeg CPU over the
+    # cycle (they are long-running children, so never in `child_cpu_s`).
+    tap_frames: int = 0
+    tap_cells: int = 0
+    tap_cpu_s: float = 0.0
     # CPU (user+sys) baselines taken at cycle start. Wall time above is not CPU
     # time, and CPU-hours are what the box shares with Frigate. Children are
     # reaped subprocesses -- the generator's ffmpeg/ffprobe, plus anything else
@@ -98,5 +104,7 @@ class CycleStats:
             f"pil_sheet_encodes={self.pil_sheet_encodes} pil_cell_encodes={self.pil_cell_encodes} "
             f"db_commits={self.db_commits} db_commit_s={self.db_commit_s:.2f} "
             f"derived_live_cells={self.derived_live_cells} "
+            f"tap_frames={self.tap_frames} tap_cells={self.tap_cells} "
+            f"tap_cpu_s={self.tap_cpu_s:.2f} "
             f"child_cpu_s={self.child_cpu_s:.2f} self_cpu_s={self.self_cpu_s:.2f}"
         )
