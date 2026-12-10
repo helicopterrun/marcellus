@@ -70,6 +70,11 @@ def _camera_failed(
 # rely on cell-assignment's own drift check to catch anything that slips.
 _GOP_TOLERANCE = 1.3
 
+#: Slack on top of one tick within which the live tap counts as holding a
+#: camera's live edge (frames wait up to a tick to be fed, plus one keyframe
+#: held back by the burst filter and the detect->record shift).
+_TAP_TRUST_S = 10.0
+
 #: How far behind the live edge's resume point remembered segments are kept.
 _FED_RETAIN_S = 300.0
 
@@ -1924,6 +1929,26 @@ async def generate_live_edge(
     # been. Callers now retire once, after the aged tier has had its own
     # chance to run this cycle (`generate_camera`, `generate_cycle` Pass 3).
 
+    # Live tap first (#219). While it keeps the tier within a tick of now, the
+    # recording pass below is skipped outright: a freshly written segment is
+    # often newer than the tap's last batch (frames are fed once per tick), so
+    # letting recordings go first meant decoding them every tick anyway and
+    # throwing away the tap frames behind them -- measured, 31 of 164 tapped
+    # frames kept and ~28 segment decodes per cycle. When the tap stalls the
+    # tier ages past `_TAP_TRUST_S` and the recording pass takes over again;
+    # a span the tap missed is a hole for backfill.
+    tapped = 0
+    if profile.live_tap is not None:
+        tapped = await _feed_from_tap(
+            settings, camera, profile.live_tap,
+            interval_s=interval_s, window_start=window_start, window_end=window_end,
+            frigate_conn=frigate_conn, sidecar_conn=sidecar_conn, now=now, profile=profile,
+        )
+        through = db.latest_generated_through(sidecar_conn, camera, interval_s)
+        if through is not None and through >= now - (scrub.live_edge_interval_s + _TAP_TRUST_S):
+            profile.stats.tap_covered += 1
+            return {"camera": camera, "segments": 0, "new_frames": tapped}
+
     # Resume from where the recent tier actually reaches, but
     #    never crawl up from further back than `live_edge_lookback_s` -- a
     #    stale cache jumps to the edge and lets backfill close the gap behind
@@ -1950,13 +1975,7 @@ async def generate_live_edge(
         fed=profile.fed_segments.setdefault((camera, interval_s), _FedSegments()),
         derived_writers=derived_writers,
     )
-    if profile.live_tap is not None:
-        tapped = await _feed_from_tap(
-            settings, camera, profile.live_tap,
-            interval_s=interval_s, window_start=window_start, window_end=window_end,
-            frigate_conn=frigate_conn, sidecar_conn=sidecar_conn, now=now, profile=profile,
-        )
-        result["new_frames"] += tapped
+    result["new_frames"] += tapped
     return {"camera": camera, **result}
 
 

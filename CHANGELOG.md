@@ -20,7 +20,10 @@ may change behaviour). Numbers are pull requests.
   `fsc scrub tap-calibrate` reports any residual. Recordings stay the backstop: while a reader
   is down the recording pass resumes on its own, and any span the tap
   missed is backfilled. Status page gains a **Live tap** card; the cycle
-  log gains `tap_frames`, `tap_cells` and `tap_cpu_s`.
+  log gains `tap_frames`, `tap_cells`, `tap_cpu_s` and `tap_covered`.
+  While a camera's tap keeps its tier within a tick of now, the recording
+  pass is skipped for it (letting recordings go first decoded them every
+  tick anyway and discarded most tapped frames).
 - **Reel events carry Frigate's box.** `/v1/reel` events (and so
   `/v1/timeline` lanes) gain `box`: Frigate's `data.box`, `[x, y, w, h]`
   normalised 0..1, as stored; `null` when Frigate recorded none. Feeds the
