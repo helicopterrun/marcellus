@@ -84,6 +84,23 @@ def _scrub_status(settings: Any, now: float, last_cycle: float | None) -> dict[s
     return scrub
 
 
+def _live_tap_status(readers: dict[str, dict[str, Any]]) -> dict[str, Any]:
+    """Restream readers feeding the scrub live edge (#219): how many are
+    delivering frames, and which aren't (with why)."""
+    running = sorted(c for c, r in readers.items() if r["state"] == "running")
+    other = {
+        c: (r["state"] + (f": {r['last_error']}" if r["last_error"] else ""))
+        for c, r in sorted(readers.items()) if r["state"] != "running"
+    }
+    return {
+        "running": len(running),
+        "total": len(readers),
+        "not_running": other,
+        "cpu_s": round(sum(r["cpu_s"] for r in readers.values()), 1),
+        "cameras": readers,
+    }
+
+
 def _dir_size_capped(root: object, max_files: int = 50_000) -> tuple[int | None, bool]:
     """(total bytes under `root`, capped?). Stops counting past `max_files`
     so a pathological cache can't stall the status page — the partial total
@@ -345,6 +362,9 @@ async def _gather_status(request: Request) -> dict[str, Any]:
     scrub = await asyncio.to_thread(
         _scrub_status, settings, now, getattr(request.app.state, "scrub_last_cycle", None)
     )
+    tap = getattr(request.app.state, "scrub_live_tap", None)
+    if tap is not None:
+        scrub["live_tap"] = _live_tap_status(tap.status())
     push = await asyncio.to_thread(_push_status, request.app.state, settings)
     hardware = await asyncio.to_thread(_frigate_hardware, settings)
     hardware["host"] = await asyncio.to_thread(_host_stats, settings)

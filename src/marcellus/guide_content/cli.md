@@ -99,6 +99,13 @@ In Docker, run it inside the container, for example
 - `verify --camera --interval --repair` -- find sheets whose index entry
   claims more cells than they render; `--repair` republishes them at their
   true count.
+- `tap-calibrate --camera --stream --seconds --settle` -- check where the
+  live tap's frames land against the camera's recordings. Captures the
+  restream for `--seconds` (default 150), waits `--settle` (default 90) for
+  Frigate to write the recordings, then matches the frames; prints JSON with
+  `residual_s`, the error left after the camera's event clock offset (~0 when
+  that offset is right; see `scrub.live_tap_offset_s`). Needs motion in the
+  scene and numpy (the `annotation` or `enrich` extra).
 - `prune --camera --drop-interval` -- drop sheets/buckets past
   `scrub.retention_days`, oldest-first; `--drop-interval` unconditionally
   deletes every bucket/sheet at a given interval regardless of retention.

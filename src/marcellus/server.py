@@ -207,15 +207,37 @@ async def _scrub_generation_loop(app: FastAPI) -> None:
     reachable only from the CLI, so an unattended deployment kept every sheet
     it ever generated.
     """
-    from marcellus.scrub.generator import SourceProfile, generate_cycle, prune
+    from marcellus.scrub.generator import SourceProfile
 
     settings: Settings = app.state.settings
     # `generate_interval_s` remains the ceiling, so a deployment that has
     # deliberately slowed generation down keeps that setting meaningful.
     tick = min(settings.scrub.generate_interval_s, settings.scrub.live_edge_interval_s)
     next_prune = time.time() + settings.scrub.prune_interval_s
+    # The live tap's readers (#219) live as long as this loop does.
+    live_tap = None
+    if settings.scrub.live_tap:
+        from marcellus.scrub.generator import _work_root
+        from marcellus.scrub.live_tap import LiveTap
+
+        live_tap = LiveTap(settings.scrub, _work_root(settings.scrub.cache_dir))
+        app.state.scrub_live_tap = live_tap
     # Measured GOP and aspect per camera, kept for the process lifetime.
-    profile = SourceProfile()
+    profile = SourceProfile(live_tap=live_tap)
+    try:
+        await _scrub_generation_ticks(app, settings, tick, next_prune, profile)
+    finally:
+        if live_tap is not None:
+            app.state.scrub_live_tap = None
+            await asyncio.to_thread(live_tap.close)
+
+
+async def _scrub_generation_ticks(
+    app: FastAPI, settings: Settings, tick: float, next_prune: float, profile: Any
+) -> None:
+    """The body of `_scrub_generation_loop`, one tick per iteration."""
+    from marcellus.scrub.generator import generate_cycle, prune
+
     last_low_space_warn = 0.0
     app.state.scrub_low_disk = False
     while True:

@@ -1072,6 +1072,77 @@ def scrub_verify(
     typer.echo(json.dumps(result, default=str))
 
 
+@scrub_app.command("tap-calibrate")
+def scrub_tap_calibrate(
+    camera: str = typer.Option(..., "--camera"),
+    stream: str | None = typer.Option(
+        None, "--stream", help="Restream name (default: the tap's first choice for the camera)."
+    ),
+    seconds: float = typer.Option(150.0, "--seconds", help="How long to capture."),
+    settle: float = typer.Option(
+        90.0, "--settle", help="Wait before reading recordings, so Frigate has written them."
+    ),
+) -> None:
+    """Check where the live tap's frames land against the recordings.
+
+    Captures the restream the way the live tap does, then matches its frames
+    against the same window's recording keyframes. `residual_s` is how far
+    the matched recording frame sits from where the generator would put the
+    frame (arrival + the camera's detect->record clock shift); ~0 means the
+    camera's clock offset is right, and a fleet-wide bias belongs in
+    `scrub.live_tap_offset_s`. Needs numpy (the annotation or enrich extras)
+    and motion in the scene. Read-only; one extra ffmpeg for a few minutes.
+    """
+    from pathlib import Path
+
+    from marcellus import db
+    from marcellus.analysis import clock_offset
+    from marcellus.scrub.generator import SourceProfile, hwaccel_input_args
+    from marcellus.scrub.live_tap import NoTapFrames, calibrate, stream_candidates
+    from marcellus.scrub.mapping import map_recording_path
+
+    s = load_settings()
+    names = [stream] if stream else stream_candidates(s.scrub, camera)
+    if not names:
+        typer.echo(f"live tap is off for {camera} (scrub.live_tap_streams)", err=True)
+        raise typer.Exit(2)
+
+    def _recordings(t0: float, t1: float) -> list[tuple[Path, float]]:
+        conn = db.open_frigate_ro(s.frigate.db_path)
+        try:
+            rows = conn.execute(
+                "SELECT path, start_time FROM recordings WHERE camera = ? AND end_time > ? "
+                "AND start_time < ? ORDER BY start_time",
+                (camera, t0, t1),
+            ).fetchall()
+        finally:
+            conn.close()
+        return [
+            (map_recording_path(r["path"], s.frigate.media_path, s.frigate.recordings_path),
+             float(r["start_time"]))
+            for r in rows
+        ]
+
+    shift = clock_offset.event_clock_shift(s, camera)
+    for i, name in enumerate(names):
+        try:
+            result = calibrate(
+                s.scrub, camera=camera, stream=name, recordings=_recordings,
+                predict=lambda t: shift.shift(t) - s.scrub.live_tap_offset_s,
+                seconds=seconds, settle_s=settle,
+                hwaccel_args=hwaccel_input_args(s.scrub, SourceProfile(), camera),
+                log=lambda m: typer.echo(m, err=True),
+            )
+        except NoTapFrames as exc:
+            # The tap's own fallback: a missing `-sub` restream yields nothing.
+            typer.echo(str(exc), err=True)
+            if i == len(names) - 1:
+                raise typer.Exit(1) from exc
+            continue
+        typer.echo(json.dumps(result))
+        return
+
+
 @scrub_app.command("prune")
 def scrub_prune(
     camera: str | None = typer.Option(None, "--camera"),

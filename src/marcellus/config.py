@@ -866,6 +866,27 @@ class ScrubSection(BaseModel):
     # request for that window is complete. 0 (or less) waits unbounded, as
     # before. Not applied to `/v1/motion`, whose whole answer is motion.
     reel_motion_deadline_s: float = 0.9
+    # Live tap (#219): feed the recent tier's live edge from one long-running
+    # ffmpeg per camera on the go2rtc restream (the camera's `-sub` stream when
+    # it has one), keyframes only, instead of decoding every new recording
+    # segment of the main stream. Measured ~0.015-0.02 core per camera against
+    # ~0.04. Recordings still cover whatever the tap misses (backfill), so off
+    # or broken only costs CPU, never coverage. Off by default.
+    live_tap: bool = False
+    # `{stream}` is replaced with the restream name (`{camera}` also works).
+    live_tap_url: str = "rtsp://127.0.0.1:8554/{stream}"
+    # camera -> restream name, overriding the `<camera>-sub`-then-`<camera>`
+    # default; an empty string turns the tap off for that camera.
+    live_tap_streams: dict[str, str] = Field(default_factory=dict)
+    # The tap reads the same restream as Frigate's detect role, so a frame's
+    # arrival is on the detect clock and goes through the same detect->record
+    # shift as events (`analysis.clock_offset`: the camera's annotation offset
+    # plus the segment-clock correction). This is only a residual on top of
+    # that, subtracted from arrival time; `marcellus scrub tap-calibrate`
+    # measures it.
+    live_tap_offset_s: float = 0.0
+    # A reader that delivers no frame for this long is killed and restarted.
+    live_tap_stall_s: float = 20.0
 
     @field_validator("format")
     @classmethod
@@ -886,6 +907,13 @@ class ScrubSection(BaseModel):
         loop's tick (`min` of the two), so a zero there defeats the check on
         `live_edge_interval_s` entirely.
         """
+        if v <= 0:
+            raise ValueError(f"must be > 0, got {v!r}")
+        return v
+
+    @field_validator("live_tap_stall_s")
+    @classmethod
+    def _stall_positive(cls, v: float) -> float:
         if v <= 0:
             raise ValueError(f"must be > 0, got {v!r}")
         return v
