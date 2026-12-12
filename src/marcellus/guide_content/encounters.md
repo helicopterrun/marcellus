@@ -304,6 +304,34 @@ read API that surfaces atoms directly instead of grouped by encounter.
 transition times, the `/v1/topology` and `/v1/cameras/{camera}/neighbours`
 read APIs, the multi-lane `GET /v1/timeline`, and suggested continuations.
 
+## Geometry (shadow mode)
+
+With a [site model](/guide/site-model) loaded, `geometry: shadow` asks, after
+the fact, whether the 3D model agrees with each link. Once a sighting has
+ended (30 seconds or more ago), Marcellus replays the tracked positions
+around it and compares them with the earlier sightings of the same
+encounter. It is record-only: nothing about linking, notifications or the
+pages' grouping changes, and without a site model nothing is recorded.
+
+The verdict shows under the member's reason on the encounter pages, and in
+the `geometry` field of each member in `GET /v1/encounters/{id}`:
+
+- **agrees**: the two were tracked as one fused object.
+- **two places at once**: both were placed at the same moment, clear of
+  each other, for at least a second.
+- **too far to walk**: the hand-off would need more than a person's or an
+  animal's top speed.
+- **plausible**: nothing rules the link out.
+- **no placements to judge**: one side had no usable positions.
+- **probably the same as encounter ...**: a sighting that started its own
+  encounter shared a fused object with another encounter that was open then,
+  a likely false split.
+
+`GET /v1/encounters/geometry/summary?days=N` (default 14, at most 30) returns
+counts by link reason and verdict, plus the latest contradictions and missed
+links. The same table appears at the top of [Encounters](/encounters) while
+`geometry` is on.
+
 ## Configuration
 
 Every knob lives under `encounters:` in `sidecar.yml`. "Live" knobs can be
@@ -329,6 +357,7 @@ cycle, with no restart; the others need a restart.
 | `latitude` | unset | no | Property latitude (-90 to 90), used with `longitude` to decide when it is night. Unset: night is 22:00-06:00 server time. |
 | `longitude` | unset | no | Property longitude (-180 to 180); see `latitude`. |
 | `visit_class` | `{}` | no | Labelling of person visits by distance to a boundary line; see the Visit class section above. |
+| `geometry` | `off` | no | `off` or `shadow`. In shadow mode, memberships that ended at least 30 s ago are judged against the site model and the verdict is recorded; links, push and everything else stay unchanged. Needs a loaded site pack. See Geometry below. |
 | `retention_days` | `30` | no | Age at which the hourly prune drops sealed encounters; unsealed ones are never pruned. |
 | `transitions_enabled` | `false` | no | Whether the learner writes per-camera-pair transition times into `camera_transitions`. |
 | `transition_min_samples` | `8` | yes | Samples an edge needs before its own percentiles are trusted (`learned`) rather than defaulted. |

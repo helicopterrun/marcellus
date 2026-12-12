@@ -18,12 +18,16 @@ from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
 from marcellus import db, zones
-from marcellus.encounters import notability, store, title, visits
+from marcellus.encounters import geometry, notability, store, title, visits
 from marcellus.encounters.adjacency import Adjacency, build_adjacency
 from marcellus.encounters.notability import Stamper
 from marcellus.errors import error_detail
 from marcellus.faces import people
-from marcellus.models.wire import EncounterPeopleResponse, EncountersPeopleResponse
+from marcellus.models.wire import (
+    EncounterPeopleResponse,
+    EncountersPeopleResponse,
+    GeometrySummaryResponse,
+)
 from marcellus.push import policy_settings
 from marcellus.routes._deps import settings_of as _settings
 from marcellus.routes._deps import templates_of as _templates
@@ -189,6 +193,16 @@ def _found_people(
 
 
 def _member(row: dict[str, Any]) -> dict[str, Any]:
+    out = _member_base(row)
+    g = row.get("geometry_row")
+    if g is not None:
+        out["geometry"] = {
+            "verdict": g["verdict"], "phrase": geometry.phrase(g["verdict"], g["detail"]),
+        }
+    return out
+
+
+def _member_base(row: dict[str, Any]) -> dict[str, Any]:
     return {
         "atom_id": row["atom_id"],
         "camera": row["camera"],
@@ -206,6 +220,26 @@ def _member(row: dict[str, Any]) -> dict[str, Any]:
         "direction": row.get("direction", ""),
         "heading_deg": row.get("heading_deg"),
         "dir_source": row.get("dir_source", ""),
+    }
+
+
+def _geometry_summary(conn: Any, mode: str, days: int) -> dict[str, Any]:
+    """Shadow-mode review data: counts by (link_reason, verdict) and the latest
+    contradictions / missed links, over the last `days` days."""
+    now = time.time()
+    since = now - days * 86400.0
+    flags = [
+        {
+            "atom_id": g["atom_id"], "encounter_id": g["encounter_id"],
+            "link_reason": g["link_reason"], "verdict": g["verdict"],
+            "phrase": geometry.phrase(g["verdict"], g["detail"]),
+            "evaluated_at": g["evaluated_at"], "detail": g["detail"],
+        }
+        for g in store.recent_geometry_flags(conn, since, 50)
+    ]
+    return {
+        "t": now, "mode": mode, "days": days,
+        "counts": store.geometry_summary(conn, since), "flags": flags,
     }
 
 
@@ -257,6 +291,8 @@ async def encounters_page(
         rows = store.list_recent(conn, since=window_since, limit=limit + 1, camera=camera)
         total = store.count_recent(conn, since=window_since, camera=camera)
         by_encounter = store.members_for(conn, [r["id"] for r in rows[:limit]])
+        for _members in by_encounter.values():
+            store.attach_geometry(conn, _members)
         kept = {r["id"]: by_encounter[r["id"]] for r in rows[:limit]}
         found = _found_people(conn, kept) if with_people else {}
         return (
@@ -266,6 +302,14 @@ async def encounters_page(
         )
 
     loaded, total, extra = await db.with_sidecar(settings.sidecar.db_path, _load)
+    geo_mode = settings.encounters.geometry
+    geo_summary = (
+        await db.with_sidecar(
+            settings.sidecar.db_path, lambda conn: _geometry_summary(conn, geo_mode, 14)
+        )
+        if geo_mode != "off"
+        else None
+    )
     encounters = [
         dict(_summary(row, member_rows, who), members=[_member(m) for m in member_rows])
         for row, member_rows, who in loaded
@@ -294,6 +338,7 @@ async def encounters_page(
             "adjacency": _adjacency_for(request).to_json(),
             "msg": msg,
             "external_sightings": external_sightings,
+            "geometry": geo_summary,
         },
     )
 
@@ -333,6 +378,7 @@ async def encounter_detail_page(encounter_id: str, request: Request, msg: str | 
         if row is None:
             return None, [], {}, []
         member_rows = store.members(conn, encounter_id)
+        store.attach_geometry(conn, member_rows)
         decisions = {m["atom_id"]: store.decisions_for(conn, m["atom_id"]) for m in member_rows}
         found = (
             _found_people(conn, {encounter_id: member_rows}) if settings.face_enrich.enabled else {}
@@ -363,6 +409,19 @@ async def encounter_detail_page(encounter_id: str, request: Request, msg: str | 
 @v1_router.get("/encounters/adjacency")
 async def encounters_adjacency(request: Request) -> dict[str, Any]:
     return _adjacency_for(request).to_json()
+
+
+@v1_router.get("/encounters/geometry/summary", response_model=GeometrySummaryResponse)
+async def encounters_geometry_summary(
+    request: Request, days: int = Query(14, ge=1, le=30),
+) -> dict[str, Any]:
+    """Shadow-mode review: counts by (link_reason, verdict) plus the latest
+    `contradict_*` and `missed_link` items (up to 50) over the last `days`."""
+    settings = _settings(request)
+    mode = settings.encounters.geometry
+    return await db.with_sidecar(
+        settings.sidecar.db_path, lambda conn: _geometry_summary(conn, mode, days)
+    )
 
 
 @v1_router.get("/encounters", response_model=EncountersPeopleResponse)
@@ -450,6 +509,7 @@ async def encounter_detail(encounter_id: str, request: Request, tz: str = "UTC")
         if row is None:
             return None, [], []
         member_rows = store.members(conn, encounter_id)
+        store.attach_geometry(conn, member_rows)
         found = (
             people.people_for_events(conn, zone, {encounter_id: member_rows})
             if settings.face_enrich.enabled
@@ -482,6 +542,7 @@ async def _load_encounter_json(settings: Any, encounter_id: str) -> dict[str, An
         if row is None:
             return None, [], []
         member_rows = store.members(conn, encounter_id)
+        store.attach_geometry(conn, member_rows)
         found = (
             _found_people(conn, {encounter_id: member_rows}) if settings.face_enrich.enabled else {}
         )

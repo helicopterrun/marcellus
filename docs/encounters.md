@@ -62,6 +62,7 @@ encounters:
   overlap_concurrent_max_s: 1.0  # gap <= this (or any overlap in time) = seen together
   overlap_min_fraction: 0.65     # learned overlap when concurrent/total >= this
   retention_days: 30             # sealed encounters older than this are pruned hourly
+  geometry: off                  # off | shadow: record site-model verdicts per membership (record-only)
 ```
 All fields must be mentioned in the guide topic (see test_guide.py rules).
 
@@ -607,3 +608,34 @@ neighbours` entry gains `overlap`, `overlap_source`. At read time config
 wins (`not_overlap`, then `overlap`), else the stored row, else
 False/'default' with zero stats -- a config edit applies before the next
 hourly learn.
+
+## Geometry (shadow mode)
+
+`encounters.geometry: shadow` (default `off`) judges each membership once its
+atom has ended (>= 30 s ago, within the last 24 h) against a replay of the
+site model. Record-only.
+
+- `push/site_replay.py`: `replay(after, before, capture_paths)` returns the
+  fused objects, the placed tracks and the track -> object mapping; the
+  `/v1/site/objects` route is a thin wrapper.
+- `encounters/geometry.py`: pure `judge(member, earlier_members,
+  other_open_encounter_members, replay)` -> `Verdict(verdict, detail)`. Verdicts:
+  `agree`, `contradict_concurrent` (>= 1 s placed at once, never inside the
+  fusion gate), `contradict_speed` (> 15 ft/s people, > 25 ft/s animals;
+  other families `no_data`), `plausible`, `no_data`, and for founders
+  (`link_reason == "new"`) `missed_link` / `none`. Several track pairs: the
+  best verdict wins (agree > plausible > contradict_* > no_data).
+  `detail.first_evidence_s` is found by re-judging on prefixes of the atom's
+  own data at 1 s steps (cap 300 s); objects come from the one full replay,
+  and agree/missed_link also need 1 s inside the gate, so it is an estimate.
+- `encounters/geometry_eval.py` + `EncounterService.evaluate_geometry`: after
+  each reconcile (`_encounters_loop`, in a thread) up to 20 pending members,
+  one replay each over [max(earliest compared member, start - 600 s), end]
+  (<= 1 h). Errors are logged per member; a failing atom is skipped for 10 min.
+- Table `encounter_geometry(atom_id PK, encounter_id, link_reason, verdict,
+  detail_json, evaluated_at)`; a row counts only while `encounter_id` matches
+  the member row, so a pin or split re-queues the atom. Pruned with the
+  encounters.
+- Surfaces: member `geometry {verdict, phrase}` (additive, `/v1` and pages),
+  `GET /v1/encounters/geometry/summary?days=N`, and a summary table on
+  `/encounters`.

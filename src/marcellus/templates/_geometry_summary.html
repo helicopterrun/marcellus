@@ -1,0 +1,27 @@
+{% if geometry %}
+<details class="capture-visit enc-geometry" id="geometry-summary">
+  <summary><b>Geometry (shadow mode)</b>
+    <span class="mode">last {{ geometry.days }} days &middot; record-only, links are unchanged</span></summary>
+  {% if not geometry.counts %}
+  <p class="empty">No geometry verdicts recorded yet.</p>
+  {% else %}
+  <table class="enc-member-table">
+    <thead><tr><th>Link reason</th><th>Verdict</th><th>Count</th></tr></thead>
+    <tbody>
+    {% for c in geometry.counts %}
+      <tr><td>{{ c.link_reason }}</td><td>{{ c.verdict }}</td><td>{{ c.n }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+  {% if geometry.flags %}
+  <p class="mode">Latest contradictions and missed links</p>
+  <ul>
+    {% for f in geometry.flags %}
+    <li><a href="/encounters/{{ f.encounter_id }}">{{ f.encounter_id[:8] }}</a>
+      &middot; {{ f.link_reason }} &middot; {{ f.phrase }}</li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+</details>
+{% endif %}

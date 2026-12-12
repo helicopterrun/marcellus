@@ -608,6 +608,9 @@ async def _encounters_loop(app: FastAPI) -> None:
             raise
         except Exception:
             logger.exception("encounters: reconcile cycle failed")
+        if settings.encounters.geometry == "shadow":
+            # Record-only shadow step; evaluate_geometry logs and swallows its own errors.
+            await asyncio.to_thread(service.evaluate_geometry)
 
 
 async def _encounters_worker_loop(app: FastAPI) -> None:

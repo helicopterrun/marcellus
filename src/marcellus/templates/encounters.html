@@ -25,6 +25,7 @@
   {% endif %}
 
   {% include "_external_sightings.html" %}
+  {% include "_geometry_summary.html" %}
 
   {% if not encounters %}
     <p class="empty">No encounters in this window yet.</p>
@@ -56,7 +57,7 @@
             <td><time data-ts="{{ m.start }}" data-fmt="when">{{ fmt_ts(m.start) }}</time>{% if m.end %} &ndash; {{ fmt_duration(m.start, m.end) }}{% endif %}</td>
             <td>{{ m.labels|join(', ') }}</td>
             <td>{{ m.zones|join(', ') }}</td>
-            <td>{{ m.link_reason }}</td>
+            <td>{{ m.link_reason }}{% if m.geometry %}<div class="mode">{{ m.geometry.phrase }}</div>{% endif %}</td>
             <td>{{ '%.2f'|format(m.confidence) }}</td>
           </tr>
         {% endfor %}
