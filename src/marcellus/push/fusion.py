@@ -23,7 +23,7 @@ import math
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
-from marcellus.push import ground
+from marcellus.push import ground, site_pack
 
 if TYPE_CHECKING:
     from marcellus.push.situations import TrackStore
@@ -66,7 +66,11 @@ def project_polygon(
     edge is smooth. None when fewer than 3 points survive.
     """
     facts = ground.camera_ground(camera)
-    if facts is None or len(coords) < 3:
+    if len(coords) < 3:
+        return None
+    if facts is None and not ground.packed(
+        camera, scale_ft=scale_ft, aspect_h_over_w=aspect_h_over_w,
+    ):
         return None
 
     def to_map(pt: tuple[float, float]) -> tuple[float, float] | None:
@@ -121,6 +125,10 @@ class TrackPos:
     forward_ft: float
     stationary: bool
     age_s: float
+    #: "site_pack" when the site pack placed it (forward_ft is then the
+    #: horizontal range), else "flat".
+    placed_by: str = "flat"
+    z_ft: float | None = None
 
 
 @dataclass
@@ -151,31 +159,38 @@ def track_world_positions(
     aspect = ground.map_aspect(settings)
     out: list[TrackPos] = []
     for (camera, track_id), state in tracks.items():
-        layout = layout_table.get(camera)
-        if not layout or not state.path_data:
+        layout = layout_table.get(camera) or {}
+        if not state.path_data:
             continue
         pt = state.path_data[-1]
         if len(pt) < 3 or pt[2] <= 0 or now - pt[2] > window_s:
             continue
-        facts = ground.camera_ground(camera)
-        if facts is None:
-            continue
-        g = ground.project(pt[0], pt[1], facts)
-        wp = ground.world_position(
+        wp = ground.world_placement(
             pt[0], pt[1], camera=camera, layout_entry=layout,
-            scale_ft=scale_ft, aspect_h_over_w=aspect,
+            scale_ft=scale_ft, aspect_h_over_w=aspect, layout_table=layout_table,
         )
-        if g is None or wp is None:
+        if wp is None:
             continue
         out.append(TrackPos(
             camera=camera, track_id=track_id, label=state.label,
-            x=wp[0], y=wp[1], forward_ft=g[0],
+            x=wp.x, y=wp.y, forward_ft=wp.forward_ft,
             stationary=state.stationary, age_s=max(0.0, now - pt[2]),
+            placed_by=wp.placed_by, z_ft=wp.z_ft,
         ))
     return out
 
 
+#: Site-pack gate: both placements from calibrated pack cameras.
+_PACK_GATE_FT = 5.0
+_PACK_GATE_FRAC = 0.05
+
+
 def merge_threshold_ft(a: TrackPos, b: TrackPos) -> float:
+    if (
+        a.placed_by == "site_pack" and b.placed_by == "site_pack"
+        and site_pack.is_calibrated(a.camera) and site_pack.is_calibrated(b.camera)
+    ):
+        return _PACK_GATE_FT + _PACK_GATE_FRAC * (a.forward_ft + b.forward_ft) / 2.0
     return max(_MIN_MERGE_FT, _MERGE_ERROR_FRAC * (a.forward_ft + b.forward_ft) / 2.0)
 
 
