@@ -129,6 +129,9 @@ class TrackPos:
     #: horizontal range), else "flat".
     placed_by: str = "flat"
     z_ft: float | None = None
+    #: Site-frame feet for pack placements. Distances between two packed
+    #: tracks use these, so they don't inherit the site->map fit's scale error.
+    site_ft: tuple[float, float] | None = None
 
 
 @dataclass
@@ -176,6 +179,12 @@ def track_world_positions(
             x=wp.x, y=wp.y, forward_ft=wp.forward_ft,
             stationary=state.stationary, age_s=max(0.0, now - pt[2]),
             placed_by=wp.placed_by, z_ft=wp.z_ft,
+            site_ft=(
+                (wp.placement.x_ft, wp.placement.y_ft)
+                if wp.placement is not None
+                and wp.placement.x_ft is not None and wp.placement.y_ft is not None
+                else None
+            ),
         ))
     return out
 
@@ -195,6 +204,8 @@ def merge_threshold_ft(a: TrackPos, b: TrackPos) -> float:
 
 
 def _dist_ft(a: TrackPos, b: TrackPos, scale_ft: float, aspect: float) -> float:
+    if a.site_ft is not None and b.site_ft is not None:
+        return math.hypot(a.site_ft[0] - b.site_ft[0], a.site_ft[1] - b.site_ft[1])
     return math.hypot((a.x - b.x) * scale_ft, (a.y - b.y) * scale_ft * aspect)
 
 

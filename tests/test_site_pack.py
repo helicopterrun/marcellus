@@ -356,6 +356,16 @@ def test_same_camera_and_unknown_label_rules_unchanged(pack_file: Path) -> None:
     assert len(fusion.cluster([a1, b], scale_ft=SCALE_FT, aspect_h_over_w=ASPECT)) == 1
 
 
+def test_packed_pair_distance_uses_site_feet_not_map(pack_file: Path) -> None:
+    # Map coords say 0 ft apart; site feet say 12 ft apart -> no merge, since a
+    # packed pair is measured in site feet (the map fit may be mis-scaled).
+    a, b = _tp("cam_a", "site_pack", 20.0), _tp("cam_b", "site_pack", 20.0)
+    a.site_ft, b.site_ft = (0.0, 0.0), (12.0, 0.0)
+    assert len(fusion.cluster([a, b], scale_ft=SCALE_FT, aspect_h_over_w=ASPECT)) == 2
+    b.site_ft = (3.0, 0.0)
+    assert len(fusion.cluster([a, b], scale_ft=SCALE_FT, aspect_h_over_w=ASPECT)) == 1
+
+
 class _State:
     def __init__(self, path_data: list[tuple[float, float, float]]) -> None:
         self.path_data = path_data
