@@ -257,8 +257,12 @@ async def map_track(
     site_pts = _decimate(site_pts)
 
     secure = active.get("secure_area")
+    k = (
+        ground.site_ft_per_map_ft(scale_ft=scale_ft, aspect_h_over_w=aspect)
+        if is_packed else 1.0
+    )
     distances = [
-        d for p in projected
+        d * k for p in projected
         if (d := ground.distance_to_secure_ft(
             p[0], p[1], secure, scale_ft=scale_ft, aspect_h_over_w=aspect,
         )) is not None

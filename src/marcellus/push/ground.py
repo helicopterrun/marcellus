@@ -269,6 +269,27 @@ def distance_to_secure_ft(
     return math.hypot(dx * scale_ft, dy * scale_ft * aspect_h_over_w)
 
 
+def site_ft_per_map_ft(
+    *, scale_ft: float | None, aspect_h_over_w: float = 1.0,
+    layout_table: dict[str, Any] | None = None,
+) -> float:
+    """Real feet per map foot for distances measured between pack-placed
+    points and things drawn on the map (secure area, camera dots).
+
+    The site->map fit absorbs any mismatch between the map's set scale and
+    the art the camera dots were placed on (a floorplan whose building
+    drawing is not to the survey's scale, say), so map-foot distances from
+    pack placements are off by the fit's scale. 1.0 when there is no fit."""
+    if not scale_ft or scale_ft <= 0:
+        return 1.0
+    if not aspect_h_over_w or aspect_h_over_w <= 0:
+        aspect_h_over_w = 1.0
+    fit, _ = site_pack.map_fit(_layout_table(layout_table), scale_ft, aspect_h_over_w)
+    if fit is None or abs(fit.a) <= 1e-9:
+        return 1.0
+    return 1.0 / abs(fit.a)
+
+
 def map_aspect(settings: dict[str, Any]) -> float:
     """The layout map's height/width ratio: the uploaded floorplan's pixel
     aspect when one is set, else 1.0 (the square default map)."""
