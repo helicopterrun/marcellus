@@ -597,6 +597,9 @@ class MapLiveMember(_Wire):
     y: float
     forward_ft: float
     age_s: float
+    #: Additive: "site_pack" | "flat", and the site pack's height (ft).
+    placed_by: str | None = None
+    z_ft: float | None = None
 
 
 class MapLiveObject(_Wire):
@@ -607,6 +610,9 @@ class MapLiveObject(_Wire):
     cameras: list[str]
     track_ids: list[str]
     members: list[MapLiveMember] | None = None
+    #: Additive; only emitted when the site pack placed the object.
+    placed_by: str | None = None
+    z_ft: float | None = None
 
 
 class MapLiveResponse(_Wire):
@@ -633,6 +639,10 @@ class MapTrackResponse(_Wire):
     aspect: float
     speed_ft_s: float | None
     distance_ft_range: list[float] | None
+    #: Additive: "site_pack" | "flat".
+    placed_by: str | None = None
+    #: Additive: [x_ft, y_ft, z_ft, t] per ok point of a site-packed camera.
+    points_site: list[list[float]] | None = None
 
 
 # --------------------------------------------------------------------------

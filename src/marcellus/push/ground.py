@@ -16,10 +16,11 @@ from __future__ import annotations
 
 import math
 import statistics
+from dataclasses import dataclass
 from typing import Any
 
 from marcellus.analysis import optics
-from marcellus.push import policy_settings
+from marcellus.push import policy_settings, site_pack
 
 #: Beyond this forward distance the depression angle is so shallow that a
 #: one-pixel error swings the estimate by tens of feet — refuse to guess.
@@ -134,6 +135,95 @@ def speed_label(ft_s: float | None) -> str | None:
     return None
 
 
+@dataclass(frozen=True)
+class WorldPoint:
+    """One image point placed on the layout map.
+
+    `x`/`y` are layout-map coordinates (as `world_position` returns).
+    `forward_ft` is the camera-forward distance for the flat model, or the
+    horizontal range for a site-pack placement. `placed_by` is "site_pack"
+    or "flat"; `z_ft` and `placement` are only set for the pack."""
+
+    x: float
+    y: float
+    forward_ft: float
+    placed_by: str
+    z_ft: float | None = None
+    placement: site_pack.Placement | None = None
+
+
+def _layout_table(layout_table: dict[str, Any] | None) -> dict[str, Any]:
+    if layout_table is not None:
+        return layout_table
+    return policy_settings.get_active().get("camera_layout") or {}
+
+
+def packed(
+    camera: str, *, scale_ft: float, aspect_h_over_w: float = 1.0,
+    layout_table: dict[str, Any] | None = None,
+) -> bool:
+    """True when `camera` is placed by the loaded site pack: it is in the
+    pack AND the pack has a usable site->map fit. Such a camera never falls
+    back to the flat model."""
+    if not scale_ft or scale_ft <= 0 or not site_pack.has_camera(camera):
+        return False
+    if not aspect_h_over_w or aspect_h_over_w <= 0:
+        aspect_h_over_w = 1.0
+    fit, _ = site_pack.map_fit(_layout_table(layout_table), scale_ft, aspect_h_over_w)
+    return fit is not None
+
+
+def world_placement(
+    x_norm: float, y_norm: float, *,
+    camera: str,
+    layout_entry: dict[str, float],
+    scale_ft: float,
+    aspect_h_over_w: float = 1.0,
+    layout_table: dict[str, Any] | None = None,
+) -> WorldPoint | None:
+    """Like `world_position` but with the provenance: map x/y plus whether
+    the site pack or the flat model placed it, and the pack's z/Placement.
+
+    A camera in the loaded pack is placed by the pack only: if the
+    placement is not ok the result is None (no flat fallback). Cameras not
+    in the pack (or when no usable pack/fit exists) use the flat model."""
+    if not scale_ft or scale_ft <= 0:
+        return None
+    if not aspect_h_over_w or aspect_h_over_w <= 0:
+        aspect_h_over_w = 1.0
+    table = _layout_table(layout_table)
+    if packed(camera, scale_ft=scale_ft, aspect_h_over_w=aspect_h_over_w, layout_table=table):
+        fit, _ = site_pack.map_fit(table, scale_ft, aspect_h_over_w)
+        pl = site_pack.place(camera, x_norm, y_norm)
+        if (
+            fit is None or pl is None or not pl.ok or pl.x_ft is None
+            or pl.y_ft is None or pl.range_ft is None
+        ):
+            return None
+        mx, my = fit.apply(pl.x_ft, pl.y_ft)
+        return WorldPoint(
+            x=mx / scale_ft, y=my / (scale_ft * aspect_h_over_w),
+            forward_ft=pl.range_ft, placed_by="site_pack", z_ft=pl.z_ft, placement=pl,
+        )
+    facts = camera_ground(camera)
+    azimuth = layout_entry.get("azimuth")
+    if facts is None or azimuth is None:
+        return None
+    g = project(x_norm, y_norm, facts)
+    if g is None:
+        return None
+    forward, lateral = g
+    rad = math.radians(azimuth)
+    # Map coords y-down, compass 0 = north = -y: view = (sin, -cos),
+    # camera-right = (cos, sin).
+    dx = (forward * math.sin(rad) + lateral * math.cos(rad)) / scale_ft
+    dy = (forward * -math.cos(rad) + lateral * math.sin(rad)) / (scale_ft * aspect_h_over_w)
+    return WorldPoint(
+        x=layout_entry.get("x", 0.0) + dx, y=layout_entry.get("y", 0.0) + dy,
+        forward_ft=forward, placed_by="flat",
+    )
+
+
 def world_position(
     x_norm: float, y_norm: float, *,
     camera: str,
@@ -146,23 +236,13 @@ def world_position(
     the map's real-world width (`map_scale_ft`). `aspect_h_over_w` is the
     map's height/width ratio (an uploaded floorplan is rarely square): the
     map's real height is `scale_ft * aspect`, so normalized y-feet convert
-    at that rate."""
-    facts = camera_ground(camera)
-    azimuth = layout_entry.get("azimuth")
-    if facts is None or azimuth is None or not scale_ft or scale_ft <= 0:
-        return None
-    if not aspect_h_over_w or aspect_h_over_w <= 0:
-        aspect_h_over_w = 1.0
-    g = project(x_norm, y_norm, facts)
-    if g is None:
-        return None
-    forward, lateral = g
-    rad = math.radians(azimuth)
-    # Map coords y-down, compass 0 = north = -y: view = (sin, -cos),
-    # camera-right = (cos, sin).
-    dx = (forward * math.sin(rad) + lateral * math.cos(rad)) / scale_ft
-    dy = (forward * -math.cos(rad) + lateral * math.sin(rad)) / (scale_ft * aspect_h_over_w)
-    return (layout_entry.get("x", 0.0) + dx, layout_entry.get("y", 0.0) + dy)
+    at that rate. A camera in the loaded site pack is placed by the pack
+    (None when that placement is not ok); see `world_placement`."""
+    wp = world_placement(
+        x_norm, y_norm, camera=camera, layout_entry=layout_entry,
+        scale_ft=scale_ft, aspect_h_over_w=aspect_h_over_w,
+    )
+    return None if wp is None else (wp.x, wp.y)
 
 
 def distance_to_secure_ft(

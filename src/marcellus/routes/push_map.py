@@ -136,16 +136,31 @@ async def map_live(request: Request, debug: int = Query(default=0)) -> dict[str,
                 "cameras": [m.camera for m in c.members],
                 "track_ids": [m.track_id for m in c.members],
             }
+            packed_zs = [
+                m.z_ft for m in c.members
+                if m.placed_by == "site_pack" and m.z_ft is not None
+            ]
+            if any(m.placed_by == "site_pack" for m in c.members):
+                entry["placed_by"] = (
+                    "site_pack" if all(m.placed_by == "site_pack" for m in c.members) else "flat"
+                )
+                if packed_zs:
+                    entry["z_ft"] = round(sum(packed_zs) / len(packed_zs), 2)
             if debug:
-                entry["members"] = [
-                    {
+                members: list[dict[str, Any]] = []
+                for m in c.members:
+                    mem: dict[str, Any] = {
                         "camera": m.camera, "track_id": m.track_id,
                         "x": round(m.x, 4), "y": round(m.y, 4),
                         "forward_ft": round(m.forward_ft, 1),
                         "age_s": round(m.age_s, 2),
                     }
-                    for m in c.members
-                ]
+                    if m.placed_by == "site_pack":
+                        mem["placed_by"] = m.placed_by
+                    if m.z_ft is not None:
+                        mem["z_ft"] = round(m.z_ft, 2)
+                    members.append(mem)
+                entry["members"] = members
             objects.append(entry)
     result: dict[str, Any] = {"t": now, "objects": objects}
     subscriber = getattr(request.app.state, "push_subscriber", None)
@@ -171,9 +186,17 @@ async def map_track(
     active = policy_settings.get_active()
     scale_ft = active.get("map_scale_ft")
     layout = (active.get("camera_layout") or {}).get(camera)
-    if (
-        not scale_ft or scale_ft <= 0 or not layout
-        or layout.get("azimuth") is None or ground.camera_ground(camera) is None
+    aspect = ground.map_aspect(active)
+    is_packed = bool(scale_ft) and ground.packed(
+        camera, scale_ft=float(scale_ft or 0.0), aspect_h_over_w=aspect,
+    )
+    if not scale_ft or scale_ft <= 0:
+        raise HTTPException(
+            status_code=404,
+            detail=error_detail("not_projectable", "camera not calibrated for map projection"),
+        )
+    if not is_packed and (
+        not layout or layout.get("azimuth") is None or ground.camera_ground(camera) is None
     ):
         raise HTTPException(
             status_code=404,
@@ -202,24 +225,36 @@ async def map_track(
             detail=error_detail("not_projectable", "camera not calibrated for map projection"),
         )
 
-    aspect = ground.map_aspect(active)
+    layout = layout or {}
     projected: list[list[float]] = []
+    site_pts: list[list[float]] = []
     for pt in path_data:
-        wp = ground.world_position(
+        wp = ground.world_placement(
             pt[0], pt[1], camera=camera, layout_entry=layout,
             scale_ft=scale_ft, aspect_h_over_w=aspect,
         )
         if wp is not None:
-            projected.append([round(wp[0], 4), round(wp[1], 4)])
+            projected.append([round(wp.x, 4), round(wp.y, 4)])
+            pl = wp.placement
+            if pl is not None and pl.x_ft is not None and pl.y_ft is not None:
+                site_pts.append([
+                    round(pl.x_ft, 2), round(pl.y_ft, 2), round(pl.z_ft or 0.0, 2),
+                    float(pt[2]) if len(pt) > 2 else 0.0,
+                ])
     if len(projected) < 2:
         raise HTTPException(
             status_code=404,
             detail=error_detail("not_projectable", "camera not calibrated for map projection"),
         )
 
-    if len(projected) > 60:  # even decimation, endpoints preserved
-        stride = (len(projected) - 1) / 59
-        projected = [projected[round(k * stride)] for k in range(60)]
+    def _decimate(rows: list[list[float]]) -> list[list[float]]:
+        if len(rows) > 60:  # even decimation, endpoints preserved
+            stride = (len(rows) - 1) / 59
+            return [rows[round(k * stride)] for k in range(60)]
+        return rows
+
+    projected = _decimate(projected)
+    site_pts = _decimate(site_pts)
 
     secure = active.get("secure_area")
     distances = [
@@ -238,6 +273,8 @@ async def map_track(
         "distance_ft_range": (
             [round(min(distances), 1), round(max(distances), 1)] if distances else None
         ),
+        "placed_by": "site_pack" if is_packed else "flat",
+        "points_site": site_pts if is_packed else None,
     }
 
 

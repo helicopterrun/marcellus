@@ -931,6 +931,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         lifespan=_lifespan,
     )
     app.state.settings = settings
+    from marcellus.push import site_pack
+
+    site_pack.configure(settings.site_model.enabled, settings.site_model.pack_path)
     app.state.templates = Jinja2Templates(directory=str(_TEMPLATES_DIR))
     # Cache-buster for /static assets: the newest mtime under static/.
     # Safari heuristically caches JS/CSS (no Cache-Control on StaticFiles),

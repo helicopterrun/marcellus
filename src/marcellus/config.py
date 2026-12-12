@@ -1815,6 +1815,15 @@ class ExternalSourcesSection(BaseModel):
         )
 
 
+class SiteModelSection(BaseModel):
+    """Optional site pack (push/site_pack.py): a prebuilt model of the site
+    that places detections on real ground instead of a flat plane. Off by
+    default; absent or disabled behaves exactly as without it."""
+
+    enabled: bool = False
+    pack_path: str = ""
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_prefix=_ENV_PREFIX,
@@ -1838,6 +1847,7 @@ class Settings(BaseSettings):
     encounters: EncountersSection = Field(default_factory=EncountersSection)
     unifi_protect: UnifiProtectSection = Field(default_factory=UnifiProtectSection)
     external_sources: ExternalSourcesSection = Field(default_factory=ExternalSourcesSection)
+    site_model: SiteModelSection = Field(default_factory=SiteModelSection)
     log_level: str = "INFO"
 
     @model_validator(mode="after")
