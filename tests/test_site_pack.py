@@ -256,6 +256,17 @@ def test_similarity_fit_recovers_known_transform() -> None:
     assert nfit is not None and nfit.rms_ft > 0.5
 
 
+def test_site_ft_per_map_ft_undoes_the_fit_scale(pack_file: Path) -> None:
+    # Layout dots sit at 0.9x the site's size, so a map-foot distance from a
+    # pack placement is 0.9x the real one; the correction is 1/0.9.
+    _apply_policy()
+    k = ground.site_ft_per_map_ft(scale_ft=SCALE_FT, aspect_h_over_w=ASPECT)
+    assert k == pytest.approx(1.0 / SCL, abs=1e-6)
+    assert ground.site_ft_per_map_ft(scale_ft=None) == 1.0
+    site_pack.configure(False, "")
+    assert ground.site_ft_per_map_ft(scale_ft=SCALE_FT, aspect_h_over_w=ASPECT) == 1.0
+
+
 def test_map_fit_from_layout_and_status(pack_file: Path) -> None:
     _apply_policy()
     st = site_pack.status()

@@ -1885,6 +1885,11 @@ async def handle_delivery_event(
                     _tp.x, _tp.y, policy.get("secure_area"),
                     scale_ft=_scale, aspect_h_over_w=_aspect,
                 )
+                if _d is not None and _tp.placed_by == "site_pack":
+                    _d *= ground.site_ft_per_map_ft(
+                        scale_ft=_scale, aspect_h_over_w=_aspect,
+                        layout_table=policy.get("camera_layout") or {},
+                    )
                 if _d is not None and (_raw_nearest is None or _d < _raw_nearest):
                     _raw_nearest = _d
         if _raw_nearest is not None:
