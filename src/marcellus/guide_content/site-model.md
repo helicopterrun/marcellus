@@ -62,6 +62,37 @@ off any public share. Marcellus only reads it.
   map APIs, and merge across cameras with a tighter gate when both cameras
   are marked calibrated in the pack.
 
+## Objects that keep their identity
+
+With a pack loaded, Marcellus also follows each person or vehicle as one
+**object** with a short stable id (`o1`, `o2`, and so on), however many
+cameras see it and however often a camera loses and re-finds the track.
+
+- Sightings from different cameras join one object once they have stayed
+  close together (within the same distance gate used for merging) for about
+  a second. The object's position is the average of its cameras' positions,
+  weighted towards the nearer camera.
+- An object keeps its id through a gap of a few seconds; with no sighting
+  for 4 seconds it ends. If one camera's track suddenly jumps several feet
+  away from where the others agree the object is, it is split off as a
+  separate object.
+- Two tracks from the same camera that are visible at the same time never
+  share an object, and objects with different (or unknown) labels never
+  merge.
+- On the [Map](/map) page, objects are drawn with their id, a thin line from
+  each camera that currently sees them, and a height tag such as "+8 ft"
+  when they are well above the ground (on a deck or a roof, say). Installs
+  without a pack show nothing extra.
+- The live map data (`/v1/push/map/live`) carries these as an additive
+  `fused_objects` list while the tracker is running.
+
+To look back, `GET /v1/site/objects?after=<unix time>&before=<unix time>`
+replays the recorded camera tracks through the same rules and returns the
+objects and their paths in the pack's own coordinates (feet), plus each
+recorded track and the object it ended up in. The window can be at most one
+hour; the call needs a loaded pack and the push capture recorder to have
+data for that time. Only positions placed by the pack are used.
+
 ## Checking it
 
 The map track endpoint reports `placed_by` (`site_pack` or `flat`) and, for

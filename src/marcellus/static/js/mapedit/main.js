@@ -5,6 +5,7 @@ import { MapView } from "./view.js";
 import { Renderer } from "./renderer.js";
 import { Tools } from "./tools.js";
 import { Inspector } from "./inspector.js";
+import { LiveObjects } from "./live.js";
 
 const stage = document.getElementById("me-stage");
 const panel = document.getElementById("me-panel");
@@ -31,6 +32,7 @@ const tools = new Tools(store, view, renderer, {
   onLandmarkMapClick: (p) => inspector && inspector.landmarkMapClick(p),
 });
 inspector = new Inspector(panel, store, view, renderer, tools);
+new LiveObjects(renderer, store, view);
 
 // ---- Mobile bottom sheet -----------------------------------------------
 // Under 820px the inspector becomes a bottom sheet over the map with three
