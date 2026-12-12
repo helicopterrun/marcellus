@@ -615,10 +615,64 @@ class MapLiveObject(_Wire):
     z_ft: float | None = None
 
 
+class MapLiveMemberRef(_Wire):
+    camera: str
+    track_id: str
+
+
+class MapLiveFusedObject(_Wire):
+    """One tracked object with a stable id (push/objects.py)."""
+
+    id: str
+    label: str | None
+    #: Layout-map coordinates.
+    x: float
+    y: float
+    z_ft: float | None
+    members: list[MapLiveMemberRef]
+    #: Unix time the object first appeared.
+    since: float
+
+
 class MapLiveResponse(_Wire):
     t: float
     objects: list[MapLiveObject]
     stale: bool | None = None
+    #: Additive: stable-id objects; present only while the live tracker
+    #: (site pack installs) is running.
+    fused_objects: list[MapLiveFusedObject] | None = None
+
+
+# --------------------------------------------------------------------------
+# /v1/site/objects -- replayed fused objects, in site feet (the pack frame)
+# --------------------------------------------------------------------------
+
+
+class SiteObject(_Wire):
+    id: str
+    label: str | None
+    start: float
+    end: float
+    cams: list[str]
+    #: [t, x_ft, y_ft, z_ft or null, number of cameras] per 0.5 s step.
+    points: list[list[float | None]]
+
+
+class SiteObjectTrack(_Wire):
+    camera: str
+    track_id: str
+    label: str
+    object_id: str | None
+    #: [t, x_ft, y_ft, z_ft] per placed path point.
+    points: list[list[float]]
+
+
+class SiteObjectsResponse(_Wire):
+    after: float
+    before: float
+    step_s: float
+    objects: list[SiteObject]
+    tracks: list[SiteObjectTrack]
 
 
 # --------------------------------------------------------------------------

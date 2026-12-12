@@ -163,6 +163,24 @@ async def map_live(request: Request, debug: int = Query(default=0)) -> dict[str,
                 entry["members"] = members
             objects.append(entry)
     result: dict[str, Any] = {"t": now, "objects": objects}
+    from marcellus.push import live_objects
+
+    tracker = live_objects.running(request.app, now)
+    if tracker is not None:
+        result["fused_objects"] = [
+            {
+                "id": o.id, "label": o.label,
+                "x": round(o.x, 4), "y": round(o.y, 4),
+                "z_ft": round(o.z_ft, 2) if o.z_ft is not None else None,
+                "members": [
+                    {"camera": m.camera, "track_id": m.track_id}
+                    for m in o.live_members()
+                ],
+                "since": o.start,
+            }
+            for o in tracker.objects
+            if o.live_members() and now - o.last_seen <= live_objects.FRESH_S
+        ]
     subscriber = getattr(request.app.state, "push_subscriber", None)
     if subscriber is not None and subscriber.is_stale(now=now):
         result["stale"] = True

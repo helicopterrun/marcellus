@@ -65,6 +65,7 @@ from marcellus.routes import score_histogram as score_histogram_routes
 from marcellus.routes import scrub as scrub_routes
 from marcellus.routes import search as search_routes
 from marcellus.routes import settings_page as settings_page_routes
+from marcellus.routes import site_objects as site_objects_routes
 from marcellus.routes import sources as sources_routes
 from marcellus.routes import status as status_routes
 from marcellus.routes import timeline as timeline_routes
@@ -872,10 +873,19 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
     # /event, and costs one SELECT a tick when there are none.
     outbox_task = asyncio.create_task(_plus_outbox_loop(app))
 
+    # Fused objects with stable ids (push/live_objects.py): only with a site
+    # pack configured; each tick re-checks that a pack is actually loaded.
+    live_objects_task: asyncio.Task[None] | None = None
+    if settings.site_model.enabled and settings.site_model.pack_path:
+        from marcellus.push import live_objects
+
+        live_objects_task = asyncio.create_task(live_objects.run(app))
+
     try:
         yield
     finally:
         for pending in (
+            live_objects_task,
             task,
             probe_task,
             loop_lag_task,
@@ -1037,6 +1047,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(push_floorplan_routes.router)
     app.include_router(push_map_routes.router)
     app.include_router(replay_routes.router)
+    app.include_router(site_objects_routes.router)
     app.include_router(settings_page_routes.router)
     app.include_router(map_page_routes.router)
     app.include_router(login_page_routes.router)
