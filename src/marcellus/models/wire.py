@@ -704,6 +704,15 @@ class MapTrackResponse(_Wire):
 # --------------------------------------------------------------------------
 
 
+class EncounterGeometry(_Wire):
+    """Geometry shadow-mode verdict for a member (additive; record-only).
+    `verdict` is one of agree | contradict_concurrent | contradict_speed |
+    plausible | no_data | missed_link | none."""
+
+    verdict: str
+    phrase: str
+
+
 class EncounterMember(_Wire):
     atom_id: str
     camera: str
@@ -721,6 +730,8 @@ class EncounterMember(_Wire):
     direction: str = ""
     heading_deg: float | None = None
     dir_source: str = ""
+    #: Only set when a shadow-mode geometry verdict exists for this member.
+    geometry: EncounterGeometry | None = None
 
 
 class EncounterStop(_Wire):
@@ -760,6 +771,32 @@ class EncounterSummary(_Wire):
     tag: str | None = None
     place: str | None = None
     outcome: str | None = None
+
+
+class GeometryCount(_Wire):
+    link_reason: str
+    verdict: str
+    n: int
+
+
+class GeometryFlag(_Wire):
+    atom_id: str
+    encounter_id: str
+    link_reason: str
+    verdict: str
+    phrase: str
+    evaluated_at: float
+    detail: dict[str, Any]
+
+
+class GeometrySummaryResponse(_Wire):
+    """`GET /v1/encounters/geometry/summary` (docs/encounters.md "Geometry")."""
+
+    t: float
+    mode: str
+    days: int
+    counts: list[GeometryCount]
+    flags: list[GeometryFlag]
 
 
 class EncountersResponse(_Wire):

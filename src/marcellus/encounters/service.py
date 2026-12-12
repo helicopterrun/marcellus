@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from marcellus import db
 from marcellus.analysis.clock_offset import event_clock_shift
 from marcellus.config import Settings
-from marcellus.encounters import notability, store, visit_class
+from marcellus.encounters import geometry_eval, notability, store, visit_class
 from marcellus.encounters.adjacency import Adjacency
 from marcellus.encounters.linker import Atom, LinkerConfig, apply, decide, normalise_labels
 from marcellus.encounters.observations import Direction, load_direction
@@ -141,6 +141,7 @@ class EncounterService:
         self._last_error: str | None = None
         self._last_prune_at: float | None = None
         self._lock_skips = 0
+        self._geometry_failed: dict[str, float] = {}
         # Live-hook decoupling (see `observe_review`/`run_worker`): sqlite
         # writes never happen on the caller's thread/loop, only inside the
         # worker (via `asyncio.to_thread`) or `reconcile`.
@@ -669,6 +670,25 @@ class EncounterService:
         finally:
             frigate_conn.close()
             sidecar_conn.close()
+
+    def evaluate_geometry(self) -> int:
+        """Shadow-mode geometry step (`encounters/geometry_eval.py`): judge a
+        batch of ended memberships against the site model and record the
+        verdicts. Sync; run via `asyncio.to_thread` right after `reconcile`.
+        Record-only and never raises -- a failure here must not touch linking."""
+        if self.settings.encounters.geometry != "shadow":
+            return 0
+        try:
+            conn = self._conn()
+            try:
+                return geometry_eval.evaluate_pending(
+                    conn, self.settings, self._now(), failed=self._geometry_failed,
+                )
+            finally:
+                conn.close()
+        except Exception:  # noqa: BLE001
+            logger.exception("encounters: geometry evaluation cycle failed")
+            return 0
 
     def _maybe_learn_transitions(self, conn: sqlite3.Connection, now: float) -> None:
         """Camera topology (M2): run the learning scan at most every

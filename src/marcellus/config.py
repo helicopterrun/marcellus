@@ -1259,6 +1259,12 @@ class EncountersSection(BaseModel):
     # stairway's edge) at 0.60.
     overlap_min_fraction: float = 0.65
 
+    # Geometry shadow mode (docs/encounters.md "Geometry"): after an atom has
+    # ended, judge its membership against the site model's replay and record
+    # the verdict. Record-only: it never changes links, push or anything else.
+    # "off" or "shadow"; needs a loaded site pack, else nothing is recorded.
+    geometry: Literal["off", "shadow"] = "off"
+
     # How long a sealed encounter (and its members/decisions) survives
     # before the reconciler's hourly prune drops it -- mirrors
     # `face_capture.retention_days`/`scrub`'s retention fields. Unsealed

@@ -1,6 +1,6 @@
 """Sidecar-sqlite CRUD for encounters (docs/encounters.md). Tables live in
 `db.SIDECAR_SCHEMA` (`encounters`, `encounter_members`, `encounter_decisions`,
-`encounter_state`). Every function here takes a plain `sqlite3.Connection`
+`encounter_state`, `encounter_geometry`). Every function here takes a plain `sqlite3.Connection`
 and is synchronous, same convention as `push/store.py` -- callers from async
 routes go through `db.with_sidecar`.
 """
@@ -211,7 +211,14 @@ def prune(conn: sqlite3.Connection, now: float, retention_days: int) -> dict[str
     ).fetchall()
     ids = [r["id"] for r in rows]
     out = {"encounters": 0, "members": 0, "decisions": 0}
+    # Geometry rows whose atom no longer has a member row (pruned or removed).
+    orphans = conn.execute(
+        "DELETE FROM encounter_geometry WHERE atom_id NOT IN "
+        "(SELECT atom_id FROM encounter_members)"
+    )
     if not ids:
+        if orphans.rowcount:
+            conn.commit()
         return out
     placeholders = ",".join("?" for _ in ids)
     atom_rows = conn.execute(
@@ -238,6 +245,10 @@ def prune(conn: sqlite3.Connection, now: float, retention_days: int) -> dict[str
     out["decisions"] = decisions_cur.rowcount if decisions_cur.rowcount is not None else 0
     encounters_cur = conn.execute(f"DELETE FROM encounters WHERE id IN ({placeholders})", ids)
     out["encounters"] = encounters_cur.rowcount if encounters_cur.rowcount is not None else 0
+    conn.execute(
+        "DELETE FROM encounter_geometry WHERE atom_id NOT IN "
+        "(SELECT atom_id FROM encounter_members)"
+    )
     conn.commit()
     return out
 
@@ -1059,3 +1070,115 @@ def has_pin_decision(conn: sqlite3.Connection, atom_id: str, encounter_id: str) 
         (atom_id, encounter_id),
     ).fetchone()
     return row is not None
+
+
+# --------------------------------------------------------------------------
+# Geometry shadow mode (encounters/geometry.py): record-only verdict rows.
+# --------------------------------------------------------------------------
+
+GEOMETRY_MIN_AGE_S = 30.0
+GEOMETRY_WINDOW_S = 86400.0
+
+
+def upsert_geometry(
+    conn: sqlite3.Connection,
+    atom_id: str,
+    encounter_id: str,
+    link_reason: str,
+    verdict: str,
+    detail: dict[str, Any],
+    evaluated_at: float,
+    *,
+    commit: bool = True,
+) -> None:
+    conn.execute(
+        "INSERT INTO encounter_geometry "
+        "(atom_id, encounter_id, link_reason, verdict, detail_json, evaluated_at) "
+        "VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(atom_id) DO UPDATE SET "
+        "encounter_id = excluded.encounter_id, link_reason = excluded.link_reason, "
+        "verdict = excluded.verdict, detail_json = excluded.detail_json, "
+        "evaluated_at = excluded.evaluated_at",
+        (atom_id, encounter_id, link_reason, verdict, json.dumps(detail, sort_keys=True),
+         evaluated_at),
+    )
+    if commit:
+        conn.commit()
+
+
+def _geometry_dict(row: sqlite3.Row) -> dict[str, Any]:
+    out = dict(row)
+    try:
+        detail = json.loads(out.pop("detail_json") or "{}")
+    except ValueError:
+        detail = {}
+    out["detail"] = detail if isinstance(detail, dict) else {}
+    return out
+
+
+def geometry_for_encounter(
+    conn: sqlite3.Connection, encounter_id: str,
+) -> dict[str, dict[str, Any]]:
+    """`atom_id -> row` for the members currently in `encounter_id` whose row
+    was evaluated for that same encounter (stale rows are not returned)."""
+    rows = conn.execute(
+        "SELECT g.* FROM encounter_geometry g JOIN encounter_members m "
+        "ON m.atom_id = g.atom_id AND m.encounter_id = g.encounter_id "
+        "WHERE g.encounter_id = ?",
+        (encounter_id,),
+    ).fetchall()
+    return {r["atom_id"]: _geometry_dict(r) for r in rows}
+
+
+def attach_geometry(conn: sqlite3.Connection, member_rows: list[dict[str, Any]]) -> None:
+    """Set `row["geometry_row"]` on each member row that has a current verdict."""
+    for eid in {str(m["encounter_id"]) for m in member_rows}:
+        found = geometry_for_encounter(conn, eid)
+        for m in member_rows:
+            if m["encounter_id"] == eid and m["atom_id"] in found:
+                m["geometry_row"] = found[m["atom_id"]]
+
+
+def pending_geometry(
+    conn: sqlite3.Connection, now: float, limit: int,
+    *, min_age_s: float = GEOMETRY_MIN_AGE_S, window_s: float = GEOMETRY_WINDOW_S,
+) -> list[dict[str, Any]]:
+    """Member rows whose atom ended at least `min_age_s` ago, inside the last
+    `window_s`, with no geometry row or one for a different encounter than the
+    member's current one. Newest first."""
+    rows = conn.execute(
+        "SELECT m.* FROM encounter_members m "
+        "LEFT JOIN encounter_geometry g ON g.atom_id = m.atom_id "
+        "WHERE m.end_time IS NOT NULL AND m.end_time <= ? AND m.end_time >= ? "
+        "AND (g.atom_id IS NULL OR g.encounter_id != m.encounter_id) "
+        "ORDER BY m.end_time DESC, m.atom_id LIMIT ?",
+        (now - min_age_s, now - window_s, limit),
+    ).fetchall()
+    return [dict(r) for r in rows]
+
+
+def geometry_summary(conn: sqlite3.Connection, since: float) -> list[dict[str, Any]]:
+    """Counts per (link_reason, verdict) of current rows evaluated since `since`."""
+    rows = conn.execute(
+        "SELECT g.link_reason AS link_reason, g.verdict AS verdict, COUNT(*) AS n "
+        "FROM encounter_geometry g JOIN encounter_members m "
+        "ON m.atom_id = g.atom_id AND m.encounter_id = g.encounter_id "
+        "WHERE g.evaluated_at >= ? GROUP BY g.link_reason, g.verdict "
+        "ORDER BY g.link_reason, g.verdict",
+        (since,),
+    ).fetchall()
+    return [dict(r) for r in rows]
+
+
+def recent_geometry_flags(
+    conn: sqlite3.Connection, since: float, limit: int = 50,
+) -> list[dict[str, Any]]:
+    """Newest `contradict_*` and `missed_link` rows (current ones only)."""
+    rows = conn.execute(
+        "SELECT g.* FROM encounter_geometry g JOIN encounter_members m "
+        "ON m.atom_id = g.atom_id AND m.encounter_id = g.encounter_id "
+        "WHERE g.evaluated_at >= ? AND (substr(g.verdict, 1, 11) = 'contradict_' "
+        "OR g.verdict = 'missed_link') "
+        "ORDER BY g.evaluated_at DESC, g.atom_id LIMIT ?",
+        (since, limit),
+    ).fetchall()
+    return [_geometry_dict(r) for r in rows]

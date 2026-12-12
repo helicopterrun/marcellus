@@ -39,7 +39,7 @@
           <td><time data-ts="{{ m.start }}" data-fmt="when">{{ fmt_ts(m.start) }}</time>{% if m.end %} &ndash; {{ fmt_duration(m.start, m.end) }}{% endif %}</td>
           <td>{{ m.labels|join(', ') }}</td>
           <td>{{ m.zones|join(', ') }}{% if m.direction %} <span class="badge">{{ m.direction }}</span>{% endif %}</td>
-          <td>{{ m.link_reason }}</td>
+          <td>{{ m.link_reason }}{% if m.geometry %}<div class="mode">{{ m.geometry.phrase }}</div>{% endif %}</td>
           <td>{{ '%.2f'|format(m.confidence) }}</td>
           <td>
             {% for eid in m.event_ids %}<a href="/event/{{ eid }}">{{ eid }}</a>{% if not loop.last %}, {% endif %}{% endfor %}

@@ -938,6 +938,18 @@ CREATE TABLE IF NOT EXISTS encounter_decisions (
 );
 -- 'watermark' = last reconciled reviewsegment start_time (encounters/service.py's reconcile).
 CREATE TABLE IF NOT EXISTS encounter_state (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+-- Geometry shadow mode (encounters/geometry.py): what the site model says about
+-- each membership after the fact. One row per atom, valid only while its
+-- encounter_id still matches the member row (a pin/split re-evaluates it).
+CREATE TABLE IF NOT EXISTS encounter_geometry (
+    atom_id      TEXT PRIMARY KEY,
+    encounter_id TEXT NOT NULL,
+    link_reason  TEXT NOT NULL DEFAULT '',
+    verdict      TEXT NOT NULL,
+    detail_json  TEXT NOT NULL DEFAULT '{}',
+    evaluated_at REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_encounter_geometry_eval ON encounter_geometry(evaluated_at);
 
 -- Camera topology (M2): learned inter-camera transition times, directed
 -- a -> b per label family (encounters/transitions.py). Read-mostly derived
