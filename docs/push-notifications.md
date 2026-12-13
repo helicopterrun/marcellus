@@ -588,7 +588,16 @@ sent for the decision because the device's Live Activity was already open
 and counts the story; that device's `devices` outcome is `live_activity`.
 `title` and `body` are the words of the decision whichever surface showed
 them: a Glance decision records the Live Activity's headline and detail
-line there, under the same `kind` (`create`, `escalate`, `deescalate`). `stage` names which rule produced the level and
+line there, under the same `kind` (`create`, `escalate`, `deescalate`).
+Round 4 (2026-12-12) adds, each only when known: `subtitle` (the path, as
+sent in `aps.alert.subtitle`); `la_title` and `la_body`, what the device's
+Live Activity actually showed, which can be another story's words when that
+story is the activity's headline; `picture`, whether the card push carried a
+picture; and the reason `identical_skipped` on a decision whose push was not
+sent because the row already said the same thing (running time aside) at
+that level or louder. Skipped enriches have no decision row of their own;
+`/v1/push/status` counts every skip under `push_counters.identical_skipped`.
+`stage` names which rule produced the level and
 `modifiers` are the nudges/caps applied on top:
 
 | stage/modifier | plain English |

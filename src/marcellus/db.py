@@ -448,7 +448,11 @@ CREATE TABLE IF NOT EXISTS push_cards (
     urgent_zone   TEXT NOT NULL DEFAULT '',
     -- Notification wording: the subject as the live title last named it
     -- ("Amazon", "Person and dog"), so the resolve can say the same.
-    copy_who      TEXT NOT NULL DEFAULT ''
+    copy_who      TEXT NOT NULL DEFAULT '',
+    -- Text already delivered on this row: {steady text key: highest level
+    -- index it was delivered at}. A mutation that would say the same thing
+    -- again, no louder, is not sent (`delivery_wire._already_said`).
+    delivered_text_json TEXT NOT NULL DEFAULT '{}'
 );
 CREATE INDEX IF NOT EXISTS idx_push_cards_open
     ON push_cards(closed, level, last_sound_at);
@@ -798,7 +802,10 @@ CREATE TABLE IF NOT EXISTS push_decisions (
     ephemeral     INTEGER,              -- resolve only: the payload's flag
     devices_json  TEXT,                 -- {device_id: row|live_activity|...}
     zones_current_csv TEXT,             -- zones occupied when decided (routed on)
-    subtitle      TEXT                  -- aps.alert.subtitle as sent (the path)
+    subtitle      TEXT,                 -- aps.alert.subtitle as sent (the path)
+    picture       INTEGER,              -- 1 = the card push carried a picture
+    la_title      TEXT,                 -- the Live Activity's title as sent
+    la_body       TEXT                  -- the Live Activity's body as sent
 );
 -- Counters that must survive a restart (push/store.bump_counter): the
 -- shadow counts that decide whether `encounter_merge` and `geometric_dedup`
@@ -1110,6 +1117,11 @@ _ADDED_COLUMNS: dict[str, list[tuple[str, str]]] = {
         ("zones_current_csv", "TEXT"),
         # Wording round 4 (2026-12-12): the subtitle (path) as sent.
         ("subtitle", "TEXT"),
+        # One visit, one sound (2026-12-12): picture attached, and what the
+        # Live Activity showed (its story can differ from the card's).
+        ("picture", "INTEGER"),
+        ("la_title", "TEXT"),
+        ("la_body", "TEXT"),
     ],
     "push_card_track_aliases": [
         # Re-entry coalescing (push/card_store.find_reentry_candidate). Also
@@ -1158,6 +1170,7 @@ _ADDED_COLUMNS: dict[str, list[tuple[str, str]]] = {
         ("urgent_zone", "TEXT NOT NULL DEFAULT ''"),
         # Notification wording round 4 (2026-12-12): the live title's subject.
         ("copy_who", "TEXT NOT NULL DEFAULT ''"),
+        ("delivered_text_json", "TEXT NOT NULL DEFAULT '{}'"),
     ],
     "push_devices": [
         # v2 registration shape (notification-experience plan §8). Everything

@@ -62,6 +62,7 @@ def _row_to_entry(row: sqlite3.Row) -> dict[str, Any]:
     # What was actually sent. Additive: each key is present only when known.
     for key in (
         "title", "subtitle", "body", "collapse_id", "thread_id", "encounter_id", "kind",
+        "la_title", "la_body",
     ):
         if row[key] is not None:
             entry[key] = row[key]
@@ -71,6 +72,8 @@ def _row_to_entry(row: sqlite3.Row) -> dict[str, Any]:
         entry["zones_current"] = [z for z in row["zones_current_csv"].split(",") if z]
     if row["ephemeral"] is not None:
         entry["ephemeral"] = bool(row["ephemeral"])
+    if row["picture"] is not None:
+        entry["picture"] = bool(row["picture"])
     if row["devices_json"]:
         with contextlib.suppress(ValueError):
             entry["devices"] = json.loads(row["devices_json"])
@@ -167,6 +170,9 @@ def annotate(
     add_reason: str | None = None,
     delivery: dict[str, Any] | None = None,
     encounter_id: str | None = None,
+    picture: bool | None = None,
+    la_title: str | None = None,
+    la_body: str | None = None,
 ) -> None:
     """Patch the newest row for `event_id` with the Live Activity side of the
     decision (one alerts stack: the feed covers the whole stack, not just
@@ -203,6 +209,15 @@ def annotate(
         if encounter_id:
             updates.append("encounter_id = ?")
             params.append(encounter_id)
+        if picture is not None:
+            updates.append("picture = ?")
+            params.append(1 if picture else 0)
+        if la_title is not None:
+            updates.append("la_title = ?")
+            params.append(la_title)
+        if la_body is not None:
+            updates.append("la_body = ?")
+            params.append(la_body)
         if delivery:
             # `delivery.send_card_mutation`'s record of what went out.
             for key in ("title", "subtitle", "body", "collapse_id", "thread_id"):

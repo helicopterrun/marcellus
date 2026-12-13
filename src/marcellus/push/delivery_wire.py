@@ -436,6 +436,21 @@ def _zone_phrases() -> dict[str, str]:
     return _ZONE_PHRASES
 
 
+def _steady_key(copy: wording.Copy) -> str:
+    """What a row says, running time aside, as a storable key."""
+    import json
+
+    return json.dumps(copy.steady(), ensure_ascii=False)
+
+
+def _already_said(
+    conn: sqlite3.Connection, card_key: str, key: str, level_index: int,
+) -> bool:
+    """This row has already shown `key` at `level_index` or louder."""
+    said = card_store.delivered_texts(conn, card_key).get(key)
+    return said is not None and level_index <= said
+
+
 def _people_count(engine: PushEngine | None, event: ReviewEvent) -> int:
     """Person tracks on this review that the object stream knows about."""
     if engine is None:
@@ -1553,6 +1568,9 @@ def _la_deep_link_memory(content_state: dict[str, Any]) -> dict[str, Any]:
     carry decodes as camera "device" at no time at all in the app."""
     return {
         "card_key": content_state["deep_link_card_key"],
+        # What the activity showed, for the decisions feed.
+        "title": content_state.get("primary"),
+        "body": content_state.get("secondary"),
         "camera": content_state.get("camera"),
         "state_since_ts": content_state.get("state_since_ts"),
         "story_started_ts": content_state.get("story_started_ts"),
@@ -2365,6 +2383,33 @@ async def handle_delivery_event(
                 subtitle=subtitle,
             )
 
+        # One visit, one sound: a mutation that would leave the row saying
+        # what it has already said (running time aside), no louder, is not
+        # sent. The card state is still written; the Live Activity above
+        # follows its own cadence.
+        steady_key = _steady_key(copy)
+        level_index = _LEVEL_RANK.get(card.level, 0)
+        skip_identical = (
+            payload is not None
+            and existing is not None
+            and not reopened
+            and mutation in (ENRICH, ESCALATE, DEESCALATE)
+            and _already_said(conn, card_key, steady_key, level_index)
+        )
+        if skip_identical:
+            payload = None
+            if sound and card.sound_count > 0:
+                # Never heard: un-book it, as for a muted sound above.
+                card.sound_count -= 1
+                card.last_sound_at = existing.last_sound_at if existing is not None else None
+            sound = False
+            STATS.incr("push.identical_skipped")
+            store.bump_counter(conn, "identical_skipped", now=now)
+            logger.info(
+                "push: identical text not re-sent card=%s mutation=%s level=%s",
+                card_key, mutation, card.level,
+            )
+
         fallback_devices: list[str] = []
         sent_record: dict[str, Any] = {}
         sent_count = await send_card_mutation(
@@ -2386,6 +2431,19 @@ async def handle_delivery_event(
             level_cell=level_cell, urgent_zone=urgent_zone, zones_path=zones_path,
         )
         card_store.set_copy_who(conn, card_key, wording.who(scene))
+        if payload is not None and sent_record.get("rows"):
+            card_store.note_delivered_text(conn, card_key, steady_key, level_index)
+        if mutation in (CREATE, ESCALATE, DEESCALATE):
+            la_state = (
+                _la_prev_state.get(next(iter(la_covered)), {}) if la_covered else {}
+            )
+            decision_trace.annotate(
+                conn, event.event_id,
+                picture=bool(media) and payload is not None,
+                la_title=la_state.get("title") if la_covered else None,
+                la_body=la_state.get("body") if la_covered else None,
+                add_reason="identical_skipped" if skip_identical else None,
+            )
         if mutation in (CREATE, ESCALATE, DEESCALATE):
             decision_trace.annotate(
                 conn, event.event_id, sent=sent_count,
@@ -2597,11 +2655,11 @@ async def handle_delivery_resolve(
         demote_resolve: set[str] = set(la_covered)
         payload = None
         warm_task: asyncio.Task[bool] | None = None
+        media: str | None = None
         if needs_card_payload(card.level, mutation):
             # Picture: the event's snapshot is final once the track has
             # ended, so fetch it fresh; without an engine to fetch through,
             # fall back to the story's last minted handle.
-            media = None
             if config.external_base_url:
                 handle = ctx.get("media_handle") or ""
                 if engine is not None:
@@ -2670,7 +2728,12 @@ async def handle_delivery_resolve(
             decision_trace.annotate(
                 conn, track_id,
                 delivery=_delivery_record(devices, sent_record, la_covered),
+                picture=bool(media) and payload is not None,
             )
+        if mutation == RESOLVE:
+            # The resolve's sentence replaces everything said before: a
+            # reopened row starts with a clean slate.
+            card_store.forget_delivered_texts(conn, card_key)
         if warm_task is not None:
             # Concurrent with the sends, never in series (same rule as create).
             with contextlib.suppress(Exception):

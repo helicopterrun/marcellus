@@ -238,23 +238,6 @@
         "type": "update"
       },
       {
-        "sends": [
-          {
-            "body": "Still around",
-            "collapse_id": "stairway-wide:person:replay-card-charger-brush-past-golden-t1",
-            "interruption_level": "passive",
-            "level": "urgent",
-            "mutation": "enrich",
-            "sounded": false,
-            "subtitle": "Parking Area \u2192 Charger",
-            "thread_id": "stairway-wide",
-            "title": "Person near the Charger"
-          }
-        ],
-        "step": 4,
-        "type": "update"
-      },
-      {
         "la": "update",
         "la_alert": false,
         "sends": [],
@@ -299,23 +282,6 @@
           }
         ],
         "step": 2,
-        "type": "update"
-      },
-      {
-        "sends": [
-          {
-            "body": "Still around \u00b7 15 s",
-            "collapse_id": "doorbell:person:replay-card-escalate-urgent-golden-t1",
-            "interruption_level": "passive",
-            "level": "urgent",
-            "mutation": "enrich",
-            "sounded": false,
-            "subtitle": "Driveway \u2192 Pool",
-            "thread_id": "doorbell",
-            "title": "Person near the Pool"
-          }
-        ],
-        "step": 3,
         "type": "update"
       },
       {
@@ -436,23 +402,6 @@
         "type": "update"
       },
       {
-        "sends": [
-          {
-            "body": "Still around \u00b7 30 s",
-            "collapse_id": "doorbell:person:replay-card-la-person-doors-golden-t1",
-            "interruption_level": "passive",
-            "level": "urgent",
-            "mutation": "enrich",
-            "sounded": false,
-            "subtitle": "Front Door \u2192 Pool",
-            "thread_id": "doorbell",
-            "title": "Person near the Pool"
-          }
-        ],
-        "step": 4,
-        "type": "update"
-      },
-      {
         "la": "end",
         "la_alert": false,
         "sends": [],
@@ -505,18 +454,7 @@
       {
         "la": "update",
         "la_alert": true,
-        "sends": [
-          {
-            "body": "Still around \u00b7 45 s",
-            "collapse_id": "stairway-tight:person:replay-card-la-person-restricted-golden-t1",
-            "interruption_level": "passive",
-            "level": "urgent",
-            "mutation": "enrich",
-            "sounded": false,
-            "thread_id": "stairway-tight",
-            "title": "Person near the Restricted Area"
-          }
-        ],
+        "sends": [],
         "step": 6,
         "type": "update"
       },
@@ -771,91 +709,6 @@
         "type": "update"
       },
       {
-        "sends": [
-          {
-            "body": "Still around",
-            "collapse_id": "stairway-wide:person:replay-card-two-camera-urgent-flip-golden-t1",
-            "interruption_level": "passive",
-            "level": "urgent",
-            "mutation": "enrich",
-            "sounded": false,
-            "subtitle": "Parking Area \u2192 Charger",
-            "thread_id": "stairway-wide",
-            "title": "Person near the Charger"
-          }
-        ],
-        "step": 6,
-        "type": "update"
-      },
-      {
-        "sends": [
-          {
-            "body": "Still around \u00b7 5 s",
-            "collapse_id": "stairway-wide:person:replay-card-two-camera-urgent-flip-golden-t1",
-            "interruption_level": "passive",
-            "level": "urgent",
-            "mutation": "enrich",
-            "sounded": false,
-            "subtitle": "Parking Area \u2192 Charger \u2192 Parking Area",
-            "thread_id": "stairway-wide",
-            "title": "Person near the Charger"
-          }
-        ],
-        "step": 7,
-        "type": "update"
-      },
-      {
-        "sends": [
-          {
-            "body": "Still around \u00b7 6 s",
-            "collapse_id": "stairway-wide:person:replay-card-two-camera-urgent-flip-golden-t1",
-            "interruption_level": "passive",
-            "level": "urgent",
-            "mutation": "enrich",
-            "sounded": false,
-            "subtitle": "Parking Area \u2192 Charger",
-            "thread_id": "stairway-wide",
-            "title": "Person near the Charger"
-          }
-        ],
-        "step": 8,
-        "type": "update"
-      },
-      {
-        "sends": [
-          {
-            "body": "Still around \u00b7 7 s",
-            "collapse_id": "stairway-wide:person:replay-card-two-camera-urgent-flip-golden-t1",
-            "interruption_level": "passive",
-            "level": "urgent",
-            "mutation": "enrich",
-            "sounded": false,
-            "subtitle": "Parking Area \u2192 Charger \u2192 Parking Area",
-            "thread_id": "stairway-wide",
-            "title": "Person near the Charger"
-          }
-        ],
-        "step": 9,
-        "type": "update"
-      },
-      {
-        "sends": [
-          {
-            "body": "Still around \u00b7 8 s",
-            "collapse_id": "stairway-wide:person:replay-card-two-camera-urgent-flip-golden-t1",
-            "interruption_level": "passive",
-            "level": "urgent",
-            "mutation": "enrich",
-            "sounded": false,
-            "subtitle": "Parking Area \u2192 Charger",
-            "thread_id": "stairway-wide",
-            "title": "Person near the Charger"
-          }
-        ],
-        "step": 10,
-        "type": "update"
-      },
-      {
         "la": "end",
         "la_alert": false,
         "sends": [],
@@ -905,40 +758,6 @@
       {
         "sends": [
           {
-            "body": "Still around \u00b7 9 s",
-            "collapse_id": "alley-wide:person:replay-card-visit-four-cameras-golden-t1",
-            "interruption_level": "passive",
-            "level": "silent",
-            "mutation": "enrich",
-            "sounded": false,
-            "subtitle": "Alley \u2192 Parking Area",
-            "thread_id": "replay-visit",
-            "title": "Person in the Parking Area"
-          }
-        ],
-        "step": 6,
-        "type": "new"
-      },
-      {
-        "sends": [
-          {
-            "body": "Still around \u00b7 17 s",
-            "collapse_id": "alley-wide:person:replay-card-visit-four-cameras-golden-t1",
-            "interruption_level": "passive",
-            "level": "silent",
-            "mutation": "enrich",
-            "sounded": false,
-            "subtitle": "Alley \u2192 Parking Area",
-            "thread_id": "replay-visit",
-            "title": "Person in the Parking Area"
-          }
-        ],
-        "step": 9,
-        "type": "new"
-      },
-      {
-        "sends": [
-          {
             "body": "Still around \u00b7 24 s",
             "collapse_id": "alley-wide:person:replay-card-visit-four-cameras-golden-t1",
             "interruption_level": "passive",
@@ -951,40 +770,6 @@
           }
         ],
         "step": 12,
-        "type": "update"
-      },
-      {
-        "sends": [
-          {
-            "body": "Still around \u00b7 29 s",
-            "collapse_id": "alley-wide:person:replay-card-visit-four-cameras-golden-t1",
-            "interruption_level": "passive",
-            "level": "silent",
-            "mutation": "enrich",
-            "sounded": false,
-            "subtitle": "Alley \u2192 Parking Area \u2192 Back Walkway",
-            "thread_id": "replay-visit",
-            "title": "Person on the Back Walkway"
-          }
-        ],
-        "step": 14,
-        "type": "new"
-      },
-      {
-        "sends": [
-          {
-            "body": "Still around \u00b7 37 s",
-            "collapse_id": "alley-wide:person:replay-card-visit-four-cameras-golden-t1",
-            "interruption_level": "passive",
-            "level": "silent",
-            "mutation": "enrich",
-            "sounded": false,
-            "subtitle": "Alley \u2192 Parking Area \u2192 Back Walkway",
-            "thread_id": "replay-visit",
-            "title": "Person on the Back Walkway"
-          }
-        ],
-        "step": 16,
         "type": "update"
       },
       {

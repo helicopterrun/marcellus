@@ -172,6 +172,14 @@ combinations follow:
   On the wire this looks exactly like another `escalate` push with
   `aps.sound` set and the same `level` as before (the card didn't change
   level, it just re-alerted).
+- **Nothing is sent twice** (round 4, 2026-12-12). An `enrich`, `escalate`
+  or `deescalate` whose title, subtitle and body match text this row has
+  already shown -- ignoring the running time (`· 40 s`, `still there after
+  2 min`) -- at the same level or a louder one is not sent at all; the card
+  state still moves. A louder level with the same words is sent. A `create`
+  and a `resolve` are always sent, and a resolve clears the memory, so a
+  reopened row starts fresh. `deescalate` and the `leaving` updates are
+  always passive and silent: they replace the row, never sound.
 
 ## What never gets here
 

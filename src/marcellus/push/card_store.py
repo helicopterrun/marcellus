@@ -525,6 +525,39 @@ def get_card_context(conn: sqlite3.Connection, card_key: str) -> dict[str, str] 
     return dict(row) if row is not None else None
 
 
+def delivered_texts(conn: sqlite3.Connection, card_key: str) -> dict[str, int]:
+    """`{steady text key: highest level index delivered}` for this row."""
+    row = conn.execute(
+        "SELECT delivered_text_json FROM push_cards WHERE card_key = ?", (card_key,)
+    ).fetchone()
+    if row is None or not row[0]:
+        return {}
+    try:
+        value = json.loads(row[0])
+    except (TypeError, ValueError):
+        return {}
+    return {str(k): int(v) for k, v in value.items()} if isinstance(value, dict) else {}
+
+
+def note_delivered_text(
+    conn: sqlite3.Connection, card_key: str, key: str, level_index: int,
+) -> None:
+    """Remember that this row has shown `key` at `level_index`. A resolve
+    clears the memory (its text replaces everything said before)."""
+    texts = delivered_texts(conn, card_key)
+    texts[key] = max(level_index, texts.get(key, -1))
+    conn.execute(
+        "UPDATE push_cards SET delivered_text_json = ? WHERE card_key = ?",
+        (json.dumps(texts, sort_keys=True), card_key),
+    )
+
+
+def forget_delivered_texts(conn: sqlite3.Connection, card_key: str) -> None:
+    conn.execute(
+        "UPDATE push_cards SET delivered_text_json = '{}' WHERE card_key = ?", (card_key,),
+    )
+
+
 def set_copy_who(conn: sqlite3.Connection, card_key: str, who: str) -> None:
     """Remember the subject the live title named (`push/wording.py`), for the
     resolve. Never an identity: brands and labels only."""
