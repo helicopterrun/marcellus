@@ -7,15 +7,19 @@
       "family": "person",
       "id": "dec-00000003",
       "kind": "create",
+      "la_body": "Walking to the door \u00b7 15 s",
       "la_reason": "started",
       "la_started": true,
+      "la_title": "Person at the Front Door",
       "label": "person",
       "level": "quiet",
       "modifiers": [],
       "mutation": "create",
+      "picture": false,
       "place": "doors",
       "reasons": [
-        "routing_table"
+        "routing_table",
+        "identical_skipped"
       ],
       "sent": 0,
       "silenced": null,
@@ -55,8 +59,10 @@
       ]
     },
     {
+      "body": "Seen from the Doorbell camera",
       "camera": "doorbell",
       "card_key": "doorbell:package:t_1755550001-abc123",
+      "collapse_id": "doorbell:package:t_1755550001-abc123",
       "event_id": "1755550001.123456-abc123",
       "id": "dec-00000001",
       "kind": "create",
@@ -68,6 +74,7 @@
         "nudge_up"
       ],
       "mutation": "create",
+      "picture": true,
       "place": "doors",
       "reasons": [
         "routing_table"
@@ -81,6 +88,8 @@
       "sound": false,
       "stage": "table",
       "subject": "package",
+      "thread_id": "doorbell",
+      "title": "Package at the Front Door",
       "ts": "2026-08-19T20:37:02Z",
       "zone": "front_door",
       "zones": [

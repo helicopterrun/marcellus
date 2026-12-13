@@ -362,6 +362,14 @@ def _build_push_decisions() -> dict[str, Any]:
                 la_reason="cell_below_glance",
                 sent=1,
                 sound=False,
+                # What was sent (round 4): copy, and whether it had a picture.
+                delivery={
+                    "title": "Package at the Front Door",
+                    "body": "Seen from the Doorbell camera",
+                    "collapse_id": CARD_KEY,
+                    "thread_id": CAMERA,
+                },
+                picture=True,
             )
             decision_trace.append(
                 conn,
@@ -407,6 +415,12 @@ def _build_push_decisions() -> dict[str, Any]:
                 family=live_activities.PERSON,
                 la_started=True,
                 la_reason="started",
+                # The Live Activity's own text (round 4), and a later rise
+                # that would have said the same again was not sent.
+                la_title="Person at the Front Door",
+                la_body="Walking to the door · 15 s",
+                picture=False,
+                add_reason="identical_skipped",
             )
             # A silence on the first card's zone/subject, to exercise the
             # `silenced` field surfaced by `recent()` at read time.

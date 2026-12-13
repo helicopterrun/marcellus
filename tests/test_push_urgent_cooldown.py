@@ -33,15 +33,17 @@ def _event(zone: str) -> ReviewEvent:
 
 async def _flip(path: Path, device: Device, **config: float) -> LogTransport:
     """Urgent, back to Glance, Urgent again 4 s later, and once more after
-    the cooldown."""
+    the cooldown. The last rise is at another off-limits zone: a rise that
+    says exactly what the row already said is not sent at all
+    (tests/test_push_one_visit_one_sound.py)."""
     settings = policy_settings.default_settings()
-    settings["zone_classes"] = {"garden": "yard", "pool": "off_limits"}
+    settings["zone_classes"] = {"garden": "yard", "pool": "off_limits", "shed": "off_limits"}
     policy_settings.apply_settings(settings)
     conn = db.open_sidecar(path)
     transport = LogTransport()
     cfg = PushSection(delivery_enabled=True, **config)
     try:
-        for zone, at in (("pool", 0), ("garden", 2), ("pool", 4), ("garden", 200), ("pool", 300)):
+        for zone, at in (("pool", 0), ("garden", 2), ("pool", 4), ("garden", 200), ("shed", 300)):
             await handle_delivery_event(
                 _event(zone), conn=conn, devices=[device], transport=transport,
                 config=cfg, now=T0 + at,
