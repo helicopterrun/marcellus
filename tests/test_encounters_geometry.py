@@ -119,7 +119,8 @@ def test_no_data_cases() -> None:
     v = geometry.judge(_m("A", "ea", 100), [_m("B", "eb", 90)], [], _replay(b), gate=_gate)
     assert v.verdict == "no_data"
     # Non-founder with no earlier members at all.
-    assert geometry.judge(_m("A", "ea", 100), [], [], _replay(a, b), gate=_gate).verdict == "none"
+    v = geometry.judge(_m("A", "ea", 100), [], [], _replay(a, b), gate=_gate)
+    assert v.verdict == "no_data" and v.detail["note"] == "no earlier member to compare"
 
 
 def test_founder_missed_link_and_none() -> None:

@@ -244,9 +244,13 @@ def judge(
     if founder and not b_tracks:
         return Verdict("none", {**base, "first_evidence_s": None})
     if not founder and not b_tracks:
-        return Verdict(
-            "no_data" if compare else "none", {**base, "first_evidence_s": None},
-        )
+        # A linked member with nothing earlier to compare against (the
+        # encounter's recorded order can put its founder after it) is
+        # "no_data", not "none": "none" is reserved for founders.
+        detail = {**base, "first_evidence_s": None}
+        if not compare:
+            detail["note"] = "no earlier member to compare"
+        return Verdict("no_data", detail)
 
     pairs = [(m, _make_pair(a, b, gate)) for a in a_tracks for m, b in b_tracks]
     family = _family(member, a_tracks)
