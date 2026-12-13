@@ -464,6 +464,75 @@ def _people_count(engine: PushEngine | None, event: ReviewEvent) -> int:
     return count
 
 
+#: Vehicle labels a person's visit can pick up from the scene around it.
+_WORDING_VEHICLE_LABELS = frozenset({"car", "truck", "motorcycle", "bus", "bicycle"})
+#: A vehicle track that began this long before the visit was already there.
+#: Longer than the car-arrival window (`encounters.visit_class`, 240 s), so a
+#: car someone just got out of still reads "Person and car".
+_PARKED_LEAD_S = 300.0
+
+
+def _track_started(track_id: str) -> float | None:
+    """Frigate's start epoch, which leads every track id."""
+    try:
+        return float(track_id.split("-", 1)[0])
+    except ValueError:
+        return None
+
+
+def _visit_labels(
+    engine: PushEngine | None,
+    event: ReviewEvent,
+    *,
+    subject_kind: str,
+    visit_started: float,
+    remembered: str = "",
+) -> tuple[tuple[str, ...], set[str]]:
+    """The labels a person's (or animal's) notification names, and the
+    vehicle labels to remember for the rest of the visit.
+
+    A vehicle that was parked for the whole visit is scenery, not part of
+    it: its track began well before the visit (`_PARKED_LEAD_S`) and it
+    stands still. `encounter_merge` can adopt such a track into a visit (the
+    19:24 2026-12-13 Charger visit picked up a car parked four hours
+    earlier); the wording leaves it out. A vehicle that arrived or moved
+    during the visit stays, and is remembered so "Person and car" survives
+    the car driving off. A vehicle card is about the vehicle: untouched.
+    """
+    labels = tuple(event.labels)
+    if subject_kind == "vehicle":
+        return labels, set()
+    tids = event.track_ids or (event.event_id,)
+    states = {
+        tid: (engine.tracks.get(event.camera, tid) if engine is not None else None)
+        for tid in tids
+    }
+
+    def old(tid: str) -> bool:
+        started = _track_started(tid)
+        return started is not None and visit_started - started > _PARKED_LEAD_S
+
+    dropped: set[str] = set()
+    moving: set[str] = set()
+    for label in {lbl for lbl in labels if lbl in _WORDING_VEHICLE_LABELS}:
+        known = [t for t, st in states.items() if st is not None and st.label == label]
+        if known:
+            parked = all(old(t) and states[t].stationary for t in known)  # type: ignore[union-attr]
+            (dropped if parked else moving).add(label)
+            continue
+        # The object stream has not labelled it (reaped, or a stationary
+        # object Frigate stopped updating). A track this old beside the
+        # visit's own subject is the parked vehicle.
+        unknown = [t for t, st in states.items() if st is None or not st.label]
+        if any(old(t) for t in unknown):
+            dropped.add(label)
+    kept = [lbl for lbl in labels if lbl not in dropped]
+    for lbl in sorted({v for v in remembered.split(",") if v} | moving):
+        if lbl not in kept:
+            kept.append(lbl)
+    return tuple(kept), moving
+
+
 def _night_now(engine: PushEngine | None, now: float) -> bool:
     """Sun down at the house (`encounters.latitude`/`longitude`, else the
     host clock's 22:00-06:00). Wording only: the ladder's `night` worry
@@ -2128,9 +2197,13 @@ async def handle_delivery_event(
         # they are doing and for how long.
         motion = track_motion.get(track_id) or {}
         visit_started = _visit_started(_founding_event(card_key) or track_id, card.created_at)
+        scene_labels, moving_vehicles = _visit_labels(
+            engine, event, subject_kind=subject_kind, visit_started=visit_started,
+            remembered=stored_ctx.get("copy_vehicles") or "",
+        )
         scene = wording.Scene(
             subject_kind=subject_kind,
-            labels=tuple(event.labels),
+            labels=scene_labels,
             sub_labels=tuple(event.sub_labels),
             people=_people_count(engine, event),
             camera=owning_camera,
@@ -2437,6 +2510,7 @@ async def handle_delivery_event(
             level_cell=level_cell, urgent_zone=urgent_zone, zones_path=zones_path,
         )
         card_store.set_copy_who(conn, card_key, wording.who(scene))
+        card_store.add_copy_vehicles(conn, card_key, moving_vehicles)
         if payload is not None and sent_record.get("rows"):
             card_store.note_delivered_text(conn, card_key, steady_key, level_index)
         if mutation in (CREATE, ESCALATE, DEESCALATE):

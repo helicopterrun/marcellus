@@ -50,7 +50,10 @@ Each alert is written to tell you enough to decide whether to open the app:
   word is guessed from the zone name: "at" for doors and gates, "in" for
   gardens, yards, parking and alleys, "on" for walkways, sidewalks and street
   addresses, "near" for anything else. Set your own with
-  `push.copy_zone_phrases`.
+  `push.copy_zone_phrases`. A vehicle that stood parked through the whole
+  visit (already there well before it began) is left out of a person's
+  title; one that arrived or drove off during the visit stays
+  (`Person and car`).
 - **Subtitle: the path**, when the subject has crossed two or more zones
   (`Alley → Parking Area → Charger`), at most the last three places. It is
   left out when it would only repeat the two places the title names. A person
@@ -62,7 +65,10 @@ Each alert is written to tell you enough to decide whether to open the app:
   A package, bin or door reads `Seen from the Doorbell camera`: nothing tracks
   whether a package was delivered or taken, or whether a door is open.
 - **When it ends**, the row is replaced by a summary: `Left toward the Alley
-  after 3 min · 4 cameras`.
+  after 3 min · 4 cameras`. "Toward" is used only for a street zone the
+  subject actually went into; otherwise the summary names where they were
+  last seen (`Left from the Charger after 32 s`), and a leaving subject reads
+  `Running off from the Charger` or `Leaving the Back Walkway`.
 
 Night ("at night", from sunset to sunrise at `encounters.latitude` and
 `longitude`), how long the subject has stayed, the visit class and the brand

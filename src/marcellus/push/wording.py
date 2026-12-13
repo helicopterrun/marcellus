@@ -210,18 +210,33 @@ def path_text(names: Sequence[str]) -> str:
     return "… " + ARROW.join(names[-PATH_MAX:])
 
 
-def _toward(scene: Scene, display: Callable[[str], str | None]) -> str:
-    """" toward the Alley" for a leaving subject: the outermost (street-class)
-    zone the visit came through, else the visit's first zone, else ""."""
+def _the(name: str) -> str:
+    """"the Alley", "NW 49th ST" (an address takes no article), "the front
+    path" (a display name that brings its own)."""
+    if any(ch.isdigit() for ch in name) or name.lower().startswith("the "):
+        return name
+    return f"the {name}"
+
+
+def _last_place(scene: Scene) -> str:
+    """The zone the subject was last seen in: the newest one on the path,
+    else the scene's zone."""
     zones = zones_only(scene.zones_path)
-    here = scene.zone
-    target = next(
-        (z for z in zones if z != here and scene.zone_classes.get(z) == "street"), "",
-    ) or (zones[0] if zones and zones[0] != here else "")
-    if not target:
+    return zones[-1] if zones else scene.zone
+
+
+def _where_off(scene: Scene, display: Callable[[str], str | None]) -> str:
+    """Where a leaving subject went, or failing that where it left from:
+    " toward the Alley" only when the zone it was last seen in is a street
+    zone, so it actually headed there; else " from the Back Walkway"; else ""
+    (owner, 2026-12-13: never guess a direction from where they came in)."""
+    last = _last_place(scene)
+    if not last:
         return ""
-    name = place_name(target, display)
-    return f" toward {name}" if any(ch.isdigit() for ch in name) else f" toward the {name}"
+    name = _the(place_name(last, display))
+    if scene.zone_classes.get(last) == "street":
+        return f" toward {name}"
+    return f" from {name}"
 
 
 # ---------------------------------------------------------------- pieces
@@ -282,8 +297,8 @@ def action(scene: Scene, display: Callable[[str], str | None]) -> str:
         if heading == "approaching":
             return "Driving toward the house"
         if heading == "leaving":
-            toward = _toward(scene, display)
-            return f"Driving off{toward}" if toward else "Driving away"
+            off = _where_off(scene, display)
+            return f"Driving off{off}" if off else "Driving away"
         if heading == "passing":
             return "Driving past"
         return ""
@@ -306,8 +321,13 @@ def action(scene: Scene, display: Callable[[str], str | None]) -> str:
             text = f"{text}, {scene.nearest_ft} ft away"
         return text
     if heading == "leaving":
-        verb = "Running off" if running else "Leaving"
-        return f"{verb}{_toward(scene, display)}"
+        off = _where_off(scene, display)
+        if running:
+            return f"Running off{off}"
+        # "Leaving the Back Walkway" reads better than "Leaving from the".
+        if off.startswith(" from "):
+            return f"Leaving {off[len(' from '):]}"
+        return f"Leaving{off}"
     if heading == "passing":
         return "Running past" if running else "Passing through"
     if running:
@@ -345,7 +365,7 @@ def ending_body(
     duration_s: float | None, departed: bool = True, last_heading: str | None = None,
 ) -> str:
     """The summary sentence a resolve leaves in the row: "Left toward the
-    alley after 3 min · 4 cameras"."""
+    Alley after 3 min · 4 cameras", "Left from the Charger after 32 s"."""
     if scene.subject_kind in STATIC_SUBJECTS:
         if duration_s is None or duration_s < BRIEF_S:
             text = "Seen briefly"
@@ -356,14 +376,7 @@ def ending_body(
     elif not departed:
         text = f"Tracked for {fmt_duration(duration_s)}"
     else:
-        zones = zones_only(scene.zones_path)
-        last = zones[-1] if zones else ""
-        if last and scene.zone_classes.get(last) == "street":
-            name = place_name(last, display)
-            toward = f" toward {name}" if any(c.isdigit() for c in name) else f" toward the {name}"
-        else:
-            toward = _toward(scene, display) if last_heading == "leaving" else ""
-        text = f"Left{toward} after {fmt_duration(duration_s)}"
+        text = f"Left{_where_off(scene, display)} after {fmt_duration(duration_s)}"
     if scene.cameras >= 2:
         text = f"{text}{DOT}{scene.cameras} cameras"
     return text

@@ -515,7 +515,7 @@
       {
         "sends": [
           {
-            "body": "Left after 5 s",
+            "body": "Left from the Parking Area after 5 s",
             "collapse_id": "driveway-cam:vehicle:replay-card-parked-car-drives-off-golden-t1",
             "ephemeral": true,
             "interruption_level": "passive",
@@ -555,7 +555,7 @@
       {
         "sends": [
           {
-            "body": "Left after 30 s",
+            "body": "Left from the Garden after 30 s",
             "collapse_id": "garden-cam:animal:replay-card-quiet-reentry-golden-t1",
             "ephemeral": false,
             "interruption_level": "passive",
@@ -588,7 +588,7 @@
       {
         "sends": [
           {
-            "body": "Left after 1 min",
+            "body": "Left from the Garden after 1 min",
             "collapse_id": "garden-cam:animal:replay-card-quiet-reentry-golden-t1",
             "ephemeral": false,
             "interruption_level": "passive",
@@ -644,7 +644,7 @@
       {
         "sends": [
           {
-            "body": "Left after 1 min",
+            "body": "Left from the Garden after 1 min",
             "collapse_id": "garden-cam:animal:replay-card-quiet-resolve-golden-t1",
             "ephemeral": false,
             "interruption_level": "passive",
@@ -775,7 +775,7 @@
       {
         "sends": [
           {
-            "body": "Left after 45 s \u00b7 4 cameras",
+            "body": "Left from the Back Walkway after 45 s \u00b7 4 cameras",
             "collapse_id": "alley-wide:person:replay-card-visit-four-cameras-golden-t1",
             "ephemeral": false,
             "interruption_level": "passive",

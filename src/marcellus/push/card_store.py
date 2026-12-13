@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import sqlite3
 import time
+from collections.abc import Iterable
 from typing import cast
 
 from marcellus.push.cards import Card
@@ -519,7 +520,8 @@ def get_card_context(conn: sqlite3.Connection, card_key: str) -> dict[str, str] 
     row = conn.execute(
         "SELECT subject_kind, place_class, camera, zone_name, label, family, "
         "encounter_id, cameras_path_json, media_handle, zones_path_json, level_camera, "
-        "level_zone, level_place, urgent_zone, copy_who FROM push_cards WHERE card_key = ?",
+        "level_zone, level_place, urgent_zone, copy_who, copy_vehicles FROM push_cards "
+        "WHERE card_key = ?",
         (card_key,),
     ).fetchone()
     return dict(row) if row is not None else None
@@ -563,6 +565,28 @@ def set_copy_who(conn: sqlite3.Connection, card_key: str, who: str) -> None:
     resolve. Never an identity: brands and labels only."""
     if who:
         conn.execute("UPDATE push_cards SET copy_who = ? WHERE card_key = ?", (who, card_key))
+
+
+def add_copy_vehicles(
+    conn: sqlite3.Connection, card_key: str, labels: Iterable[str],
+) -> None:
+    """Remember vehicle labels seen moving during this visit (see
+    `push_cards.copy_vehicles`). Labels only, never an identity."""
+    new = {lbl for lbl in labels if lbl}
+    if not new:
+        return
+    row = conn.execute(
+        "SELECT copy_vehicles FROM push_cards WHERE card_key = ?", (card_key,)
+    ).fetchone()
+    if row is None:
+        return
+    have = {v for v in (row[0] or "").split(",") if v}
+    if new <= have:
+        return
+    conn.execute(
+        "UPDATE push_cards SET copy_vehicles = ? WHERE card_key = ?",
+        (",".join(sorted(have | new)), card_key),
+    )
 
 
 def find_dedup_candidate(
