@@ -130,7 +130,7 @@ async def test_four_cameras_one_row(phone: _Phone) -> None:
     assert subtitles[1] == "Alley → Parking Area"
     assert bodies[1] == "Still around · 11 s"
     assert titles[-1] == "Person · Alley to Back Walkway"
-    assert subtitles[-1] == "Alley → Parking Area → Stairs → Back Walkway"
+    assert subtitles[-1] == "… Parking Area → Stairs → Back Walkway"
     assert bodies[-1] == "Left after 48 s · 4 cameras"
 
     close = pushes[-1]
