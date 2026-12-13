@@ -449,6 +449,10 @@ CREATE TABLE IF NOT EXISTS push_cards (
     -- Notification wording: the subject as the live title last named it
     -- ("Amazon", "Person and dog"), so the resolve can say the same.
     copy_who      TEXT NOT NULL DEFAULT '',
+    -- Vehicle labels ("car") seen moving during this visit: they stay in the
+    -- subject ("Person and car") after the vehicle has gone. A vehicle parked
+    -- for the whole visit is never added (`delivery_wire._visit_labels`).
+    copy_vehicles TEXT NOT NULL DEFAULT '',
     -- Text already delivered on this row: {steady text key: highest level
     -- index it was delivered at}. A mutation that would say the same thing
     -- again, no louder, is not sent (`delivery_wire._already_said`).
@@ -1171,6 +1175,8 @@ _ADDED_COLUMNS: dict[str, list[tuple[str, str]]] = {
         # Notification wording round 4 (2026-12-12): the live title's subject.
         ("copy_who", "TEXT NOT NULL DEFAULT ''"),
         ("delivered_text_json", "TEXT NOT NULL DEFAULT '{}'"),
+        # 2026-12-13: vehicles that moved during the visit (comma-separated).
+        ("copy_vehicles", "TEXT NOT NULL DEFAULT ''"),
     ],
     "push_devices": [
         # v2 registration shape (notification-experience plan §8). Everything

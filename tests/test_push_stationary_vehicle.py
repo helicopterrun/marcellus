@@ -257,7 +257,8 @@ async def test_a_car_that_drove_off_left(
     zones: tuple[str, ...],
 ) -> None:
     body = await _arrive_and_end(sidecar_db_path, last, stationary=stationary, zones=zones)
-    assert body.startswith("Left after 5 min")
+    # Where it was last seen, not a guessed direction (2026-12-13).
+    assert body.startswith("Left from the Parking Area after 5 min")
 
 
 def test_scenario_steps_can_carry_positions() -> None:

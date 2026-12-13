@@ -11,6 +11,7 @@ from marcellus import db
 from marcellus.config import PushSection
 from marcellus.push import delivery_wire, policy_settings, wording
 from marcellus.push.delivery_wire import handle_delivery_event, handle_delivery_resolve
+from marcellus.push.engine import PushEngine
 from marcellus.push.models import Device, ReviewEvent
 from marcellus.push.transport import LogTransport
 
@@ -52,7 +53,9 @@ def test_same_visit_leaving() -> None:
         zones_path=("@shed", "alley", "parking_area", "charger", "back_walkway"),
         heading="leaving", elapsed_s=125, cameras=3, zone_classes=CLASSES,
     ))
-    assert copy.body == "Leaving toward the Alley · 2 min"
+    # Last seen on the Back Walkway, no street zone ahead: name where they
+    # left from, never a guessed direction (owner, 2026-12-13).
+    assert copy.body == "Leaving the Back Walkway · 2 min"
 
 
 def test_same_visit_end() -> None:
@@ -309,4 +312,137 @@ async def test_brand_and_subtitle_reach_the_payload_and_the_resolve_keeps_who(
     assert cards[1]["aps"]["alert"]["subtitle"] == "Garden → Pool"
     assert cards[-1]["mutation"] == "resolve"
     assert cards[-1]["aps"]["alert"]["title"] == "UPS · Garden to Pool"
-    assert cards[-1]["aps"]["alert"]["body"].startswith("Left after 1 min")
+    assert cards[-1]["aps"]["alert"]["body"].startswith("Left from the Pool after 1 min")
+
+
+# -- the 2026-12-13 19:24 Charger visit ----------------------------------------
+
+
+def test_leaving_with_no_street_zone_names_where_they_left_from() -> None:
+    """19:23:59 escalate and 19:24:19 resolve: Back Walkway → Charger, then
+    off. Both said "toward the Back Walkway", the zone they came FROM."""
+    scene = dict(
+        camera="stairway-wide", zone="charger", place_class="off_limits",
+        zones_path=("@shed", "back_walkway", "charger"), zone_classes=CLASSES,
+    )
+    live = _compose(wording.Scene(
+        "person", ("person",), heading="leaving", speed="running", elapsed_s=11,
+        **scene,  # type: ignore[arg-type]
+    ))
+    assert live.body == "Running off from the Charger · 11 s"
+    ends = _compose(
+        wording.Scene("person", cameras=4, who_text="Person", **scene),  # type: ignore[arg-type]
+        closing=True, duration_s=32.0,
+    )
+    assert ends.body == "Left from the Charger after 32 s · 4 cameras"
+    # "toward" stays for a street zone they actually headed into.
+    out = _compose(wording.Scene(
+        "person", ("person",), zone="alley", heading="leaving", elapsed_s=30,
+        zones_path=("charger", "parking_area", "alley"), zone_classes=CLASSES,
+    ))
+    assert out.body == "Leaving toward the Alley · 30 s"
+    car = _compose(wording.Scene(
+        "vehicle", ("car",), zone="parking_area", heading="leaving",
+        zones_path=("parking_area",), zone_classes=CLASSES,
+    ))
+    assert car.body == "Driving off from the Parking Area"
+
+
+def _engine(sidecar_db_path: Path) -> PushEngine:
+    return PushEngine(db_path=str(sidecar_db_path), transport=LogTransport(), server_id="s")
+
+
+async def _visit_with_a_car(
+    sidecar_db_path: Path, *, car_track: str, car_stationary: bool, car_leaves: bool = False,
+) -> list[dict]:
+    """A person on the stairway camera with a car in the same review, then
+    the resolve. Returns the card pushes."""
+    _apply()
+    engine = _engine(sidecar_db_path)
+    person = f"{T0:.6f}-person"
+    engine.tracks.observe_object("stairway", person, ("garden",), now=T0, label="person")
+    engine.tracks.observe_object(
+        "stairway", car_track, ("garden",), now=T0, label="car", stationary=car_stationary,
+    )
+    conn = db.open_sidecar(sidecar_db_path)
+    transport = LogTransport()
+    config = PushSection(delivery_enabled=True)
+    try:
+        steps: list[tuple[tuple[str, ...], tuple[str, ...], str]] = [
+            (("person", "car"), (person, car_track), "garden"),
+        ]
+        if car_leaves:
+            # The car has gone: the next review is the person alone.
+            steps.append((("person",), (person,), "pool"))
+        for i, (labels, tids, zone) in enumerate(steps):
+            await handle_delivery_event(
+                ReviewEvent(
+                    review_id="r1", camera="stairway", severity="alert", labels=labels,
+                    track_ids=tids, zones=(zone,),
+                ),
+                conn=conn, devices=[_device()], transport=transport, config=config,
+                engine=engine, now=T0 + 5 + i * 10,
+            )
+        await handle_delivery_resolve(
+            "stairway", person, conn=conn, devices=[_device()], transport=transport,
+            config=config, engine=engine, now=T0 + 60,
+        )
+    finally:
+        conn.close()
+    return [s["payload"] for s in transport.sent if not s.get("live_activity")]
+
+
+@pytest.mark.asyncio
+async def test_a_car_parked_for_the_whole_visit_is_not_in_the_title(
+    sidecar_db_path: Path,
+) -> None:
+    """19:24:02: encounter_merge adopted a car track that began about four
+    hours earlier, and the resolve read "Person and car · Back Walkway to
+    Charger". A vehicle parked through the whole visit is scenery."""
+    cards = await _visit_with_a_car(
+        sidecar_db_path, car_track=f"{T0 - 14_190:.6f}-car", car_stationary=True,
+    )
+    titles = [c["aps"]["alert"]["title"] for c in cards]
+    assert titles[0] == "Person in the Garden"
+    assert cards[-1]["mutation"] == "resolve"
+    assert titles[-1].startswith("Person")
+    assert not any("car" in t for t in titles)
+
+
+@pytest.mark.asyncio
+async def test_a_car_that_moved_during_the_visit_stays_in_the_title(
+    sidecar_db_path: Path,
+) -> None:
+    """A car that drove in during the visit (track began 20 s in) is part of
+    it, and stays named after it has gone."""
+    cards = await _visit_with_a_car(
+        sidecar_db_path, car_track=f"{T0 + 20:.6f}-car", car_stationary=False,
+        car_leaves=True,
+    )
+    titles = [c["aps"]["alert"]["title"] for c in cards]
+    assert titles[0] == "Person and car in the Garden"
+    assert cards[-1]["mutation"] == "resolve"
+    assert titles[-1].startswith("Person and car")
+
+
+@pytest.mark.asyncio
+async def test_a_parked_car_card_still_names_the_car(sidecar_db_path: Path) -> None:
+    """The rule is about a visit's scenery: a vehicle card is the vehicle."""
+    _apply()
+    engine = _engine(sidecar_db_path)
+    car = f"{T0 - 14_190:.6f}-car"
+    engine.tracks.observe_object("stairway", car, ("garden",), now=T0, label="car",
+                                 stationary=True)
+    conn = db.open_sidecar(sidecar_db_path)
+    transport = LogTransport()
+    try:
+        await handle_delivery_event(
+            ReviewEvent(review_id="r1", camera="stairway", severity="alert", labels=("car",),
+                        track_ids=(car,), zones=("garden",)),
+            conn=conn, devices=[_device()], transport=transport,
+            config=PushSection(delivery_enabled=True), engine=engine, now=T0 + 5,
+        )
+    finally:
+        conn.close()
+    cards = [s["payload"] for s in transport.sent if not s.get("live_activity")]
+    assert cards and cards[0]["aps"]["alert"]["title"].startswith("Car")
