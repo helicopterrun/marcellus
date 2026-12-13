@@ -1,7 +1,8 @@
 {
   "aps": {
     "alert": {
-      "body": "3 cameras \u00b7 1 min",
+      "body": "Left after 1 min \u00b7 3 cameras",
+      "subtitle": "Alley \u2192 Parking Area \u2192 Back Walkway",
       "title": "Person \u00b7 Alley to Back Walkway"
     },
     "category": "card.silent",
@@ -32,7 +33,7 @@
   "mutation": "resolve",
   "place_class": "yard",
   "primary": "Person \u00b7 Alley to Back Walkway",
-  "secondary": "3 cameras \u00b7 1 min",
+  "secondary": "Left after 1 min \u00b7 3 cameras",
   "started_ts": 1785952527.704,
   "state_since_ts": 1785952527.704,
   "subject_kind": "person",

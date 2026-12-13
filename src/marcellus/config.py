@@ -1558,6 +1558,12 @@ class PushSection(BaseModel):
     # against real duplicates before switching it on, same validation shape
     # as `geometric_dedup`.
     encounter_merge: bool = False
+    # Notification wording: a place phrase per zone, replacing the built-in
+    # preposition guess ("near the Charger", "at the Front Door"). Keyed by
+    # Frigate zone name, or "@<camera>" for a sighting outside every zone on
+    # that camera. Example: {"wildlife": "in the garden",
+    # "@stairway-tight": "on the stairway side"}. Empty: guesses only.
+    copy_zone_phrases: dict[str, str] = Field(default_factory=dict)
     # Budget for the synchronous encounter link the push path awaits before
     # delivery. On timeout the push goes out unthreaded/unmerged rather than
     # late -- the queued worker still links the review a moment later.

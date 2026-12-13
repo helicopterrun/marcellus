@@ -185,3 +185,14 @@ def _default_frigate_reachable(monkeypatch: pytest.MonkeyPatch) -> Iterator[None
         "marcellus.routes.health.get_stream_client", _fake_get_stream_client
     )
     yield
+
+
+@pytest.fixture(autouse=True)
+def _day_for_wording(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Notification wording says "at night" from the clock (and, without a
+    configured location, the host's local time zone): pin it to day so copy
+    assertions and replay goldens do not depend on when or where tests run.
+    A test about the night wording patches `_night_now` back itself."""
+    from marcellus.push import delivery_wire
+
+    monkeypatch.setattr(delivery_wire, "_night_now", lambda engine, now: False)

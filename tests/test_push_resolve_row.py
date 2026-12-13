@@ -12,7 +12,6 @@ from marcellus.config import PushSection
 from marcellus.push import policy_settings
 from marcellus.push.delivery_wire import (
     _visit_started,
-    _visit_story,
     handle_delivery_event,
     handle_delivery_resolve,
 )
@@ -52,17 +51,22 @@ def _cards(transport: LogTransport) -> list[dict]:
 @pytest.mark.parametrize(
     ("duration", "text"),
     [
-        (None, "brief visit"),
-        (0.0, "brief visit"),
-        (4.0, "brief visit"),
-        (40.0, "left after 40 s"),
-        (300.0, "left after 5 min"),
-        (3700.0, "left after 1 hr 1 min"),
+        (None, "Brief visit"),
+        (0.0, "Brief visit"),
+        (4.0, "Brief visit"),
+        (40.0, "Left after 40 s"),
+        (300.0, "Left after 5 min"),
+        (3700.0, "Left after 1 hr 1 min"),
     ],
 )
 def test_resolve_copy_states_a_real_duration(duration: float | None, text: str) -> None:
-    assert _visit_story(duration) == text
-    assert "just now" not in _visit_story(duration)
+    from marcellus.push import wording
+
+    body = wording.ending_body(
+        wording.Scene("person", ("person",)), lambda z: None, duration_s=duration,
+    )
+    assert body == text
+    assert "just now" not in body
 
 
 def test_visit_start_prefers_frigates_own_start_when_sane() -> None:
@@ -96,7 +100,7 @@ async def test_resolve_row_keeps_what_the_row_it_replaces_said(sidecar_db_path: 
         assert resolve["aps"]["alert"]["title"] == create["aps"]["alert"]["title"]
         assert "Garden" in resolve["aps"]["alert"]["title"]
         assert resolve["aps"]["thread-id"] == create["aps"]["thread-id"]
-        assert resolve["aps"]["alert"]["body"].startswith("left after 49 s")
+        assert resolve["aps"]["alert"]["body"].startswith("Left after 49 s")
         assert resolve["zone_name"] == "garden"
         assert resolve["label"] == "cat"
         assert resolve["place_class"] == create["place_class"]

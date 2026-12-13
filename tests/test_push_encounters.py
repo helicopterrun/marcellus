@@ -299,10 +299,10 @@ async def test_merge_on_routes_second_camera_onto_the_first_card(
     first, second = transport.sent[0]["payload"], transport.sent[1]["payload"]
     assert first["mutation"] == "create"
     assert second["mutation"] == "enrich", "a camera crossing is an ENRICH, not a new kind"
-    # A visit row: the title names where it started and where it is now,
-    # the body counts cameras (tests/test_push_visit_rows.py has the rest).
-    assert second["primary"] == "Person \u00b7 Front Door to Side Path"
-    assert second["secondary"] == "2 cameras"
+    # A visit row: the title names where the visitor is now and the
+    # subtitle the path (tests/test_push_visit_rows.py has the rest).
+    assert second["primary"] == "Person on the Side Path"
+    assert second["aps"]["alert"]["subtitle"] == "Front Door \u2192 Side Path"
     assert second["cameras_path"] == ["alley_wide", "stairway_wide"]
     # The row keeps the first camera; the enrich names the second camera's
     # track and says which camera that track is on.
@@ -519,17 +519,13 @@ async def test_card_stays_open_until_its_last_contributing_track_ends(
 # --------------------------------------------------------------------------
 
 
-def test_cameras_path_text_caps_at_four_with_an_ellipsis() -> None:
-    from marcellus.push.delivery_wire import _cameras_path_text
+def test_path_text_caps_at_four_with_an_ellipsis() -> None:
+    from marcellus.push.wording import path_text
 
-    assert _cameras_path_text(["alley_wide"]) == "Alley Wide"
-    assert _cameras_path_text(["alley_wide", "stairway_wide"]) == (
-        "Alley Wide → Stairway Wide"
-    )
-    assert _cameras_path_text(["a", "b", "c", "d"]) == "A → B → C → D"
-    assert _cameras_path_text(["a", "b", "c", "d", "e"]) == (
-        "… B → C → D → E"
-    )
+    assert path_text(["Alley"]) == "Alley"
+    assert path_text(["Alley", "Charger"]) == "Alley → Charger"
+    assert path_text(["A", "B", "C", "D"]) == "A → B → C → D"
+    assert path_text(["A", "B", "C", "D", "E"]) == "… B → C → D → E"
 
 
 def test_content_state_additive_fields_stay_off_the_wire_when_absent() -> None:

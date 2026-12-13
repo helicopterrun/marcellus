@@ -40,10 +40,38 @@ configure the ladder in the Elsinore app (Settings → Alerts) and the app's
 choices sync to the sidecar. See your live matrix in
 [Settings → Push](/settings#push).
 
+## What a notification says
+
+Each alert is written to tell you enough to decide whether to open the app:
+
+- **Title: who and where.** The object labels Frigate saw (`Cat`, `Car`,
+  `Person and dog`, `2 people`), or a delivery brand when Frigate names one
+  (`Amazon at the Front Door`), then where the subject is now. The place
+  word is guessed from the zone name: "at" for doors and gates, "in" for
+  gardens, yards, parking and alleys, "on" for walkways, sidewalks and street
+  addresses, "near" for anything else. Set your own with
+  `push.copy_zone_phrases`.
+- **Subtitle: the path**, when the subject has crossed two or more zones
+  (`Alley → Parking Area → Charger`). A person who arrived by car (visit class
+  `car_arrival`) reads `Arrived by car → Front Door`.
+- **Body: what they are doing and for how long**, such as
+  `Running toward the house · 40 s`, `Standing at the door · still there after
+  2 min`, `Passing through at night` or `Parked`. Direction comes from the
+  heading you drew on the Cameras page (or the one derived from the map).
+  A package, bin or door reads `Seen from the Doorbell camera`: nothing tracks
+  whether a package was delivered or taken, or whether a door is open.
+- **When it ends**, the row is replaced by a summary: `Left toward the Alley
+  after 3 min · 4 cameras`.
+
+Night ("at night", from sunset to sunrise at `encounters.latitude` and
+`longitude`), how long the subject has stayed, the visit class and the brand
+change only the words. None of them makes a notification louder or quieter.
+
 ## Names never leave your server
 
 A recognized person is described exactly like an unrecognized one ("Person near
-Front Door"). Names, generated handles and face numbers are never put in an
+the Front Door"). Delivery brands (Amazon, UPS, FedEx, USPS, DHL) are the only
+sub-labels that can appear in the words. Names, generated handles and face numbers are never put in an
 alert title or body, a Live Activity, or anything sent through the push relay to
 Apple. Recognition still works for what it is for: it can relax a card's tier
 (see recognition under the ladder), and the app shows who it was once you open
@@ -112,6 +140,7 @@ notifications it *would* have merged.
 |---|---|---|
 | `encounter_threading` | `true` | Every notification from one crossing lands in the same Notification Center group, whichever camera saw it, and carries the encounter id so a tap opens the crossing. Presentation only. |
 | `encounter_merge` | `false` | One notification per visit, updated as the subject moves, instead of one per camera. With it off the sidecar only records what it would have merged. |
+| `copy_zone_phrases` | `{}` | The place phrase a notification title uses for a zone, replacing the built-in guess. Keyed by Frigate zone name, or `@<camera>` for a sighting outside every zone on that camera, for example `{"wildlife": "in the garden", "@stairway-tight": "on the stairway side"}`. |
 | `encounter_link_timeout_s` | `0.25` | How long, in seconds, a notification waits for its encounter link before sending unthreaded rather than delaying the buzz. |
 
 All three are live-tunable from [Settings](/settings).

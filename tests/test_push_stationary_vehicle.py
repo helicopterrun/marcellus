@@ -12,7 +12,6 @@ from marcellus import db
 from marcellus.config import PushSection
 from marcellus.push import delivery_wire, policy_settings
 from marcellus.push.delivery_wire import (
-    _presence_story,
     handle_delivery_event,
     handle_delivery_resolve,
 )
@@ -195,11 +194,18 @@ async def test_the_hold_is_vehicles_only_and_can_be_turned_off(sidecar_db_path: 
 
 
 def test_presence_copy() -> None:
-    assert _presence_story(None) == "brief sighting"
-    assert _presence_story(3.0) == "brief sighting"
-    assert _presence_story(40.0) == "tracked for 40 s"
-    assert _presence_story(362.0) == "tracked for 6 min"
-    assert _presence_story(3700.0) == "tracked for 1 hr 1 min"
+    from marcellus.push import wording
+
+    def end(d: float | None) -> str:
+        return wording.ending_body(
+            wording.Scene("vehicle", ("car",)), lambda z: None, duration_s=d, departed=False,
+        )
+
+    assert end(None) == "Brief visit"
+    assert end(3.0) == "Brief visit"
+    assert end(40.0) == "Tracked for 40 s"
+    assert end(362.0) == "Tracked for 6 min"
+    assert end(3700.0) == "Tracked for 1 hr 1 min"
 
 
 async def _arrive_and_end(
@@ -233,7 +239,7 @@ async def _arrive_and_end(
 @pytest.mark.asyncio
 async def test_a_car_lost_where_it_parked_did_not_leave(sidecar_db_path: Path) -> None:
     body = await _arrive_and_end(sidecar_db_path, [], stationary=True)
-    assert body.startswith("tracked for 5 min")
+    assert body.startswith("Tracked for 5 min")
     assert "left" not in body
 
 
@@ -251,7 +257,7 @@ async def test_a_car_that_drove_off_left(
     zones: tuple[str, ...],
 ) -> None:
     body = await _arrive_and_end(sidecar_db_path, last, stationary=stationary, zones=zones)
-    assert body.startswith("left after 5 min")
+    assert body.startswith("Left after 5 min")
 
 
 def test_scenario_steps_can_carry_positions() -> None:

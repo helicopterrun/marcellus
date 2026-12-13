@@ -1,8 +1,8 @@
 {
   "aps": {
     "alert": {
-      "body": "Courier left a box on the porch",
-      "title": "Package at the front door"
+      "body": "Seen from the Doorbell camera \u00b7 42 s",
+      "title": "Package at the Front Door"
     },
     "category": "card.urgent",
     "interruption-level": "time-sensitive",
@@ -22,8 +22,8 @@
   "media": "h_9f3a1c2d3e4f5061",
   "mutation": "escalate",
   "place_class": "doors",
-  "primary": "Package at the front door",
-  "secondary": "Courier left a box on the porch",
+  "primary": "Package at the Front Door",
+  "secondary": "Seen from the Doorbell camera \u00b7 42 s",
   "started_ts": 1785952580.704,
   "state_since_ts": 1785952580.704,
   "subject_kind": "package",

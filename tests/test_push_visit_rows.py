@@ -122,11 +122,16 @@ async def test_four_cameras_one_row(phone: _Phone) -> None:
 
     titles = [p["aps"]["alert"]["title"] for p in pushes]
     bodies = [p["aps"]["alert"]["body"] for p in pushes]
-    assert titles[0] == "Person near Alley"
-    assert titles[1] == "Person · Alley to Parking Area"
-    assert bodies[1] == "2 cameras"
+    subtitles = [p["aps"]["alert"].get("subtitle") for p in pushes]
+    # Wording round 4: live title = who and where now, subtitle = the path,
+    # body = doing and how long; the close is a summary sentence.
+    assert titles[0] == "Person in the Alley" and subtitles[0] is None
+    assert titles[1] == "Person in the Parking Area"
+    assert subtitles[1] == "Alley → Parking Area"
+    assert bodies[1] == "Still around · 11 s"
     assert titles[-1] == "Person · Alley to Back Walkway"
-    assert bodies[-1] == "4 cameras · 48 s"
+    assert subtitles[-1] == "Alley → Parking Area → Stairs → Back Walkway"
+    assert bodies[-1] == "Left after 48 s · 4 cameras"
 
     close = pushes[-1]
     assert close["cameras_path"] == ["alley_wide", "stairway_wide", "stairway_tight", "shed"]
@@ -239,18 +244,31 @@ async def test_an_urgent_row_names_the_place_that_made_it_urgent(phone: _Phone) 
     at_charger = phone.pushes[-1]
     assert at_charger["mutation"] == "escalate" and at_charger["level"] == "urgent"
     # The title already says Charger: no extra clue.
-    assert at_charger["aps"]["alert"]["title"] == "Person · Alley to Charger"
-    assert at_charger["aps"]["alert"]["body"] == "2 cameras"
+    assert at_charger["aps"]["alert"]["title"] == "Person near the Charger"
+    assert at_charger["aps"]["alert"]["body"] == "Still around · 11 s"
 
     await phone.gone("alley_wide", a, 12)
     await phone.gone("stairway_wide", b, 20)
     await phone.see("shed", c, "back_walkway", 21)
     moved_on = phone.pushes[-1]
-    assert moved_on["aps"]["alert"]["title"] == "Person · Alley to Back Walkway"
-    assert moved_on["aps"]["alert"]["body"] == "3 cameras · was at Charger"
+    assert moved_on["aps"]["alert"]["title"] == "Person on the Back Walkway"
+    # The subtitle carries the Charger, so the body needs no clue.
+    assert moved_on["aps"]["alert"]["subtitle"] == "Alley → Charger → Back Walkway"
+    assert moved_on["aps"]["alert"]["body"] == "Still around · 21 s"
 
     await phone.gone("shed", c, 40)
-    assert phone.pushes[-1]["aps"]["alert"]["body"] == "3 cameras · 40 s · was at Charger"
+    assert phone.pushes[-1]["aps"]["alert"]["body"] == "Left after 40 s · 3 cameras"
+
+
+def test_urgent_clue_when_nothing_else_names_the_place() -> None:
+    from marcellus.push import wording
+
+    scene = wording.Scene(
+        "person", ("person",), camera="shed", zone="back_walkway",
+        zones_path=("back_walkway",), urgent_zone="charger", elapsed_s=30,
+    )
+    copy = wording.compose(scene, display=lambda z: None)
+    assert copy.body == "Still around · 30 s · was at Charger"
 
 
 @pytest.mark.asyncio
@@ -287,7 +305,7 @@ async def test_flag_off_changes_nothing(sidecar_db_path: Path) -> None:
             k not in p for p in phone.pushes
             for k in ("merged_into", "event_camera", "zones_path", "cameras_count")
         )
-        assert phone.pushes[1]["aps"]["alert"]["title"] == "Person near Parking Area"
+        assert phone.pushes[1]["aps"]["alert"]["title"] == "Person in the Parking Area"
     finally:
         phone.conn.close()
 

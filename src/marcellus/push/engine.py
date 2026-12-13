@@ -105,6 +105,10 @@ class PushEngine:
     # of sync with `config.py`. `None` (the default, e.g. in tests that build
     # a `PushEngine` directly) behaves exactly like `delivery_enabled=False`.
     push_config: PushSection | None = None
+    #: The house's location (`encounters.latitude`/`longitude`), for "at
+    #: night" in notification wording. None: the host clock's 22:00-06:00.
+    latitude: float | None = None
+    longitude: float | None = None
 
     #: Encounters live hook (encounters/service.py's `EncounterService.
     #: observe_review`, wired in server.py's lifespan). Called first, inside

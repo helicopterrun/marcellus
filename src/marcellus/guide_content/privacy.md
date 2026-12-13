@@ -47,11 +47,13 @@ fields (see `push/delivery.py`, `push/live_activities.py`,
 
 **Alert banner (a "card")**
 
-- `title` and `body` text, for example "Person near Front Door" and
-  "Alley Wide camera · 2 min". These contain the subject kind (person,
-  vehicle, package and so on, or Frigate's object label), your zone display
-  name, the camera name, how long ago, and short status words such as
-  "approaching the house" or a rounded distance in feet.
+- `title`, `subtitle` and `body` text, for example "Person near the
+  Charger", "Alley → Parking Area → Charger" and "Running toward the house ·
+  40 s". These contain Frigate's object labels, a delivery brand when Frigate
+  recognised one (Amazon, UPS, FedEx, USPS, DHL), your zone display names and
+  the place phrases you configured, sometimes a camera name, how long, and
+  short status words such as "walking toward the house", "at night", "arrived
+  by car" or a rounded distance in feet.
 - `camera`, `zone_name`, `subject_kind`, `place_class` (Public, Grounds,
   Entrances or Restricted), `level`, `mutation` (created, escalated,
   resolved and so on), and `glyph` (an icon id).
@@ -103,18 +105,17 @@ Only the device token and environment. The relay supplies fixed text itself.
 
 ### Do people's names reach alerts?
 
-No. The code that writes alert text, `_copy()` in
-`src/marcellus/push/delivery_wire.py` (the definition begins at line 297; its
-docstring states "Never takes an identity"), has no parameter through which a
-name, handle or face number could arrive. Every caller passes only the subject
-kind, label, camera, zone and elapsed time (call sites at lines 1193, 1588,
-1860, 1935 and 2161). When a face is recognised
-(`handle_recognition_event`, line 2087) the alert may be downgraded to a
-quieter level, but the words are built by the same function and so are
-identical to an unrecognised person's. Recognised-person names appear on the
-Encounters pages and the Identities pages of your own server, never in a
-push. Encounter titles are built only for those pages, and the encounters
-design notes say "Push never uses these titles".
+No. The code that writes alert text is `push/wording.py`. Its docstring
+states "Never takes an identity". It reads Frigate's object labels and the
+review's sub-labels, but it keeps only sub-labels that are delivery brands
+(`brands_of`, matched against a fixed list: Amazon, UPS, FedEx, USPS and DHL).
+A face name that Frigate puts in the same sub-label list is dropped before
+any text is built, and a test checks this. When a face is recognised
+(`handle_recognition_event` in `push/delivery_wire.py`) the alert may be
+downgraded to a quieter level, but the words are built the same way and so
+are identical to an unrecognised person's. Recognised-person names appear on
+the Encounters pages and the Identities pages of your own server, never in a
+push.
 
 The camera and zone names are your own labels, and can be personal (for
 example a zone you named after a room). Rename them if you do not want them

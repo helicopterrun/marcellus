@@ -445,7 +445,10 @@ CREATE TABLE IF NOT EXISTS push_cards (
     level_camera  TEXT NOT NULL DEFAULT '',
     level_zone    TEXT NOT NULL DEFAULT '',
     level_place   TEXT NOT NULL DEFAULT '',
-    urgent_zone   TEXT NOT NULL DEFAULT ''
+    urgent_zone   TEXT NOT NULL DEFAULT '',
+    -- Notification wording: the subject as the live title last named it
+    -- ("Amazon", "Person and dog"), so the resolve can say the same.
+    copy_who      TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS idx_push_cards_open
     ON push_cards(closed, level, last_sound_at);
@@ -794,7 +797,8 @@ CREATE TABLE IF NOT EXISTS push_decisions (
     kind          TEXT,                 -- create|escalate|deescalate|resolve|resound|...
     ephemeral     INTEGER,              -- resolve only: the payload's flag
     devices_json  TEXT,                 -- {device_id: row|live_activity|...}
-    zones_current_csv TEXT              -- zones occupied when decided (routed on)
+    zones_current_csv TEXT,             -- zones occupied when decided (routed on)
+    subtitle      TEXT                  -- aps.alert.subtitle as sent (the path)
 );
 -- Counters that must survive a restart (push/store.bump_counter): the
 -- shadow counts that decide whether `encounter_merge` and `geometric_dedup`
@@ -1104,6 +1108,8 @@ _ADDED_COLUMNS: dict[str, list[tuple[str, str]]] = {
         ("ephemeral", "INTEGER"),
         ("devices_json", "TEXT"),
         ("zones_current_csv", "TEXT"),
+        # Wording round 4 (2026-12-12): the subtitle (path) as sent.
+        ("subtitle", "TEXT"),
     ],
     "push_card_track_aliases": [
         # Re-entry coalescing (push/card_store.find_reentry_candidate). Also
@@ -1150,6 +1156,8 @@ _ADDED_COLUMNS: dict[str, list[tuple[str, str]]] = {
         ("level_zone", "TEXT NOT NULL DEFAULT ''"),
         ("level_place", "TEXT NOT NULL DEFAULT ''"),
         ("urgent_zone", "TEXT NOT NULL DEFAULT ''"),
+        # Notification wording round 4 (2026-12-12): the live title's subject.
+        ("copy_who", "TEXT NOT NULL DEFAULT ''"),
     ],
     "push_devices": [
         # v2 registration shape (notification-experience plan §8). Everything
