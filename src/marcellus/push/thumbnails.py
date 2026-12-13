@@ -20,6 +20,15 @@ Two properties this module has to keep:
 Note on Frigate: `snapshot.jpg` ignores `h=`/`quality=` on the deployed
 version (verified live 2026-08-05 -- both return the full 1280x720, 181KB
 frame), so the resize happens here rather than upstream.
+
+**Cropped to the subject** (2026-12-12): the full frame shrunk to 320 px left
+a person at night a few pixels tall. The event snapshot is asked for with
+`crop=1&bbox=0`: Frigate (0.18 `util/image.get_snapshot_bytes`) cuts a square
+around the object's box from the same frame the box was measured on, 1.1x
+the box and never under 300 px of the source frame -- on a 1280x720 camera
+that is at least about 40% of the frame height, enough to see where they
+are. No bounding box is drawn. If the crop fails the clean full frame
+(`bbox=0`) is used, then the camera's latest frame.
 """
 
 from __future__ import annotations
@@ -77,6 +86,7 @@ async def fetch_thumbnail(
     max_edge: int = DEFAULT_MAX_EDGE,
     quality: int = DEFAULT_QUALITY,
     timeout: float = 5.0,
+    crop: bool = True,
 ) -> bytes | None:
     """The pre-warmed thumbnail for one match, or None if anything went wrong.
 
@@ -88,7 +98,10 @@ async def fetch_thumbnail(
     base = frigate_base_url.rstrip("/")
     candidates = []
     if event_id:
-        candidates.append(f"{base}/api/events/{event_id}/snapshot.jpg")
+        snapshot = f"{base}/api/events/{event_id}/snapshot.jpg"
+        if crop:
+            candidates.append(f"{snapshot}?crop=1&bbox=0")
+        candidates.append(f"{snapshot}?bbox=0")
     if camera:
         candidates.append(f"{base}/api/{camera}/latest.jpg")
 

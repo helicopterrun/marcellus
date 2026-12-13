@@ -798,6 +798,7 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
             thumbnail_max_edge=settings.push.thumbnail_max_edge,
             thumbnail_quality=settings.push.thumbnail_quality,
             thumbnail_timeout_s=settings.push.thumbnail_timeout_s,
+            thumbnail_crop=settings.push.thumbnail_crop,
             dwell_source=settings.push.dwell_source,
             activity_resolution_s=settings.push.activity_resolution_s,
             card_resolution_s=settings.push.card_resolution_s,

@@ -1461,6 +1461,10 @@ class PushSection(BaseModel):
     thumbnail_max_edge: int = 320
     thumbnail_quality: int = 60
     thumbnail_timeout_s: float = 5.0
+    # Crop the notification picture to the subject (Frigate's crop=1, no
+    # bounding box drawn); the clean full frame is the fallback. False sends
+    # the clean full frame, shrunk.
+    thumbnail_crop: bool = True
     # Where a situation's loiter check gets its clock and its zone occupancy.
     #
     # "events" subscribes to `frigate/events` for dwell only. "reviews" is the

@@ -47,8 +47,8 @@ async def test_zone_change_mutates_same_card_not_a_new_one(sidecar_db_path: Path
     device = make_device()
     engine = PushEngine(db_path=str(sidecar_db_path), transport=transport, server_id="s_test")
     # external_base_url + engine are both present here on purpose: proves
-    # `escalate` gets no `media` even when the infrastructure for it exists,
-    # not merely because nothing was configured.
+    # a log-level card pushes nothing even when the infrastructure for
+    # media exists, not merely because nothing was configured.
     config = PushSection(delivery_enabled=True, external_base_url=EXTERNAL_BASE_URL)
 
     # Pin vehicle/yard to ignore so both evaluations land on the same

@@ -68,6 +68,8 @@ class PushEngine:
     thumbnail_max_edge: int = 320
     thumbnail_quality: int = 60
     thumbnail_timeout_s: float = 5.0
+    #: Crop the notification picture to the subject (`thumbnails.py`).
+    thumbnail_crop: bool = True
     gc_interval_s: float = 300.0
 
     #: Per-`(camera, track_id)` dwell state -- the only way to derive loiter
@@ -591,6 +593,7 @@ class PushEngine:
             max_edge=self.thumbnail_max_edge,
             quality=self.thumbnail_quality,
             timeout=self.thumbnail_timeout_s,
+            crop=self.thumbnail_crop,
         )
         if not jpeg:
             logger.info(
