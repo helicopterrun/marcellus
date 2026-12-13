@@ -215,7 +215,9 @@ async def test_two_cameras_same_zone_within_window_merge_into_one_card(sidecar_d
     assert merged_payload["mutation"] == "enrich"
     assert merged_payload["card_key"] == "cam-a:person:trkA"
     assert merged_payload["camera"] == "cam-a"
-    assert "also on Cam-B" in merged_payload["secondary"]
+    # Wording round 4: the title names the place, so no camera in the body.
+    assert merged_payload["primary"] == "Person at the Front Door"
+    assert "Cam" not in merged_payload["secondary"]
 
     alias = conn.execute(
         "SELECT card_key FROM push_card_track_aliases WHERE camera = 'cam-b' AND track_id = 'trkB'"

@@ -620,8 +620,8 @@ def _build_card_push_silent() -> dict[str, Any]:
         camera=CAMERA,
         zone_name="front_door",
         glyph="shippingbox.fill",
-        primary="Package at the front door",
-        secondary="Courier left a box on the porch",
+        primary="Package at the Front Door",
+        secondary="Seen from the Doorbell camera \u00b7 42 s",
         event_ts=SENT_AT,
         media=HANDLE,
         deep_link=f"elsinore://camera/{CAMERA}",
@@ -636,8 +636,6 @@ def _build_card_push_resolve() -> dict[str, Any]:
     in place, so it carries the same title, zone, label and thread as the
     create, the event's final snapshot, a real duration in the body and in
     `duration_s`/`started_ts`/`ended_ts`, and an explicit `ephemeral`."""
-    from marcellus.push.delivery_wire import _visit_story
-
     started, ended = SENT_AT - 40.0, SENT_AT
     card = Card(
         card_key=CARD_KEY,
@@ -660,8 +658,8 @@ def _build_card_push_resolve() -> dict[str, Any]:
         camera=CAMERA,
         zone_name="front_door",
         glyph="shippingbox.fill",
-        primary="Package at the front door",
-        secondary=_visit_story(ended - started),
+        primary="Package at the Front Door",
+        secondary="No longer seen after 40 s",
         event_ts=ended,
         media=HANDLE,
         event_id=TRACK_ID,
@@ -687,8 +685,6 @@ def _build_card_push_resolve_encounter() -> dict[str, Any]:
     A resolve carries `encounter_id` whenever any earlier mutation of the
     same card knew it: the card stores it, and the resolve is built from the
     stored card."""
-    from marcellus.push.delivery_wire import _visit_story
-
     started, ended = SENT_AT - 95.0, SENT_AT
     encounter = "e_4c1d9a7b2f0e4a6c8d3b5f7a9c1e2d4f"
     card = Card(
@@ -712,8 +708,9 @@ def _build_card_push_resolve_encounter() -> dict[str, Any]:
         camera="alley",
         zone_name="parking_area",
         glyph="figure.walk",
-        primary="Person near Parking Area",
-        secondary=_visit_story(ended - started),
+        primary="Person \u00b7 Alley to Parking Area",
+        subtitle="Alley \u2192 Parking Area",
+        secondary="Left after 1 min \u00b7 2 cameras",
         event_ts=ended,
         media=HANDLE,
         encounter_id=encounter,
@@ -830,8 +827,8 @@ def _build_card_push() -> dict[str, Any]:
         camera=CAMERA,
         zone_name="front_door",
         glyph="shippingbox.fill",
-        primary="Package at the front door",
-        secondary="Courier left a box on the porch",
+        primary="Package at the Front Door",
+        secondary="Seen from the Doorbell camera \u00b7 42 s",
         event_ts=SENT_AT - 42.0,
         media=HANDLE,
         deep_link=f"elsinore://camera/{CAMERA}",
@@ -877,7 +874,7 @@ def _build_card_push_visit_create() -> dict[str, Any]:
     """The first camera sees the visitor: an ordinary create. Nothing in it
     says "visit" yet except `encounter_id`."""
     return _visit_payload(
-        "create", at=VISIT_START + 1.0, title="Person near Alley", body="Alley camera",
+        "create", at=VISIT_START + 1.0, title="Person in the Alley", body="Just showed up",
         event_id=VISIT_FIRST, event_label="person", first_event_id=VISIT_FIRST,
     )
 
@@ -885,11 +882,12 @@ def _build_card_push_visit_create() -> dict[str, Any]:
 def _build_card_push_visit_update() -> dict[str, Any]:
     """A second camera picks the visitor up: a passive enrich of the SAME
     row. `camera` stays the first camera; `event_id` is the second camera's
-    track and `event_camera` says so; the title names start and current
-    place, the body counts cameras."""
+    track and `event_camera` says so; the title names where the visitor is
+    now, the subtitle the path so far (wording round 4)."""
     return _visit_payload(
-        "enrich", at=VISIT_START + 20.0, title="Person \u00b7 Alley to Parking Area",
-        body="2 cameras", cameras_path=["alley", "stairway"],
+        "enrich", at=VISIT_START + 20.0, title="Person in the Parking Area",
+        subtitle="Alley \u2192 Parking Area", body="Walking toward the house \u00b7 20 s",
+        cameras_path=["alley", "stairway"],
         event_id="1785952545.332-second", event_label="person", event_camera="stairway",
         first_event_id=VISIT_FIRST,
     )
@@ -902,8 +900,8 @@ def _build_card_push_visit_fold() -> dict[str, Any]:
     update of that row (`card_push_visit_update.json`) follows it."""
     second = "1785952545.332-second"
     payload = _visit_payload(
-        "resolve", at=VISIT_START + 22.0, title="Person near Parking Area",
-        body="Stairway camera", card_key=f"stairway:person:{second}", camera="stairway",
+        "resolve", at=VISIT_START + 22.0, title="Person in the Parking Area",
+        body="Still around", card_key=f"stairway:person:{second}", camera="stairway",
         zone_name="parking_area", event_id=second, event_label="person",
         first_event_id=second, merged_into=VISIT_KEY,
     )
@@ -917,7 +915,8 @@ def _build_card_push_visit_close() -> dict[str, Any]:
     and the track the visit began with. No later push follows."""
     payload = _visit_payload(
         "resolve", at=SENT_AT, title="Person \u00b7 Alley to Back Walkway",
-        body="3 cameras \u00b7 1 min", cameras_path=["alley", "stairway", "shed"],
+        subtitle="Alley \u2192 Parking Area \u2192 Back Walkway",
+        body="Left after 1 min \u00b7 3 cameras", cameras_path=["alley", "stairway", "shed"],
         zones_path=["alley", "parking_area", "back_walkway"], cameras_count=3,
         event_id="1785952590.101-third3", event_label="person", event_camera="shed",
         first_event_id=VISIT_FIRST, duration_s=95.0, ended_ts=SENT_AT,

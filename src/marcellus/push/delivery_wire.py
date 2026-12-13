@@ -39,6 +39,7 @@ from marcellus.push import (
     live_activities,
     policy_settings,
     store,
+    wording,
 )
 from marcellus.push.cards import (
     CREATE,
@@ -69,7 +70,6 @@ from marcellus.push.ladder import (
     evaluate_ladder_explained,
 )
 from marcellus.push.models import ReviewEvent
-from marcellus.push.payload import pretty_label
 from marcellus.push.stats import STATS
 
 if TYPE_CHECKING:
@@ -145,15 +145,6 @@ _SUBJECT_GLYPH = {
     "bin": "thing.detected",
     "opening": "thing.detected",
 }
-
-_SUBJECT_COPY = {
-    "stranger": "Person",
-    "known": "Person",
-    "person": "Person",
-    "vehicle": "Vehicle",
-    "animal": "Animal",
-}
-
 
 def subject_for_labels(labels: Iterable[str]) -> str:
     """Observable-subject classification for a bag of Frigate labels (the
@@ -284,46 +275,8 @@ def snapshot_from_review(
     return snapshot, subject_kind, place_class
 
 
-def _fmt_elapsed(elapsed_s: float) -> str:
-    """Human elapsed for live notification copy, the same shape as the
-    resolve copy: nothing under `_BRIEF_VISIT_S` (a second or two is noise),
-    then seconds, minutes, hours. Never "just now", which said nothing."""
-    s = int(elapsed_s)
-    if s < _BRIEF_VISIT_S:
-        return ""
-    if s < 60:
-        return f"{s} s"
-    if s < 3600:
-        return f"{s // 60} min"
-    return f"{s // 3600} hr {(s % 3600) // 60} min"
-
-
-#: A visit shorter than this (or of unknown length) reads "brief visit": a
-#: duration of a second or two is noise, and "left after 0 s" reads broken.
-_BRIEF_VISIT_S = 5.0
 #: A track id's embedded start is trusted only this far before the card.
 _TRACK_START_MAX_LEAD_S = 3600.0
-
-
-def _visit_story(duration_s: float | None) -> str:
-    """Resolve body: how long the visit lasted, as a real duration. Never a
-    relative-time phrase ("just now" said nothing about a 40 s visit)."""
-    if duration_s is None or duration_s < _BRIEF_VISIT_S:
-        return "brief visit"
-    s = int(duration_s)
-    if s < 60:
-        return f"left after {s} s"
-    if s < 3600:
-        return f"left after {s // 60} min"
-    return f"left after {s // 3600} hr {(s % 3600) // 60} min"
-
-
-def _presence_story(duration_s: float | None) -> str:
-    """Resolve body for a subject that was lost where it stood: the tracking
-    ended, nothing is known to have left."""
-    if duration_s is None or duration_s < _BRIEF_VISIT_S:
-        return "brief sighting"
-    return f"tracked for {_visit_story(duration_s).removeprefix('left after ')}"
 
 
 #: Vehicle tracks whose card is being held because they have not moved,
@@ -440,7 +393,10 @@ def _copy(
     subject_kind: str, label: str, camera: str, zone_name: str, elapsed_s: float,
     story: str = "",
 ) -> tuple[str, str]:
-    """Title + body (content design 2026-08-15).
+    """Title + body for a surface that has no visit context of its own (a
+    Live Activity's non-triggering story, a recognition relax, a re-sound,
+    the settings page's examples). The full wording, with subtitle, is
+    `push/wording.py`'s, which the delivery paths call directly.
 
     **Never takes an identity.** A recognized person's text is exactly what an
     unrecognized person's would be ("Person near ..."): names, handles and face
@@ -448,29 +404,91 @@ def _copy(
     has no parameter a name could arrive through. Recognition may still relax a
     card's tier (`handle_recognition_event`); it just doesn't change the words.
 
-    Title: "{Who} in {zone display name}" when the event has a zone —
-    the sidecar-edited `zone_names` map (or Frigate `friendly_name`) supplies
-    a real place phrase; a bare rule key is humanized as a last resort. With
-    no zone the camera never masquerades as a place: "{Who} · {Camera} camera".
-
-    Body ("notable verbs only"): when `story` is set (approaching / running /
-    still there / left after …) it leads; otherwise camera (when the title
-    used a zone) + friendly elapsed. A line with nothing new stays empty.
+    `story` "still there" (the Urgent re-sound) reads as lingering.
     """
-    subject_text = _SUBJECT_COPY.get(subject_kind) or pretty_label(label) or "Motion"
-    who = subject_text
-    camera_pretty = camera.replace("_", " ").title()
-    if zone_name:
-        friendly = policy_settings.zone_display_name(zone_name)
-        place = friendly or zone_name.replace("_", " ").title()
-        primary = f"{who} near {place}"
-        detail = f"{camera_pretty} camera" if camera else ""
-    else:
-        primary = f"{who} · {camera_pretty} camera" if camera else who
-        detail = ""
+    scene = wording.Scene(
+        subject_kind=subject_kind,
+        labels=(label,) if label else (),
+        camera=camera,
+        zone=zone_name,
+        zones_path=(zone_name,) if zone_name else (),
+        elapsed_s=elapsed_s,
+        dwell_s=elapsed_s if story == "still there" else 0.0,
+    )
+    copy = wording.compose(
+        scene, display=policy_settings.zone_display_name,
+        phrases=_zone_phrases(),
+    )
+    return copy.title, copy.body
 
-    parts = [p for p in (story, detail, _fmt_elapsed(elapsed_s) if elapsed_s > 0 else "") if p]
-    return primary, " · ".join(parts)
+
+#: `push.copy_zone_phrases`, set by the engine at startup for the callers of
+#: `_copy` that have no config in hand.
+_ZONE_PHRASES: dict[str, str] = {}
+
+
+def set_zone_phrases(phrases: dict[str, str]) -> None:
+    _ZONE_PHRASES.clear()
+    _ZONE_PHRASES.update(phrases or {})
+
+
+def _zone_phrases() -> dict[str, str]:
+    return _ZONE_PHRASES
+
+
+def _people_count(engine: PushEngine | None, event: ReviewEvent) -> int:
+    """Person tracks on this review that the object stream knows about."""
+    if engine is None:
+        return 0
+    count = 0
+    for tid in event.track_ids or (event.event_id,):
+        state = engine.tracks.get(event.camera, tid)
+        if state is not None and state.label == "person":
+            count += 1
+    return count
+
+
+def _night_now(engine: PushEngine | None, now: float) -> bool:
+    """Sun down at the house (`encounters.latitude`/`longitude`, else the
+    host clock's 22:00-06:00). Wording only: the ladder's `night` worry
+    reason stays off, so this never changes a level."""
+    from marcellus.encounters.notability import is_night
+
+    lat = getattr(engine, "latitude", None) if engine is not None else None
+    lon = getattr(engine, "longitude", None) if engine is not None else None
+    try:
+        return is_night(now, lat, lon)
+    except Exception:  # noqa: BLE001 -- wording must never break delivery
+        return False
+
+
+def _dwell_here(
+    engine: PushEngine | None, camera: str, track_id: str, zone: str, *, now: float,
+) -> float:
+    """Seconds this track has been in `zone` (0 when unknown or no zone).
+    Wording only: the ladder's `dwell_exceeded` stays off."""
+    if engine is None or not zone:
+        return 0.0
+    return engine.tracks.dwell_s(camera, track_id, (zone,), now=now)
+
+
+def _visit_class(conn: sqlite3.Connection, encounter_id: str | None) -> str:
+    """The encounter's visit class as known right now, "" when none.
+    Wording only (owner, 2026-12-12): never read for a level."""
+    if not encounter_id:
+        return ""
+    try:
+        row = conn.execute(
+            "SELECT visit_class FROM encounters WHERE id = ?", (encounter_id,)
+        ).fetchone()
+    except Exception:  # noqa: BLE001 -- no encounters table in a bare test DB
+        return ""
+    return str(row[0] or "") if row is not None else ""
+
+
+def _path_classes(zones: Iterable[str], zone_classes: dict[str, str]) -> dict[str, str]:
+    """Place class of each zone on a path (configured, else guessed)."""
+    return {z: zone_place(z, zone_classes) for z in zones if z and not z.startswith("@")}
 
 
 def _glyph_for(subject_kind: str, label: str) -> str:
@@ -623,21 +641,6 @@ def _round_distance_ft(ft: float) -> int:
     return max(5, int(round(ft / 5.0)) * 5)
 
 
-def _approach_story(nearest_ft: int | None, speed_words: set[str]) -> str:
-    """Copy for a confirmed approach. With a calibrated world model this
-    says how far out ("approaching — 30 ft out, walking"); beyond 100 ft
-    the number is projection-error noise and the classic phrase stands."""
-    if nearest_ft is not None and nearest_ft == 0:
-        return "at the house"
-    if nearest_ft is not None and nearest_ft <= 100:
-        pace = (
-            ", running" if "running" in speed_words
-            else ", walking" if "walking" in speed_words else ""
-        )
-        return f"approaching — {nearest_ft} ft out{pace}"
-    return "approaching the house"
-
-
 def _stabilize_distance(camera: str, track_id: str, raw_ft: float) -> int:
     """Rounded distance with hysteresis: keep announcing the previous value
     until the raw distance moves ≥10 ft from it, so copy never flaps
@@ -771,12 +774,6 @@ def _media_for(
     return handle, media, warm_task
 
 
-#: Copy cap on the crossing path: a long loiter across five cameras would
-#: otherwise blow the notification body. The tail is what matters (where
-#: the subject is *now*), so the head is elided.
-_CAMERAS_PATH_MAX = 4
-
-
 def _encounter_family_compatible(
     card_ctx: dict[str, str], *, label: str, subject_kind: str
 ) -> bool:
@@ -829,77 +826,6 @@ def _card_event(
         base = list(dict.fromkeys(normalise_labels(review_labels)[0]))
         label = base[0] if len(base) == 1 else ""
     return track_id, label
-
-
-def _pretty_camera(camera: str) -> str:
-    return camera.replace("_", " ").title()
-
-
-def _cameras_path_text(cameras_path: Sequence[str]) -> str:
-    """The crossing path as body copy: pretty camera names joined by an
-    arrow, capped at `_CAMERAS_PATH_MAX` entries with a leading ellipsis
-    when the story is longer than that."""
-    pretty = [_pretty_camera(c) for c in cameras_path]
-    if len(pretty) <= _CAMERAS_PATH_MAX:
-        return " \u2192 ".join(pretty)
-    return "\u2026 " + " \u2192 ".join(pretty[-_CAMERAS_PATH_MAX:])
-
-
-def _place_name(entry: str) -> str:
-    """Display name for one `zones_path` entry: a zone's display name, or
-    the pretty camera name for an `@<camera>` start marker."""
-    if entry.startswith("@"):
-        return _pretty_camera(entry[1:])
-    return policy_settings.zone_display_name(entry) or entry.replace("_", " ").title()
-
-
-def _visit_copy(
-    subject_kind: str,
-    label: str,
-    *,
-    title: str,
-    body: str,
-    zones_path: Sequence[str],
-    cameras_path: Sequence[str],
-    urgent_zone: str = "",
-    story: str = "",
-    duration_s: float | None = None,
-    closing: bool = False,
-) -> tuple[str, str]:
-    """Title and body of a visit row (`push.encounter_merge`).
-
-    One camera so far: the ordinary copy (`title`/`body`, from `_copy`).
-    From the second camera on the title names where the visit started and
-    where the subject is now ("Person · Alley to Parking Area") and the body
-    counts cameras; at the close it adds the duration ("3 cameras · 48 s").
-    A live body never carries a running time: a delivered notification
-    cannot tick.
-
-    Whatever the camera count, a row that is or was Urgent because of a zone
-    its title does not name says so ("was at Charger"), or it would give no
-    clue why it alerted.
-    """
-    places = [_place_name(z) for z in zones_path]
-    first = places[0] if places else ""
-    latest = places[-1] if places else ""
-    cameras = len(dict.fromkeys(cameras_path))
-    named = {title}
-    if cameras >= 2:
-        who = _SUBJECT_COPY.get(subject_kind) or pretty_label(label) or "Motion"
-        if first and latest and first != latest:
-            title = f"{who} \u00b7 {first} to {latest}"
-            named = {first, latest}
-        parts = [story if not closing else "", f"{cameras} cameras"]
-        if closing:
-            parts.append(_fmt_elapsed(duration_s or 0.0) or "brief visit")
-        body = " \u00b7 ".join(p for p in parts if p)
-    if urgent_zone:
-        urgent_place = _place_name(urgent_zone)
-        if not any(urgent_place in n for n in named):
-            still_there = bool(zones_path) and zones_path[-1] == urgent_zone
-            clue = f"{'at' if still_there and not closing else 'was at'} {urgent_place}"
-            body = f"{body} \u00b7 {clue}" if body else clue
-    return title, body
 
 
 async def _fold_into_visit(
@@ -1818,6 +1744,7 @@ async def handle_delivery_event(
     if not config.delivery_enabled:
         return 0
     now = time.time() if now is None else now
+    set_zone_phrases(config.copy_zone_phrases)
     policy = policy_settings.get_active()
     escalation_sound = policy.get("escalation_sound", "urgent")
 
@@ -1841,7 +1768,6 @@ async def handle_delivery_event(
     # model can't say. geo_members maps each of this event's tracks to its
     # cross-camera cluster mates (other cameras only), for dedup adoption.
     nearest_ft: int | None = None
-    speed_words: set[str] = set()
     geo_members: dict[str, list[tuple[str, str]]] = {}
     if engine is not None:
         # World projection first (was after the motion loop): the motion
@@ -1874,8 +1800,6 @@ async def handle_delivery_event(
                 leaving_scene = True
             if _speed == "running":
                 moving_fast = True
-            if _speed:
-                speed_words.add(_speed)
             track_motion[_tid] = _build_motion(
                 _ts.path_data, _ts.stationary, event.camera, speed_label=_speed,
             )
@@ -2164,25 +2088,6 @@ async def handle_delivery_event(
         elapsed = max(
             0.0, now - (card.created_at if mutation == RESOLVE else card.state_since_at)
         )
-        # Notable verbs only (content design 2026-08-15): one story phrase
-        # when something is actually happening, silence otherwise.
-        if mutation == RESOLVE:
-            story = _visit_story(elapsed)
-        elif approaching_secure:
-            story = _approach_story(nearest_ft, speed_words)
-        elif moving_fast:
-            story = "moving fast"
-        elif dwell_exceeded:
-            story = "still there"
-        elif leaving_scene:
-            story = "leaving"
-        else:
-            story = ""
-        primary, secondary = _copy(
-            subject_kind, snapshot.label, owning_camera, zone_name,
-            0.0 if mutation == RESOLVE else elapsed,
-            story=story,
-        )
         # Visit rows: where the subject is now, the cell that set the level,
         # and the zone that made the story Urgent -- persisted with the card
         # and used for its copy.
@@ -2195,28 +2100,45 @@ async def handle_delivery_event(
             (here_zone or zone_name) if card.level == "urgent" and not held_up else ""
         )
         zones_path = card_store.next_zones_path(conn, card_key, here_zone, event.camera)
-        if visit_rows:
-            stored_ctx = card_store.get_card_context(conn, card_key) or {}
-            primary, secondary = _visit_copy(
-                subject_kind, snapshot.label, title=primary, body=secondary,
-                zones_path=zones_path,
-                cameras_path=cameras_path,
-                urgent_zone=stored_ctx.get("urgent_zone") or urgent_zone,
-                story=story,
-            )
-        elif len(cameras_path) >= 2:
-            # An encounter (or any multi-camera story) reads as a path:
-            # "Alley Wide → Stairway Wide → Gate Walkway". This REPLACES the
-            # body rather than decorating it -- the crossing IS the news --
-            # and supersedes the " · also on X" suffix below.
-            secondary = _cameras_path_text(cameras_path)
-        elif owning_camera != event.camera:
-            # A second camera is now contributing to a card it didn't
-            # create -- surface that in the copy rather than silently
-            # merging (docs "Cross-camera deduplication" §2). The card's
-            # own `camera` field stays the original, first-seen camera
-            # (below) so the app's timeline routing is unaffected.
-            secondary = f"{secondary} · also on {event.camera.replace('_', ' ').title()}"
+        stored_ctx = card_store.get_card_context(conn, card_key) or {}
+        # Wording round 4 (`push/wording.py`): who and where, the path, what
+        # they are doing and for how long.
+        motion = track_motion.get(track_id) or {}
+        visit_started = _visit_started(_founding_event(card_key) or track_id, card.created_at)
+        scene = wording.Scene(
+            subject_kind=subject_kind,
+            labels=tuple(event.labels),
+            sub_labels=tuple(event.sub_labels),
+            people=_people_count(engine, event),
+            camera=owning_camera,
+            # While another camera holds the card's level up, the title keeps
+            # naming the place that set it, not whichever camera spoke last.
+            zone=(
+                (stored_ctx.get("level_zone") or here_zone or zone_name) if held_up
+                else (here_zone or zone_name)
+            ),
+            place_class=place_class,
+            zones_path=tuple(zones_path),
+            heading=motion.get("heading"),
+            speed=motion.get("speed_label"),
+            approaching=approaching_secure,
+            nearest_ft=nearest_ft if approaching_secure else None,
+            night=_night_now(engine, now),
+            dwell_s=_dwell_here(engine, event.camera, track_id, here_zone, now=now),
+            elapsed_s=max(0.0, now - visit_started),
+            visit_class=_visit_class(conn, encounter_id),
+            cameras=len(dict.fromkeys(cameras_path)) or 1,
+            urgent_zone=(
+                (stored_ctx.get("urgent_zone") or urgent_zone) if visit_rows else ""
+            ),
+            first_push=mutation == CREATE,
+            zone_classes=_path_classes(zones_path, policy["zone_classes"]),
+        )
+        copy = wording.compose(
+            scene, display=policy_settings.zone_display_name,
+            phrases=config.copy_zone_phrases,
+        )
+        primary, subtitle, secondary = copy.title, copy.subtitle, copy.body
 
         # mute_sounds / quiet-hours mute_sounds mode: omit sound entirely
         # (urgent exempt from quiet-hours mute).
@@ -2439,9 +2361,8 @@ async def handle_delivery_event(
                 event_id=card_event_id, event_label=card_event_label,
                 event_camera=card_event_camera,
                 first_event_id=_founding_event(card_key),
-                started_ts=_visit_started(
-                    _founding_event(card_key) or track_id, card.created_at,
-                ),
+                started_ts=visit_started,
+                subtitle=subtitle,
             )
 
         fallback_devices: list[str] = []
@@ -2464,6 +2385,7 @@ async def handle_delivery_event(
             banner_cooldown_s=config.delivery_urgent_banner_cooldown_s,
             level_cell=level_cell, urgent_zone=urgent_zone, zones_path=zones_path,
         )
+        card_store.set_copy_who(conn, card_key, wording.who(scene))
         if mutation in (CREATE, ESCALATE, DEESCALATE):
             decision_trace.annotate(
                 conn, event.event_id, sent=sent_count,
@@ -2560,6 +2482,7 @@ async def handle_delivery_resolve(
     # closing on its own path, and this track will get a fresh card of its
     # own if it's still detected afterward -- it will have moved zones by
     # then in the walk-through case that motivated dedup in the first place).
+    ending_heading = last_heading(camera, track_id)
     _heading_streaks.pop((camera, track_id), None)
     _held_vehicles.pop((camera, track_id), None)
     _forget_contributor(camera, track_id)
@@ -2619,36 +2542,42 @@ async def handle_delivery_resolve(
         # reopened, the ending track is not the one the visit began with.
         started = _visit_started(_founding_event(card_key) or track_id, card.created_at)
         duration: float | None = None
+        departed = True
         if mutation == RESOLVE:
             duration = max(0.0, now - started)
             elapsed = duration
             # A vehicle lost where it stands did not leave (a car that
             # drove in and parked, then dropped by the detector).
-            story = (
-                _visit_story(duration)
-                if kind != "vehicle" or _vehicle_departed(engine, camera, track_id, config)
-                else _presence_story(duration)
-            )
+            departed = kind != "vehicle" or _vehicle_departed(engine, camera, track_id, config)
         else:
             elapsed = max(0.0, now - card.state_since_at)
-            story = ""
         # A track on another camera can be the one that ends a visit's card
         # (it reopened or took the card over). The row keeps the camera it
         # was created on; the ending track is named with its own camera.
         visit_rows = bool(config.encounter_merge)
         card_camera = (ctx.get("camera") or camera) if visit_rows else camera
-        primary, secondary = _copy(
-            kind, ctx_label, card_camera, zone, 0.0 if mutation == RESOLVE else elapsed,
-            story=story,
-        )
         zones_path = card_store.parse_cameras_path(ctx.get("zones_path_json"))
-        if visit_rows:
-            primary, secondary = _visit_copy(
-                kind, ctx_label, title=primary, body=secondary,
-                zones_path=zones_path, cameras_path=cameras_path,
-                urgent_zone=ctx.get("urgent_zone") or "",
-                duration_s=duration, closing=mutation == RESOLVE,
-            )
+        path_zones = wording.zones_only(zones_path)
+        scene = wording.Scene(
+            subject_kind=kind,
+            labels=(ctx_label,) if ctx_label else (),
+            camera=card_camera,
+            zone=path_zones[-1] if path_zones else zone,
+            place_class=place_class,
+            zones_path=tuple(zones_path),
+            cameras=len(dict.fromkeys(cameras_path)) or 1,
+            urgent_zone=(ctx.get("urgent_zone") or "") if visit_rows else "",
+            visit_class=_visit_class(conn, encounter_id),
+            who_text=ctx.get("copy_who") or "",
+            elapsed_s=elapsed,
+            zone_classes=_path_classes(zones_path, policy_settings.get_active()["zone_classes"]),
+        )
+        copy = wording.compose(
+            scene, display=policy_settings.zone_display_name,
+            phrases=config.copy_zone_phrases, closing=mutation == RESOLVE,
+            duration_s=duration, departed=departed, last_heading=ending_heading,
+        )
+        primary, subtitle, secondary = copy.title, copy.subtitle, copy.body
         # End the LA first; if the end landed on a confirmed activity, the
         # resolve card push goes out quiet (NC text only, no banner).
         la_covered = await _deliver_live_activities(
@@ -2707,6 +2636,7 @@ async def handle_delivery_resolve(
                 duration_s=duration,
                 started_ts=started,
                 ended_ts=now if mutation == RESOLVE else None,
+                subtitle=subtitle,
                 zones_path=card_store.zones_only(zones_path) if visit_rows else None,
                 cameras_count=(
                     len(dict.fromkeys(cameras_path)) or 1

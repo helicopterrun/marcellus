@@ -779,6 +779,11 @@ async def dry_run_scenario(
                     "level": s["payload"].get("level", ""),
                     "title": s["payload"].get("aps", {}).get("alert", {}).get("title", ""),
                     "body": s["payload"].get("aps", {}).get("alert", {}).get("body", ""),
+                    **(
+                        {"subtitle": s["payload"]["aps"]["alert"]["subtitle"]}
+                        if s["payload"].get("aps", {}).get("alert", {}).get("subtitle")
+                        else {}
+                    ),
                     "thread_id": s["payload"].get("aps", {}).get("thread-id", ""),
                     "interruption_level": s["payload"].get("aps", {}).get(
                         "interruption-level", ""

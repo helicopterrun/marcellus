@@ -519,10 +519,17 @@ def get_card_context(conn: sqlite3.Connection, card_key: str) -> dict[str, str] 
     row = conn.execute(
         "SELECT subject_kind, place_class, camera, zone_name, label, family, "
         "encounter_id, cameras_path_json, media_handle, zones_path_json, level_camera, "
-        "level_zone, level_place, urgent_zone FROM push_cards WHERE card_key = ?",
+        "level_zone, level_place, urgent_zone, copy_who FROM push_cards WHERE card_key = ?",
         (card_key,),
     ).fetchone()
     return dict(row) if row is not None else None
+
+
+def set_copy_who(conn: sqlite3.Connection, card_key: str, who: str) -> None:
+    """Remember the subject the live title named (`push/wording.py`), for the
+    resolve. Never an identity: brands and labels only."""
+    if who:
+        conn.execute("UPDATE push_cards SET copy_who = ? WHERE card_key = ?", (who, card_key))
 
 
 def find_dedup_candidate(

@@ -1,8 +1,8 @@
 {
   "aps": {
     "alert": {
-      "body": "left after 40 s",
-      "title": "Package at the front door"
+      "body": "No longer seen after 40 s",
+      "title": "Package at the Front Door"
     },
     "category": "card.silent",
     "interruption-level": "passive",
@@ -23,8 +23,8 @@
   "media": "h_9f3a1c2d3e4f5061",
   "mutation": "resolve",
   "place_class": "doors",
-  "primary": "Package at the front door",
-  "secondary": "left after 40 s",
+  "primary": "Package at the Front Door",
+  "secondary": "No longer seen after 40 s",
   "started_ts": 1785952582.704,
   "state_since_ts": 1785952582.704,
   "subject_kind": "package",

@@ -60,7 +60,9 @@ def _row_to_entry(row: sqlite3.Row) -> dict[str, Any]:
     if row["la_reason"] is not None:
         entry["la_reason"] = row["la_reason"]
     # What was actually sent. Additive: each key is present only when known.
-    for key in ("title", "body", "collapse_id", "thread_id", "encounter_id", "kind"):
+    for key in (
+        "title", "subtitle", "body", "collapse_id", "thread_id", "encounter_id", "kind",
+    ):
         if row[key] is not None:
             entry[key] = row[key]
     # The zones the subject occupied when this was decided, which is what it
@@ -203,7 +205,7 @@ def annotate(
             params.append(encounter_id)
         if delivery:
             # `delivery.send_card_mutation`'s record of what went out.
-            for key in ("title", "body", "collapse_id", "thread_id"):
+            for key in ("title", "subtitle", "body", "collapse_id", "thread_id"):
                 if delivery.get(key) is not None:
                     updates.append(f"{key} = ?")
                     params.append(str(delivery[key]))

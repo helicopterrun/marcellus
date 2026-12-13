@@ -804,6 +804,9 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
             activity_dismissal_tail_s=settings.push.activity_dismissal_tail_s,
             activity_reap_after_s=settings.push.activity_reap_after_s,
             push_config=settings.push,
+            # Notification wording: "at night" uses the house's location.
+            latitude=settings.encounters.latitude,
+            longitude=settings.encounters.longitude,
             on_review=(
                 app.state.encounters.observe_review
                 if getattr(app.state, "encounters", None) is not None

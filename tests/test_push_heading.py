@@ -211,12 +211,19 @@ def test_stabilize_distance_hysteresis():
     dw._announced_distance.clear()
 
 
-def test_approach_story_copy():
-    from marcellus.push.delivery_wire import _approach_story
-    assert _approach_story(30, {"walking"}) == "approaching — 30 ft out, walking"
-    assert _approach_story(30, {"walking", "running"}) == "approaching — 30 ft out, running"
-    assert _approach_story(30, set()) == "approaching — 30 ft out"
-    assert _approach_story(0, {"walking"}) == "at the house"
-    # Beyond 100 ft (or unknown) the classic phrase stands.
-    assert _approach_story(105, {"walking"}) == "approaching the house"
-    assert _approach_story(None, {"walking"}) == "approaching the house"
+def test_approach_copy():
+    from marcellus.push import wording
+
+    def act(**kw):
+        return wording.action(wording.Scene("person", ("person",), **kw), lambda z: None)
+
+    assert act(approaching=True, speed="walking", nearest_ft=30) == (
+        "Walking toward the house, 30 ft away"
+    )
+    assert act(approaching=True, speed="running", nearest_ft=30) == (
+        "Running toward the house, 30 ft away"
+    )
+    assert act(approaching=True, nearest_ft=0) == "At the house"
+    # Past 100 ft the number is projection noise.
+    assert act(approaching=True, nearest_ft=105) == "Walking toward the house"
+    assert act(approaching=True, place_class="doors") == "Walking to the door"

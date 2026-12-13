@@ -275,8 +275,13 @@ def build_card_payload(
     merged_into: str = "",
     zones_path: list[str] | None = None,
     cameras_count: int | None = None,
+    subtitle: str = "",
 ) -> dict[str, Any]:
     """The full APNs body for one card mutation (`docs/apns-payload-spec.md`).
+
+    `subtitle` (wording round 4) is the path the visit took ("Alley →
+    Parking Area → Charger"); sent as `aps.alert.subtitle` only when
+    non-empty, so the app's extension can fill an empty slot itself.
 
     `first_event_id` is the Frigate event the story began with, on the card's
     own `camera`, and `started_ts` when that story began. Together they are
@@ -314,8 +319,11 @@ def build_card_payload(
     if la_active:
         interruption_level = "passive"
         sound = False
+    alert: dict[str, Any] = {"title": primary, "body": secondary}
+    if subtitle:
+        alert["subtitle"] = subtitle
     aps: dict[str, Any] = {
-        "alert": {"title": primary, "body": secondary},
+        "alert": alert,
         "mutable-content": 1,
     }
     if interruption_level is not None:
@@ -399,6 +407,8 @@ def _fit_to_budget(payload: dict[str, Any]) -> dict[str, Any]:
     payload["secondary"] = str(payload["secondary"])[:180]
     payload["aps"]["alert"]["title"] = payload["primary"]
     payload["aps"]["alert"]["body"] = payload["secondary"]
+    if payload["aps"]["alert"].get("subtitle"):
+        payload["aps"]["alert"]["subtitle"] = str(payload["aps"]["alert"]["subtitle"])[:120]
     if payload_size(payload) > APNS_MAX_PAYLOAD_BYTES:  # pragma: no cover - unreachable today
         logger.warning("push: card payload still over %d bytes after trim", APNS_MAX_PAYLOAD_BYTES)
     return payload
@@ -778,7 +788,8 @@ async def send_card_mutation(
     if record_out is not None:
         alert = payload.get("aps", {}).get("alert", {})
         record_out.update(
-            title=alert.get("title"), body=alert.get("body"),
+            title=alert.get("title"), subtitle=alert.get("subtitle") or None,
+            body=alert.get("body"),
             collapse_id=card.card_key, thread_id=payload.get("aps", {}).get("thread-id"),
             ephemeral=payload.get("ephemeral"),
             rows=row_devices, deferred=deferred_devices,

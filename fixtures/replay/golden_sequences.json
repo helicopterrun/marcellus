@@ -17,14 +17,15 @@
         "la_alert": true,
         "sends": [
           {
-            "body": "Stairway-Wide camera",
+            "body": "Still around",
             "collapse_id": "stairway-wide:person:replay-cap-charger-person-two-cams-golden-1",
             "interruption_level": "passive",
             "level": "urgent",
             "mutation": "escalate",
             "sounded": false,
+            "subtitle": "Back Walkway \u2192 Charger",
             "thread_id": "stairway-wide",
-            "title": "Person near Charger"
+            "title": "Person near the Charger"
           }
         ],
         "step": 16,
@@ -33,14 +34,15 @@
       {
         "sends": [
           {
-            "body": "Stairway-Wide camera \u00b7 also on Stairway-Tight",
+            "body": "Still around",
             "collapse_id": "stairway-wide:person:replay-cap-charger-person-two-cams-golden-1",
             "interruption_level": "passive",
             "level": "urgent",
             "mutation": "enrich",
             "sounded": false,
+            "subtitle": "Back Walkway \u2192 Charger \u2192 Parking Area",
             "thread_id": "stairway-wide",
-            "title": "Person near Parking Area"
+            "title": "Person near the Charger"
           }
         ],
         "step": 23,
@@ -58,24 +60,24 @@
         "la_alert": true,
         "sends": [
           {
-            "body": "Stairway-Tight camera",
+            "body": "Just showed up",
             "collapse_id": "stairway-tight:person:replay-cap-charger-person-two-cams-golden-5",
             "interruption_level": "passive",
             "level": "urgent",
             "mutation": "create",
             "sounded": false,
             "thread_id": "stairway-tight",
-            "title": "Person near Parking Area"
+            "title": "Person near the Charger"
           },
           {
-            "body": "Stairway-Tight camera",
+            "body": "Still around",
             "collapse_id": "stairway-tight:person:replay-cap-charger-person-two-cams-golden-5",
             "interruption_level": "passive",
             "level": "urgent",
             "mutation": "enrich",
             "sounded": false,
             "thread_id": "stairway-tight",
-            "title": "Person near Parking Area"
+            "title": "Person near the Charger"
           }
         ],
         "step": 47,
@@ -156,14 +158,14 @@
       {
         "sends": [
           {
-            "body": "Driveway-Cam camera",
+            "body": "Just showed up",
             "collapse_id": "driveway-cam:vehicle:replay-card-car-arrives-and-parks-golden-t1",
             "interruption_level": "passive",
             "level": "silent",
             "mutation": "create",
             "sounded": false,
             "thread_id": "driveway-cam",
-            "title": "Vehicle near Parking Area"
+            "title": "Car in the Parking Area"
           }
         ],
         "step": 3,
@@ -172,14 +174,14 @@
       {
         "sends": [
           {
-            "body": "Driveway-Cam camera \u00b7 5 s",
+            "body": "Still around \u00b7 5 s",
             "collapse_id": "driveway-cam:vehicle:replay-card-car-arrives-and-parks-golden-t1",
             "interruption_level": "passive",
             "level": "silent",
             "mutation": "enrich",
             "sounded": false,
             "thread_id": "driveway-cam",
-            "title": "Vehicle near Parking Area"
+            "title": "Car in the Parking Area"
           }
         ],
         "step": 6,
@@ -188,7 +190,7 @@
       {
         "sends": [
           {
-            "body": "tracked for 10 min \u00b7 Driveway-Cam camera",
+            "body": "Tracked for 10 min",
             "collapse_id": "driveway-cam:vehicle:replay-card-car-arrives-and-parks-golden-t1",
             "ephemeral": false,
             "interruption_level": "passive",
@@ -196,7 +198,7 @@
             "mutation": "resolve",
             "sounded": false,
             "thread_id": "driveway-cam",
-            "title": "Vehicle near Parking Area"
+            "title": "Car in the Parking Area"
           }
         ],
         "step": 9,
@@ -221,14 +223,15 @@
         "la_alert": true,
         "sends": [
           {
-            "body": "Stairway-Wide camera",
+            "body": "Still around",
             "collapse_id": "stairway-wide:person:replay-card-charger-brush-past-golden-t1",
             "interruption_level": "passive",
             "level": "urgent",
             "mutation": "escalate",
             "sounded": false,
+            "subtitle": "Parking Area \u2192 Charger",
             "thread_id": "stairway-wide",
-            "title": "Person near Charger"
+            "title": "Person near the Charger"
           }
         ],
         "step": 3,
@@ -237,14 +240,15 @@
       {
         "sends": [
           {
-            "body": "Stairway-Wide camera",
+            "body": "Still around",
             "collapse_id": "stairway-wide:person:replay-card-charger-brush-past-golden-t1",
             "interruption_level": "passive",
             "level": "urgent",
             "mutation": "enrich",
             "sounded": false,
+            "subtitle": "Parking Area \u2192 Charger",
             "thread_id": "stairway-wide",
-            "title": "Person near Parking Area"
+            "title": "Person near the Charger"
           }
         ],
         "step": 4,
@@ -283,14 +287,15 @@
         "la_alert": true,
         "sends": [
           {
-            "body": "Doorbell camera",
+            "body": "Still around \u00b7 5 s",
             "collapse_id": "doorbell:person:replay-card-escalate-urgent-golden-t1",
             "interruption_level": "passive",
             "level": "urgent",
             "mutation": "escalate",
             "sounded": false,
+            "subtitle": "Driveway \u2192 Pool",
             "thread_id": "doorbell",
-            "title": "Person near Pool"
+            "title": "Person near the Pool"
           }
         ],
         "step": 2,
@@ -299,14 +304,15 @@
       {
         "sends": [
           {
-            "body": "Doorbell camera \u00b7 10 s",
+            "body": "Still around \u00b7 15 s",
             "collapse_id": "doorbell:person:replay-card-escalate-urgent-golden-t1",
             "interruption_level": "passive",
             "level": "urgent",
             "mutation": "enrich",
             "sounded": false,
+            "subtitle": "Driveway \u2192 Pool",
             "thread_id": "doorbell",
-            "title": "Person near Pool"
+            "title": "Person near the Pool"
           }
         ],
         "step": 3,
@@ -415,14 +421,15 @@
         "la_alert": true,
         "sends": [
           {
-            "body": "Doorbell camera",
+            "body": "Still around \u00b7 15 s",
             "collapse_id": "doorbell:person:replay-card-la-person-doors-golden-t1",
             "interruption_level": "passive",
             "level": "urgent",
             "mutation": "escalate",
             "sounded": false,
+            "subtitle": "Front Door \u2192 Pool",
             "thread_id": "doorbell",
-            "title": "Person near Pool"
+            "title": "Person near the Pool"
           }
         ],
         "step": 3,
@@ -431,14 +438,15 @@
       {
         "sends": [
           {
-            "body": "Doorbell camera \u00b7 15 s",
+            "body": "Still around \u00b7 30 s",
             "collapse_id": "doorbell:person:replay-card-la-person-doors-golden-t1",
             "interruption_level": "passive",
             "level": "urgent",
             "mutation": "enrich",
             "sounded": false,
+            "subtitle": "Front Door \u2192 Pool",
             "thread_id": "doorbell",
-            "title": "Person near Pool"
+            "title": "Person near the Pool"
           }
         ],
         "step": 4,
@@ -463,14 +471,14 @@
         "la_alert": true,
         "sends": [
           {
-            "body": "Stairway-Tight camera",
+            "body": "Just showed up",
             "collapse_id": "stairway-tight:person:replay-card-la-person-restricted-golden-t1",
             "interruption_level": "passive",
             "level": "urgent",
             "mutation": "create",
             "sounded": false,
             "thread_id": "stairway-tight",
-            "title": "Person near Restricted Area"
+            "title": "Person near the Restricted Area"
           }
         ],
         "step": 1,
@@ -481,14 +489,14 @@
         "la_alert": true,
         "sends": [
           {
-            "body": "Stairway-Tight camera \u00b7 18 s",
+            "body": "Still around \u00b7 18 s",
             "collapse_id": "stairway-tight:person:replay-card-la-person-restricted-golden-t1",
             "interruption_level": "passive",
             "level": "urgent",
             "mutation": "enrich",
             "sounded": false,
             "thread_id": "stairway-tight",
-            "title": "Person near Restricted Area"
+            "title": "Person near the Restricted Area"
           }
         ],
         "step": 4,
@@ -499,14 +507,14 @@
         "la_alert": true,
         "sends": [
           {
-            "body": "Stairway-Tight camera \u00b7 45 s",
+            "body": "Still around \u00b7 45 s",
             "collapse_id": "stairway-tight:person:replay-card-la-person-restricted-golden-t1",
             "interruption_level": "passive",
             "level": "urgent",
             "mutation": "enrich",
             "sounded": false,
             "thread_id": "stairway-tight",
-            "title": "Person near Restricted Area"
+            "title": "Person near the Restricted Area"
           }
         ],
         "step": 6,
@@ -553,14 +561,14 @@
       {
         "sends": [
           {
-            "body": "Driveway-Cam camera",
+            "body": "Still there after 5 min",
             "collapse_id": "driveway-cam:vehicle:replay-card-parked-car-drives-off-golden-t1",
             "interruption_level": "passive",
             "level": "silent",
             "mutation": "create",
             "sounded": false,
             "thread_id": "driveway-cam",
-            "title": "Vehicle near Parking Area"
+            "title": "Car in the Parking Area"
           }
         ],
         "step": 5,
@@ -569,7 +577,7 @@
       {
         "sends": [
           {
-            "body": "left after 5 s \u00b7 Driveway-Cam camera",
+            "body": "Left after 5 s",
             "collapse_id": "driveway-cam:vehicle:replay-card-parked-car-drives-off-golden-t1",
             "ephemeral": true,
             "interruption_level": "passive",
@@ -577,7 +585,7 @@
             "mutation": "resolve",
             "sounded": false,
             "thread_id": "driveway-cam",
-            "title": "Vehicle near Parking Area"
+            "title": "Car in the Parking Area"
           }
         ],
         "step": 8,
@@ -593,14 +601,14 @@
       {
         "sends": [
           {
-            "body": "Garden-Cam camera",
+            "body": "Just showed up",
             "collapse_id": "garden-cam:animal:replay-card-quiet-reentry-golden-t1",
             "interruption_level": "passive",
             "level": "silent",
             "mutation": "create",
             "sounded": false,
             "thread_id": "garden-cam",
-            "title": "Animal near Garden"
+            "title": "Cat in the Garden"
           }
         ],
         "step": 2,
@@ -609,7 +617,7 @@
       {
         "sends": [
           {
-            "body": "left after 30 s \u00b7 Garden-Cam camera",
+            "body": "Left after 30 s",
             "collapse_id": "garden-cam:animal:replay-card-quiet-reentry-golden-t1",
             "ephemeral": false,
             "interruption_level": "passive",
@@ -617,7 +625,7 @@
             "mutation": "resolve",
             "sounded": false,
             "thread_id": "garden-cam",
-            "title": "Animal near Garden"
+            "title": "Cat in the Garden"
           }
         ],
         "step": 3,
@@ -626,14 +634,14 @@
       {
         "sends": [
           {
-            "body": "Garden-Cam camera \u00b7 1 min",
+            "body": "Still around \u00b7 1 min",
             "collapse_id": "garden-cam:animal:replay-card-quiet-reentry-golden-t1",
             "interruption_level": "passive",
             "level": "silent",
             "mutation": "enrich",
             "sounded": false,
             "thread_id": "garden-cam",
-            "title": "Animal near Garden"
+            "title": "Cat in the Garden"
           }
         ],
         "step": 5,
@@ -642,7 +650,7 @@
       {
         "sends": [
           {
-            "body": "left after 1 min \u00b7 Garden-Cam camera",
+            "body": "Left after 1 min",
             "collapse_id": "garden-cam:animal:replay-card-quiet-reentry-golden-t1",
             "ephemeral": false,
             "interruption_level": "passive",
@@ -650,7 +658,7 @@
             "mutation": "resolve",
             "sounded": false,
             "thread_id": "garden-cam",
-            "title": "Animal near Garden"
+            "title": "Cat in the Garden"
           }
         ],
         "step": 6,
@@ -666,14 +674,14 @@
       {
         "sends": [
           {
-            "body": "Garden-Cam camera",
+            "body": "Just showed up",
             "collapse_id": "garden-cam:animal:replay-card-quiet-resolve-golden-t1",
             "interruption_level": "passive",
             "level": "silent",
             "mutation": "create",
             "sounded": false,
             "thread_id": "garden-cam",
-            "title": "Animal near Garden"
+            "title": "Cat in the Garden"
           }
         ],
         "step": 2,
@@ -682,14 +690,14 @@
       {
         "sends": [
           {
-            "body": "Garden-Cam camera \u00b7 20 s",
+            "body": "Still around \u00b7 20 s",
             "collapse_id": "garden-cam:animal:replay-card-quiet-resolve-golden-t1",
             "interruption_level": "passive",
             "level": "silent",
             "mutation": "enrich",
             "sounded": false,
             "thread_id": "garden-cam",
-            "title": "Animal near Garden"
+            "title": "Cat in the Garden"
           }
         ],
         "step": 3,
@@ -698,7 +706,7 @@
       {
         "sends": [
           {
-            "body": "left after 1 min \u00b7 Garden-Cam camera",
+            "body": "Left after 1 min",
             "collapse_id": "garden-cam:animal:replay-card-quiet-resolve-golden-t1",
             "ephemeral": false,
             "interruption_level": "passive",
@@ -706,7 +714,7 @@
             "mutation": "resolve",
             "sounded": false,
             "thread_id": "garden-cam",
-            "title": "Animal near Garden"
+            "title": "Cat in the Garden"
           }
         ],
         "step": 4,
@@ -731,14 +739,15 @@
         "la_alert": true,
         "sends": [
           {
-            "body": "Stairway-Wide camera \u00b7 also on Alley-Wide",
+            "body": "Still around",
             "collapse_id": "stairway-wide:person:replay-card-two-camera-urgent-flip-golden-t1",
             "interruption_level": "passive",
             "level": "urgent",
             "mutation": "escalate",
             "sounded": false,
+            "subtitle": "Parking Area \u2192 Charger",
             "thread_id": "stairway-wide",
-            "title": "Person near Parking Area"
+            "title": "Person near the Charger"
           }
         ],
         "step": 4,
@@ -747,14 +756,15 @@
       {
         "sends": [
           {
-            "body": "Stairway-Wide camera",
+            "body": "Still around",
             "collapse_id": "stairway-wide:person:replay-card-two-camera-urgent-flip-golden-t1",
             "interruption_level": "passive",
             "level": "urgent",
             "mutation": "enrich",
             "sounded": false,
+            "subtitle": "Parking Area \u2192 Charger \u2192 Parking Area",
             "thread_id": "stairway-wide",
-            "title": "Person near Parking Area"
+            "title": "Person near the Charger"
           }
         ],
         "step": 5,
@@ -763,14 +773,15 @@
       {
         "sends": [
           {
-            "body": "Stairway-Wide camera \u00b7 also on Alley-Wide",
+            "body": "Still around",
             "collapse_id": "stairway-wide:person:replay-card-two-camera-urgent-flip-golden-t1",
             "interruption_level": "passive",
             "level": "urgent",
             "mutation": "enrich",
             "sounded": false,
+            "subtitle": "Parking Area \u2192 Charger",
             "thread_id": "stairway-wide",
-            "title": "Person near Parking Area"
+            "title": "Person near the Charger"
           }
         ],
         "step": 6,
@@ -779,14 +790,15 @@
       {
         "sends": [
           {
-            "body": "Stairway-Wide camera",
+            "body": "Still around \u00b7 5 s",
             "collapse_id": "stairway-wide:person:replay-card-two-camera-urgent-flip-golden-t1",
             "interruption_level": "passive",
             "level": "urgent",
             "mutation": "enrich",
             "sounded": false,
+            "subtitle": "Parking Area \u2192 Charger \u2192 Parking Area",
             "thread_id": "stairway-wide",
-            "title": "Person near Parking Area"
+            "title": "Person near the Charger"
           }
         ],
         "step": 7,
@@ -795,14 +807,15 @@
       {
         "sends": [
           {
-            "body": "Stairway-Wide camera \u00b7 also on Alley-Wide",
+            "body": "Still around \u00b7 6 s",
             "collapse_id": "stairway-wide:person:replay-card-two-camera-urgent-flip-golden-t1",
             "interruption_level": "passive",
             "level": "urgent",
             "mutation": "enrich",
             "sounded": false,
+            "subtitle": "Parking Area \u2192 Charger",
             "thread_id": "stairway-wide",
-            "title": "Person near Parking Area"
+            "title": "Person near the Charger"
           }
         ],
         "step": 8,
@@ -811,14 +824,15 @@
       {
         "sends": [
           {
-            "body": "Stairway-Wide camera \u00b7 5 s",
+            "body": "Still around \u00b7 7 s",
             "collapse_id": "stairway-wide:person:replay-card-two-camera-urgent-flip-golden-t1",
             "interruption_level": "passive",
             "level": "urgent",
             "mutation": "enrich",
             "sounded": false,
+            "subtitle": "Parking Area \u2192 Charger \u2192 Parking Area",
             "thread_id": "stairway-wide",
-            "title": "Person near Parking Area"
+            "title": "Person near the Charger"
           }
         ],
         "step": 9,
@@ -827,14 +841,15 @@
       {
         "sends": [
           {
-            "body": "Stairway-Wide camera \u00b7 6 s \u00b7 also on Alley-Wide",
+            "body": "Still around \u00b7 8 s",
             "collapse_id": "stairway-wide:person:replay-card-two-camera-urgent-flip-golden-t1",
             "interruption_level": "passive",
             "level": "urgent",
             "mutation": "enrich",
             "sounded": false,
+            "subtitle": "Parking Area \u2192 Charger",
             "thread_id": "stairway-wide",
-            "title": "Person near Parking Area"
+            "title": "Person near the Charger"
           }
         ],
         "step": 10,
@@ -857,14 +872,14 @@
       {
         "sends": [
           {
-            "body": "Alley-Wide camera",
+            "body": "Just showed up",
             "collapse_id": "alley-wide:person:replay-card-visit-four-cameras-golden-t1",
             "interruption_level": "passive",
             "level": "silent",
             "mutation": "create",
             "sounded": false,
             "thread_id": "replay-visit",
-            "title": "Person near Alley"
+            "title": "Person in the Alley"
           }
         ],
         "step": 2,
@@ -873,14 +888,15 @@
       {
         "sends": [
           {
-            "body": "Alley-Wide camera \u00b7 5 s",
+            "body": "Still around \u00b7 5 s",
             "collapse_id": "alley-wide:person:replay-card-visit-four-cameras-golden-t1",
             "interruption_level": "passive",
             "level": "silent",
             "mutation": "enrich",
             "sounded": false,
+            "subtitle": "Alley \u2192 Parking Area",
             "thread_id": "replay-visit",
-            "title": "Person near Alley"
+            "title": "Person in the Parking Area"
           }
         ],
         "step": 4,
@@ -889,14 +905,15 @@
       {
         "sends": [
           {
-            "body": "2 cameras",
+            "body": "Still around \u00b7 9 s",
             "collapse_id": "alley-wide:person:replay-card-visit-four-cameras-golden-t1",
             "interruption_level": "passive",
             "level": "silent",
             "mutation": "enrich",
             "sounded": false,
+            "subtitle": "Alley \u2192 Parking Area",
             "thread_id": "replay-visit",
-            "title": "Person \u00b7 Alley to Parking Area"
+            "title": "Person in the Parking Area"
           }
         ],
         "step": 6,
@@ -905,14 +922,15 @@
       {
         "sends": [
           {
-            "body": "3 cameras",
+            "body": "Still around \u00b7 17 s",
             "collapse_id": "alley-wide:person:replay-card-visit-four-cameras-golden-t1",
             "interruption_level": "passive",
             "level": "silent",
             "mutation": "enrich",
             "sounded": false,
+            "subtitle": "Alley \u2192 Parking Area",
             "thread_id": "replay-visit",
-            "title": "Person \u00b7 Alley to Parking Area"
+            "title": "Person in the Parking Area"
           }
         ],
         "step": 9,
@@ -921,14 +939,15 @@
       {
         "sends": [
           {
-            "body": "3 cameras",
+            "body": "Still around \u00b7 24 s",
             "collapse_id": "alley-wide:person:replay-card-visit-four-cameras-golden-t1",
             "interruption_level": "passive",
             "level": "silent",
             "mutation": "enrich",
             "sounded": false,
+            "subtitle": "Alley \u2192 Parking Area \u2192 Back Walkway",
             "thread_id": "replay-visit",
-            "title": "Person \u00b7 Alley to Back Walkway"
+            "title": "Person on the Back Walkway"
           }
         ],
         "step": 12,
@@ -937,14 +956,15 @@
       {
         "sends": [
           {
-            "body": "4 cameras",
+            "body": "Still around \u00b7 29 s",
             "collapse_id": "alley-wide:person:replay-card-visit-four-cameras-golden-t1",
             "interruption_level": "passive",
             "level": "silent",
             "mutation": "enrich",
             "sounded": false,
+            "subtitle": "Alley \u2192 Parking Area \u2192 Back Walkway",
             "thread_id": "replay-visit",
-            "title": "Person \u00b7 Alley to Back Walkway"
+            "title": "Person on the Back Walkway"
           }
         ],
         "step": 14,
@@ -953,14 +973,15 @@
       {
         "sends": [
           {
-            "body": "4 cameras",
+            "body": "Still around \u00b7 37 s",
             "collapse_id": "alley-wide:person:replay-card-visit-four-cameras-golden-t1",
             "interruption_level": "passive",
             "level": "silent",
             "mutation": "enrich",
             "sounded": false,
+            "subtitle": "Alley \u2192 Parking Area \u2192 Back Walkway",
             "thread_id": "replay-visit",
-            "title": "Person \u00b7 Alley to Back Walkway"
+            "title": "Person on the Back Walkway"
           }
         ],
         "step": 16,
@@ -969,13 +990,14 @@
       {
         "sends": [
           {
-            "body": "4 cameras \u00b7 45 s",
+            "body": "Left after 45 s \u00b7 4 cameras",
             "collapse_id": "alley-wide:person:replay-card-visit-four-cameras-golden-t1",
             "ephemeral": false,
             "interruption_level": "passive",
             "level": "silent",
             "mutation": "resolve",
             "sounded": false,
+            "subtitle": "Alley \u2192 Parking Area \u2192 Back Walkway",
             "thread_id": "replay-visit",
             "title": "Person \u00b7 Alley to Back Walkway"
           }

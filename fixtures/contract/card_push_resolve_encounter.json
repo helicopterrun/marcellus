@@ -1,8 +1,9 @@
 {
   "aps": {
     "alert": {
-      "body": "left after 1 min",
-      "title": "Person near Parking Area"
+      "body": "Left after 1 min \u00b7 2 cameras",
+      "subtitle": "Alley \u2192 Parking Area",
+      "title": "Person \u00b7 Alley to Parking Area"
     },
     "category": "card.silent",
     "interruption-level": "passive",
@@ -28,8 +29,8 @@
   "media": "h_9f3a1c2d3e4f5061",
   "mutation": "resolve",
   "place_class": "yard",
-  "primary": "Person near Parking Area",
-  "secondary": "left after 1 min",
+  "primary": "Person \u00b7 Alley to Parking Area",
+  "secondary": "Left after 1 min \u00b7 2 cameras",
   "started_ts": 1785952527.704,
   "state_since_ts": 1785952527.704,
   "subject_kind": "person",

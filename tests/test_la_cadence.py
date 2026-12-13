@@ -107,23 +107,23 @@ def test_60s_visit_produces_at_most_6_pushes():
 # -- Copy text ----------------------------------------------------------------
 
 def test_create_secondary_omits_elapsed_zero():
-    # Secondary carries what the title doesn't: the camera, never a repeat
-    # of the place ("Person near Front Garden / Front Garden", 2026-08-14).
+    # Wording round 4: the body says what the subject is doing, never the
+    # camera when the title names a place, and no time under 5 s.
     primary, secondary = _copy("stranger", "person", "doorbell", "front_garden", 0.0)
-    assert primary == "Person near Front Garden"
-    assert secondary == "Doorbell camera"
-    assert "0s" not in secondary
+    assert primary == "Person in the Front Garden"
+    assert "Doorbell" not in secondary
+    assert secondary and "0 s" not in secondary
 
 
 def test_enrich_secondary_includes_elapsed():
-    # Real elapsed, like the resolve copy: nothing under 5 s, then seconds,
-    # then minutes. Never "just now".
+    # Real elapsed: nothing under 5 s, then seconds, then minutes. Never
+    # "just now".
     _, secondary = _copy("stranger", "person", "doorbell", "front_garden", 3.0)
-    assert secondary == "Doorbell camera"
+    assert secondary == "Still around"
     _, secondary = _copy("stranger", "person", "doorbell", "front_garden", 45.0)
-    assert secondary == "Doorbell camera · 45 s"
+    assert secondary == "Still around · 45 s"
     _, secondary = _copy("stranger", "person", "doorbell", "front_garden", 190.0)
-    assert secondary == "Doorbell camera · 3 min"
+    assert secondary == "Still around · 3 min"
 
 
 def test_copy_prefers_frigate_friendly_name():
@@ -133,14 +133,15 @@ def test_copy_prefers_frigate_friendly_name():
     policy_settings._zone_display_names = {"front_entry_person": "Front Walk"}
     try:
         primary, _ = _copy("stranger", "person", "garden", "front_entry_person", 0.0)
-        assert primary == "Person near Front Walk"
+        assert primary == "Person near the Front Walk"
     finally:
         policy_settings._zone_display_names = {}
 
 
 def test_copy_prefers_sidecar_zone_name_over_friendly_name():
     # The /zones-page display name (settings zone_names) outranks Frigate's
-    # friendly_name — it's the user's own phrasing for notification copy.
+    # friendly_name — it's the user's own phrasing for notification copy,
+    # and an article it brings is not doubled.
     from marcellus.push import policy_settings
     policy_settings._zone_display_names = {"front_entry_person": "Front Walk"}
     saved = policy_settings._active
@@ -155,21 +156,17 @@ def test_copy_prefers_sidecar_zone_name_over_friendly_name():
         policy_settings._zone_display_names = {}
 
 
-def test_secondary_empty_when_title_already_used_camera():
-    # No zone: the title names the camera as a camera ("Person · Doorbell
-    # camera"), so the secondary stays empty on create, elapsed-only later.
+def test_no_zone_title_names_the_camera_and_the_body_is_never_empty():
     primary, secondary = _copy("stranger", "person", "doorbell", "", 0.0)
     assert primary == "Person · Doorbell camera"
-    assert secondary == ""
+    assert secondary == "Still around"
     _, secondary = _copy("stranger", "person", "doorbell", "", 30.0)
-    assert secondary == "30 s"
+    assert secondary == "Still around · 30 s"
 
 
-def test_story_leads_the_secondary():
-    # Notable verbs only: when a story phrase is passed it leads the body.
+def test_still_there_reads_as_lingering():
+    # The Urgent re-sound passes story="still there".
     _, secondary = _copy(
         "person", "", "gate", "back_walkway", 200.0, story="still there"
     )
-    assert secondary == "still there · Gate camera · 3 min"
-    _, secondary = _copy("person", "", "gate", "", 0.0, story="left after 2 min")
-    assert secondary == "left after 2 min"
+    assert secondary == "Still there after 3 min"
