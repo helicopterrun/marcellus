@@ -151,7 +151,27 @@ def test_subtitle_only_from_two_zones_and_without_bounces() -> None:
     assert sub(("parking_area", "charger", "parking_area")) == (
         "Parking Area → Charger → Parking Area"
     )
-    assert sub(("a", "b", "c", "d", "e")) == "… B → C → D → E"
+    assert sub(("a", "b", "c", "d", "e")) == "… C → D → E"
+
+
+def test_subtitle_omitted_when_it_only_repeats_the_title() -> None:
+    """Owner, 2026-12-13: "Person · Charger to Alley" over "Charger → Alley"
+    says nothing new. A third place, or a live title naming one, keeps it."""
+    ends = _compose(wording.Scene(
+        "person", ("person",), zone="alley", zones_path=("charger", "alley"),
+    ), closing=True, duration_s=60)
+    assert ends.title == "Person · Charger to Alley"
+    assert ends.subtitle == ""
+    longer = _compose(wording.Scene(
+        "person", ("person",), zone="alley",
+        zones_path=("charger", "parking_area", "alley"),
+    ), closing=True, duration_s=60)
+    assert longer.subtitle == "Charger → Parking Area → Alley"
+    live = _compose(wording.Scene(
+        "person", ("person",), zone="charger", zones_path=("alley", "charger"),
+    ))
+    assert live.title == "Person near the Charger"
+    assert live.subtitle == "Alley → Charger"
 
 
 def test_lingering_and_night() -> None:

@@ -52,8 +52,9 @@ Each alert is written to tell you enough to decide whether to open the app:
   addresses, "near" for anything else. Set your own with
   `push.copy_zone_phrases`.
 - **Subtitle: the path**, when the subject has crossed two or more zones
-  (`Alley → Parking Area → Charger`). A person who arrived by car (visit class
-  `car_arrival`) reads `Arrived by car → Front Door`.
+  (`Alley → Parking Area → Charger`), at most the last three places. It is
+  left out when it would only repeat the two places the title names. A person
+  who arrived by car (visit class `car_arrival`) reads `Arrived by car → Front Door`.
 - **Body: what they are doing and for how long**, such as
   `Running toward the house · 40 s`, `Standing at the door · still there after
   2 min`, `Passing through at night` or `Parked`. Direction comes from the

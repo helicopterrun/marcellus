@@ -34,7 +34,7 @@ BRIEF_S = 5.0
 #: Still in place this long: the body says "still there after 2 min".
 LINGER_S = 120.0
 #: Path entries shown in a subtitle; a longer path keeps the tail.
-PATH_MAX = 4
+PATH_MAX = 3  # the subtitle keeps the last three places (owner, 2026-12-13)
 
 ARROW = " → "
 DOT = " · "
@@ -383,6 +383,18 @@ def _urgent_clue(
     return f"{'at' if still else 'was at'} {place}"
 
 
+def _only_repeats_title(
+    scene: Scene, title_text: str, display: Callable[[str], str | None],
+) -> bool:
+    """A two-place path whose both places the title already names
+    ("Person · Charger to Alley" over "Charger → Alley") says nothing new.
+    A car arrival's subtitle still says how they came, so it stays."""
+    if scene.visit_class == "car_arrival" and _is_person(scene):
+        return False
+    names = route_names(scene.zones_path, display)
+    return len(names) == 2 and all(n in title_text for n in names)
+
+
 def compose(
     scene: Scene,
     *,
@@ -397,6 +409,8 @@ def compose(
     phrases = phrases or {}
     t = title(scene, display, phrases, closing=closing)
     sub = subtitle(scene, display)
+    if _only_repeats_title(scene, t, display):
+        sub = ""
     if closing:
         body = ending_body(
             scene, display, duration_s=duration_s, departed=departed,

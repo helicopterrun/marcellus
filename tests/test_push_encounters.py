@@ -519,13 +519,13 @@ async def test_card_stays_open_until_its_last_contributing_track_ends(
 # --------------------------------------------------------------------------
 
 
-def test_path_text_caps_at_four_with_an_ellipsis() -> None:
+def test_path_text_caps_at_three_with_an_ellipsis() -> None:
     from marcellus.push.wording import path_text
 
     assert path_text(["Alley"]) == "Alley"
     assert path_text(["Alley", "Charger"]) == "Alley → Charger"
-    assert path_text(["A", "B", "C", "D"]) == "A → B → C → D"
-    assert path_text(["A", "B", "C", "D", "E"]) == "… B → C → D → E"
+    assert path_text(["A", "B", "C"]) == "A → B → C"
+    assert path_text(["A", "B", "C", "D"]) == "… B → C → D"
 
 
 def test_content_state_additive_fields_stay_off_the_wire_when_absent() -> None:
