@@ -80,12 +80,13 @@ if TYPE_CHECKING:
     from marcellus.push.models import Device
     from marcellus.push.transport import PushTransport
 
-#: Mutations that get a snapshot -- the card is still active and its
-#: bounding box/identity may still be refining. Never `escalate`/
-#: `deescalate` (unrequested scope this round) and never `resolve`: a
-#: resolved card is about to leave Notification Center, so spending the
-#: NSE's ~15s fetch budget on an image nobody will see is pure waste.
-_MEDIA_MUTATIONS = frozenset({CREATE, ENRICH})
+#: Mutations that get a fresh snapshot -- the card is still active and its
+#: bounding box may still be refining. `escalate` too (2026-12-12): the row
+#: is about to alert, and it must carry its own picture rather than depend
+#: on the phone still caching the create's. Never `deescalate` (a silent
+#: replacement; the row keeps its picture via the sticky handle) and the
+#: resolve mints its own final snapshot (`handle_delivery_resolve`).
+_MEDIA_MUTATIONS = frozenset({CREATE, ENRICH, ESCALATE})
 
 #: Cross-camera dedup window (docs/push-notifications.md "Cross-camera
 #: deduplication"). Real-world data showed 3-4s gaps between overlapping
@@ -754,15 +755,18 @@ def _media_for(
     conn: sqlite3.Connection,
     engine: PushEngine | None,
     config: PushSection,
+    track_id: str = "",
 ) -> tuple[str | None, str | None, asyncio.Task[bool] | None]:
     """Mint a handle and kick off the snapshot pre-warm for a mutation that
     gets media (`_MEDIA_MUTATIONS`), returning `(handle, media_url,
     warm_task)`.
 
-    All three are `None` when there's nothing to show: `escalate`/
-    `deescalate`/`resolve` never get one (a resolved card is about to leave
-    Notification Center -- spending the NSE's ~15s fetch budget on an image
-    nobody will see is pure waste), and neither does a mutation that would,
+    `track_id` is the card's own track: the picture is of the object this
+    card is about, not the review's first detection (a review listing two
+    tracks would otherwise show the other one).
+
+    All three are `None` when there's nothing to show: a `deescalate` never
+    gets one, and neither does a mutation that would,
     absent `config.external_base_url` or an `engine` to pre-warm through
     (e.g. a caller only exercising the pure classifier). The bare `handle`
     is returned alongside the full URL because the Live Activity content-
@@ -777,14 +781,15 @@ def _media_for(
     """
     if mutation not in _MEDIA_MUTATIONS or not config.external_base_url or engine is None:
         return None, None, None
+    event_id = track_id or event.event_id
     handle = store.mint_handle(
-        conn, camera=event.camera, event_id=event.event_id, review_id=event.review_id,
+        conn, camera=event.camera, event_id=event_id, review_id=event.review_id,
         ttl_s=config.situation_handle_ttl_s,
     )
     conn.commit()
     media = f"{config.external_base_url.rstrip('/')}/v1/push/thumbnail/{handle}"
     warm_task = asyncio.create_task(
-        engine.prewarm_thumbnail(handle, camera=event.camera, event_id=event.event_id)
+        engine.prewarm_thumbnail(handle, camera=event.camera, event_id=event_id)
     )
     return handle, media, warm_task
 
@@ -2179,11 +2184,12 @@ async def handle_delivery_event(
         if should_push(card.level) or card.level in GLANCE_FALLBACK_LEVELS:
             media_handle, media, warm_task = _media_for(
                 mutation, event, conn=conn, engine=engine, config=config,
+                track_id=track_id,
             )
         if media_handle:
             # Sticky, same shape as zone_override_hit above -- only
-            # CREATE/ENRICH mint a fresh handle (`_MEDIA_MUTATIONS`), so an
-            # escalate/resolve mutation leaves this untouched and
+            # CREATE/ENRICH/ESCALATE mint a fresh handle (`_MEDIA_MUTATIONS`),
+            # so a deescalate leaves this untouched and
             # `card_store.upsert_card` falls back to whatever was last
             # persisted instead of blanking the story's thumbnail.
             card.media_handle = media_handle

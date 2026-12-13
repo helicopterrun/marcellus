@@ -242,12 +242,12 @@ async def test_tombstone_cleared_when_all_close(sidecar_db_path: Path):
 
 
 @pytest.mark.asyncio
-async def test_escalate_keeps_create_thumbnail_handle(sidecar_db_path: Path):
-    """Regression test: an ESCALATE mints no fresh media (`_MEDIA_MUTATIONS`
-    is create/enrich only), so before the sticky `media_handle` fix the
+async def test_escalate_carries_a_thumbnail_handle(sidecar_db_path: Path):
+    """Regression test: before the sticky `media_handle` fix the
     content-state omitted `thumbnail_handle` entirely on escalation --
-    blanking the widget's thumbnail mid-story. It must now carry the SAME
-    handle the CREATE minted.
+    blanking the widget's thumbnail mid-story. Since 2026-12-12 an ESCALATE
+    mints a fresh picture of its own (`_MEDIA_MUTATIONS`), so the row never
+    depends on the phone's cache; the handle is never blank.
     """
     conn = db.open_sidecar(sidecar_db_path)
     transport = LogTransport()
@@ -268,7 +268,7 @@ async def test_escalate_keeps_create_thumbnail_handle(sidecar_db_path: Path):
     attach_token(conn, device=device, card_key="doorbell:person:trkA", track_id="trkA",
                  token="perActivity1")
 
-    # escalate: pool -> off_limits/urgent for a person. Mints no media.
+    # escalate: pool -> off_limits/urgent for a person. Mints its own picture.
     await handle_delivery_event(
         make_event("doorbell", "trkA", "person", zones=("pool",)),
         conn=conn, devices=[device], transport=transport, config=config,
@@ -278,7 +278,8 @@ async def test_escalate_keeps_create_thumbnail_handle(sidecar_db_path: Path):
     assert len(updates) == 1
     escalate_state = updates[0]["payload"]["aps"]["content-state"]
     assert escalate_state["level"] == "urgent"
-    assert escalate_state["thumbnail_handle"] == create_handle
+    assert escalate_state["thumbnail_handle"]
+    assert escalate_state["thumbnail_handle"] != create_handle
 
 
 @pytest.mark.asyncio

@@ -296,6 +296,7 @@ The `push:` config section:
 | `thumbnail_max_edge` | `320` | Long-edge pixel size a pre-warmed notification thumbnail is resized to; the notification service extension runs under a tight memory ceiling, so bigger buys nothing a notification can show. |
 | `thumbnail_quality` | `60` | JPEG quality used when re-encoding the pre-warmed thumbnail. |
 | `thumbnail_timeout_s` | `5.0` | Timeout, in seconds, for fetching the source snapshot to build the thumbnail from. |
+| `thumbnail_crop` | `true` | Crop the notification picture to the subject, with some of the surroundings (Frigate's own crop, at least 300 source pixels square), and draw no box. If the crop cannot be fetched, the full frame is used. `false` always sends the full frame, shrunk. |
 
 Devices register themselves: install Elsinore, complete onboarding, and the
 phone appears in the device table with a **Test** button. Pressing it now
