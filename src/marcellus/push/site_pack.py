@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import array
 import base64
+import hashlib
 import json
 import logging
 import math
@@ -109,6 +110,16 @@ class Pack:
     mtime: float
     path: str
     poses: dict[str, _Pose] = field(default_factory=dict)
+    #: Optional `model_version` string the pack was built against (the site
+    #: model's version), and a short content hash of the pack file itself.
+    model_version: str | None = None
+    content_id: str = ""
+
+    @property
+    def pack_version(self) -> str | None:
+        """What `/v1/site/*` reports as `pack_version`: the pack's own
+        `model_version` when it declares one, else a content hash."""
+        return self.model_version or self.content_id or None
 
     def calibrated(self, camera: str) -> bool:
         cam = self.cameras.get(camera)
@@ -173,7 +184,9 @@ def parse(data: dict[str, Any], *, path: str = "", mtime: float = 0.0) -> Pack:
     if not isinstance(cameras, dict):
         raise ValueError("cameras must be an object")
     gen = data.get("generated")
+    mv = data.get("model_version")
     return Pack(
+        model_version=mv if isinstance(mv, str) and mv else None,
         cameras=cameras, col=col, sol=sol, version=int(data["version"]),
         generated=str(gen) if gen is not None else None, mtime=mtime, path=path,
     )
@@ -182,11 +195,14 @@ def parse(data: dict[str, Any], *, path: str = "", mtime: float = 0.0) -> Pack:
 def load_file(path: str) -> Pack:
     """Read and validate a pack file (uncached)."""
     mtime = os.stat(path).st_mtime
-    with open(path) as fh:
-        data = json.load(fh)
+    with open(path, "rb") as fh:
+        raw = fh.read()
+    data = json.loads(raw)
     if not isinstance(data, dict):
         raise ValueError("site pack must be a JSON object")
-    return parse(data, path=path, mtime=mtime)
+    pack = parse(data, path=path, mtime=mtime)
+    pack.content_id = hashlib.sha256(raw).hexdigest()[:10]
+    return pack
 
 
 # --------------------------------------------------------------------------

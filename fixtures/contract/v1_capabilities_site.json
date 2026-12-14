@@ -1,0 +1,116 @@
+{
+  "change": {
+    "activity": false,
+    "enabled": false,
+    "grid_w": 48,
+    "levels": 3,
+    "sheet_fields": false
+  },
+  "condensed": {
+    "enabled": false,
+    "max_span_s": 172800.0
+  },
+  "decisions": {
+    "enabled": true
+  },
+  "encounters": {
+    "enabled": false,
+    "filters": [],
+    "loops": false,
+    "tags": false
+  },
+  "external_sources": {
+    "enabled": false,
+    "sources": []
+  },
+  "highlights": {
+    "id": true,
+    "severity": true
+  },
+  "inbox": {
+    "daily_budget": 15,
+    "enabled": true,
+    "plus": false,
+    "undo_window_s": 60.0
+  },
+  "labels": {
+    "enabled": true
+  },
+  "missed": {
+    "cameras": [],
+    "enabled": false,
+    "retention_days": 30
+  },
+  "motion": {
+    "heatmap": false,
+    "noise": false,
+    "rate": true
+  },
+  "people": {
+    "enabled": true,
+    "encounter_filter": true,
+    "event_lookup": true,
+    "filters": [
+      "all",
+      "named",
+      "regular",
+      "new",
+      "followed"
+    ],
+    "merge_suggestions": true,
+    "sorts": [
+      "recent",
+      "days"
+    ]
+  },
+  "proxy": {
+    "enabled": true
+  },
+  "push": {
+    "attention_subjects": [
+      "person",
+      "vehicle",
+      "animal",
+      "thing",
+      "package",
+      "bin",
+      "opening"
+    ],
+    "enabled": false,
+    "ladder_version": 3,
+    "relay_credentials": true,
+    "transport": "auto",
+    "visit_rows": false
+  },
+  "scrub_cache": {
+    "cameras": [],
+    "cells": false,
+    "enabled": false,
+    "format": "jpeg",
+    "generated": false,
+    "intervals": [
+      1.0,
+      5.0,
+      60.0,
+      300.0,
+      900.0,
+      3600.0
+    ]
+  },
+  "search": {
+    "enabled": true,
+    "related_events": true
+  },
+  "site": {
+    "model": true,
+    "model_version": "0123abcdef",
+    "objects_live": true
+  },
+  "unifi_protect": {
+    "cameras": [],
+    "enabled": false,
+    "lcd_message": false,
+    "ring_snapshot": false
+  },
+  "version": "0.6.0"
+}

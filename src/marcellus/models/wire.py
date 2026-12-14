@@ -179,6 +179,14 @@ class MissedCapabilities(_Wire):
     retention_days: int
 
 
+class SiteCapabilities(_Wire):
+    """`site` block of `/v1/capabilities` (docs/site-api.md)."""
+
+    model: bool
+    objects_live: bool
+    model_version: str | None
+
+
 class CapabilitiesResponse(_Wire):
     version: str
     scrub_cache: ScrubCacheCapabilities
@@ -200,6 +208,8 @@ class CapabilitiesResponse(_Wire):
     inbox: InboxCapabilities | None = None
     labels: LabelsCapabilities | None = None
     missed: MissedCapabilities | None = None
+    #: Site model + live objects in site feet; absent on older sidecars.
+    site: SiteCapabilities | None = None
 
 
 # --------------------------------------------------------------------------
@@ -673,6 +683,86 @@ class SiteObjectsResponse(_Wire):
     step_s: float
     objects: list[SiteObject]
     tracks: list[SiteObjectTrack]
+
+
+# --------------------------------------------------------------------------
+# /v1/site/model, /v1/site/model/{version}.{ext}, /v1/site/objects/live
+# (docs/site-api.md)
+# --------------------------------------------------------------------------
+
+
+class SiteModelFrame(_Wire):
+    units: str
+    up: str
+    north: str
+    feet_to_model: str
+
+
+class SiteModelBounds(_Wire):
+    min: list[float]
+    max: list[float]
+
+
+class SiteModelCamera(_Wire):
+    name: str
+    position_m: list[float]
+    direction: list[float]
+
+
+class SiteModelFile(_Wire):
+    format: str
+    style: str
+    url: str
+    bytes: int
+    sha256: str
+
+
+class SiteModelResponse(_Wire):
+    version: str
+    source_commit: str | None
+    generated: float
+    pack_version: str | None
+    frame: SiteModelFrame
+    bounds_m: SiteModelBounds
+    cameras: list[SiteModelCamera]
+    files: list[SiteModelFile]
+
+
+class SiteLiveObject(_Wire):
+    id: str
+    label: str | None
+    x_ft: float
+    y_ft: float
+    z_ft: float | None
+    heading_deg: float | None
+    speed_fps: float | None
+    stationary: bool
+    since: float
+    last_seen: float
+    age_s: float
+    cameras: list[str]
+    radius_ft: float | None
+    placed_by: str
+
+
+class SiteLostObject(_Wire):
+    id: str
+    label: str | None
+    x_ft: float
+    y_ft: float
+    z_ft: float | None
+    since: float
+    last_seen: float
+    lost_at: float
+    cameras: list[str]
+
+
+class SiteLiveResponse(_Wire):
+    t: float
+    pack_version: str | None
+    stale: bool
+    objects: list[SiteLiveObject]
+    lost: list[SiteLostObject]
 
 
 # --------------------------------------------------------------------------

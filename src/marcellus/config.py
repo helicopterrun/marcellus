@@ -1838,6 +1838,10 @@ class SiteModelSection(BaseModel):
 
     enabled: bool = False
     pack_path: str = ""
+    #: Directory holding `site_app.json` and the 3D model files named
+    #: `<version>.usdz` / `<version>.glb`, served by `GET /v1/site/model`.
+    #: Empty = the model routes are off. Independent of `enabled`.
+    model_dir: str = ""
 
 
 class Settings(BaseSettings):

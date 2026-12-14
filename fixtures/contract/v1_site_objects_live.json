@@ -1,0 +1,41 @@
+{
+  "lost": [
+    {
+      "cameras": [
+        "cam_a"
+      ],
+      "id": "o3",
+      "label": "car",
+      "last_seen": 1785952592.704,
+      "lost_at": 1785952596.704,
+      "since": 1785952582.704,
+      "x_ft": -8.0,
+      "y_ft": -6.0,
+      "z_ft": 1.0
+    }
+  ],
+  "objects": [
+    {
+      "age_s": 0.25,
+      "cameras": [
+        "cam_a",
+        "cam_b"
+      ],
+      "heading_deg": 90.0,
+      "id": "o1",
+      "label": "person",
+      "last_seen": 1785952622.704,
+      "placed_by": "pack",
+      "radius_ft": 2.0,
+      "since": 1785952582.704,
+      "speed_fps": 3.0,
+      "stationary": false,
+      "x_ft": 125.0,
+      "y_ft": 2.6,
+      "z_ft": 0.0
+    }
+  ],
+  "pack_version": "0123abcdef",
+  "stale": false,
+  "t": 1785952622.954
+}

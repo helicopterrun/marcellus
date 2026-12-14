@@ -65,6 +65,7 @@ from marcellus.routes import score_histogram as score_histogram_routes
 from marcellus.routes import scrub as scrub_routes
 from marcellus.routes import search as search_routes
 from marcellus.routes import settings_page as settings_page_routes
+from marcellus.routes import site_model as site_model_routes
 from marcellus.routes import site_objects as site_objects_routes
 from marcellus.routes import sources as sources_routes
 from marcellus.routes import status as status_routes
@@ -1055,6 +1056,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(push_map_routes.router)
     app.include_router(replay_routes.router)
     app.include_router(site_objects_routes.router)
+    app.include_router(site_model_routes.router)
     app.include_router(settings_page_routes.router)
     app.include_router(map_page_routes.router)
     app.include_router(login_page_routes.router)
