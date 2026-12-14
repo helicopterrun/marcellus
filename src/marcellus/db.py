@@ -1112,7 +1112,8 @@ CREATE TABLE IF NOT EXISTS standing_items (
     end_reason     TEXT,
     cameras        TEXT NOT NULL DEFAULT '[]',
     sources        TEXT NOT NULL DEFAULT '{}',
-    brand          TEXT
+    brand          TEXT,
+    unconfirmed_s  REAL NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_standing_items_state ON standing_items(state, ended_at);
 """

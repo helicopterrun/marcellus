@@ -19,7 +19,7 @@ GONE_KEEP_S = 30 * 86400.0
 _COLS = (
     "id", "kind", "label", "state", "place_id", "x_ft", "y_ft", "z_ft", "radius_ft",
     "heading_deg", "length_ft", "width_ft", "since", "last_confirmed", "ended_at",
-    "end_reason", "cameras", "sources", "brand",
+    "end_reason", "cameras", "sources", "brand", "unconfirmed_s",
 )
 
 
@@ -37,6 +37,7 @@ def _row_to_item(row: sqlite3.Row) -> Item:
         heading_deg=row["heading_deg"], length_ft=row["length_ft"], width_ft=row["width_ft"],
         ended_at=row["ended_at"], end_reason=row["end_reason"],
         cameras=cameras, sources=sources, brand=row["brand"],
+        unconfirmed_s=row["unconfirmed_s"] or 0.0,
     )
 
 
@@ -57,7 +58,7 @@ def upsert_many(conn: sqlite3.Connection, items: Iterable[Item]) -> int:
         (
             i.id, i.kind, i.label, i.state, i.place_id, i.x_ft, i.y_ft, i.z_ft, i.radius_ft,
             i.heading_deg, i.length_ft, i.width_ft, i.since, i.last_confirmed, i.ended_at,
-            i.end_reason, json.dumps(i.cameras), json.dumps(i.sources), i.brand,
+            i.end_reason, json.dumps(i.cameras), json.dumps(i.sources), i.brand, i.unconfirmed_s,
         )
         for i in items
     ]

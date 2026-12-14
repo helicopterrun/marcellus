@@ -53,6 +53,7 @@ One SQLite table, `standing_items`, in the sidecar database:
 | `heading_deg`, `length_ft`, `width_ft` | From the place when snapped, else null. |
 | `since`, `last_confirmed` | First moment it was standing; last positive evidence. |
 | `ended_at`, `end_reason` | Set when `gone`: `left` or `expired`. |
+| `unconfirmed_s` | Seconds spent `unconfirmed` while both feeds were healthy; the clock that expires an item. |
 | `cameras`, `sources` | JSON: cameras that confirmed it; Frigate event ids feeding it, each `open`, `closed` or `ignored`. |
 
 `gone` rows are kept 30 days for evaluation, then pruned once a day. Each state
@@ -79,7 +80,8 @@ skipped with a single warning per load; an unknown kind is skipped quietly.
   bottom centre of its detection box (not the last path point), placed with
   the site pack, then snapped to a place if one is in reach.
 - **Merging.** A candidate within `merge_ft` of a live item, or snapping to
-  the same place, joins that item instead of making a new one. This one rule
+  the same place, joins that item instead of making a new one. Two different
+  named places never merge, however close they are. This one rule
   covers overlapping events on a camera, one car seen by two cameras, an event
   that breaks and re-opens hours later, and the new events Frigate opens after
   it restarts. `since` never moves.
@@ -88,21 +90,40 @@ skipped with a single warning per load; an unknown kind is skipped quietly.
   start-up, Marcellus lists Frigate's open events every `poll_s`, with a 10
   second deadline. An item is `present` while confirmed within
   `confirm_window_s`, else `unconfirmed`.
-- **Leaving.** An event that ends after its box moved more than
-  `leave_move_frac` of the frame within its last `leave_window_s` means the
-  car drove away; with no other open event the item is `gone` (`left`).
-  Events that all end without that movement (Frigate stopped, restarted or
-  lost the detection) hold the item as `unconfirmed`; a new candidate at the
-  same spot merges back and makes it `present` again. Unconfirmed for longer
-  than `unconfirmed_max_h` is `gone` (`expired`).
+- **Leaving.** An event that ends with an end frame after its box moved more
+  than `leave_move_frac` of the frame within its last `leave_window_s` means
+  the car drove away; with no other open event the item is `gone` (`left`).
+  Only motion after the car came to rest counts, so driving in and parking is
+  never a departure. Events that all end without that movement (Frigate
+  stopped, restarted or lost the detection) hold the item as `unconfirmed`; a
+  new candidate at the same spot merges back and makes it `present` again.
+  After `unconfirmed_max_h` hours **of healthy feeds** in that state the item is
+  `gone` (`expired`). A feed blip pauses that clock; it never restarts it.
+- **The poll is a weak witness.** An event that an earlier poll listed and a
+  later one no longer does is closed, which at most holds its item; it never
+  concludes `left`. A poll that fills its request limit is ignored for this
+  purpose, and an event only ever heard over MQTT is not closed by absence. If
+  a closed-by-absence event speaks again over MQTT it re-opens. A poll alone can
+  attach an unknown event to an item only when the event is old enough to
+  have been parked and its box sits in the same spot in two polls in a row; an
+  event attached that way can confirm the item but cannot make it `left`
+  until MQTT has seen it standing still.
 - **Other vehicles change nothing.** Only an event attached to an item (by
-  event id, or by having stood still there) can end it.
+  an open event id, or by having stood still there) can end it.
 - **Silence is not evidence.** While MQTT is disconnected or Frigate is
-  unreachable no item changes state on the clock, and the confirm and expiry
-  clocks restart when the feeds are healthy again.
-- **Restarts.** After a Marcellus restart the stored items are loaded and the
-  open events listed; events are re-attached by id, then by location. Items
-  with no open event become `unconfirmed`, never `gone`.
+  unreachable no item changes state on the clock, and the confirm window
+  restarts when the feeds are healthy again.
+- **Restarts.** After a Marcellus restart nothing is processed until the stored
+  items have loaded (a locked database is retried with backoff and frames are
+  dropped meanwhile). Then the open events are listed and re-attached by open
+  event id, then by location. Items with no open event become `unconfirmed`,
+  never `gone`.
+- **Writes and memory.** A transition is written at once; an unchanged
+  confirmation at most every two minutes. In memory, an ended event drops its
+  position history, closed events and gone items are forgotten after an hour,
+  an item keeps at most 40 event ids, each open event at most 256 positions,
+  and an open event nobody has heard of or listed for twice
+  `unconfirmed_max_h` is closed.
 
 ## Not built yet
 

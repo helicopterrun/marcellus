@@ -59,6 +59,9 @@ POLL_LIMIT = 500
 SIZES_RETRY_S = 60.0
 #: A distinct error is logged (with a traceback) once per this many seconds.
 LOG_ONCE_S = 60.0
+#: Loading stored items is retried after this long, doubling to `START_BACKOFF_MAX_S`.
+START_BACKOFF_S = 5.0
+START_BACKOFF_MAX_S = 60.0
 #: `gone` rows are pruned once a day.
 PRUNE_EVERY_S = 86400.0
 
@@ -158,6 +161,8 @@ class StandingTracker:
         self._client: httpx.AsyncClient | None = None
         self._last_logged: dict[str, float] = {}
         self.started = False
+        self._start_next = 0.0
+        self._start_backoff = START_BACKOFF_S
 
     # -- reducer plumbing --------------------------------------------------
 
@@ -189,7 +194,11 @@ class StandingTracker:
 
     def observe_frame(self, payload: dict[str, Any]) -> None:
         """One `frigate/events` message (called on the event loop, in order).
-        Cheap and synchronous: parses, reduces, queues writes."""
+        Cheap and synchronous: parses, reduces, queues writes. Frames are
+        dropped until the stored items have loaded: processing them earlier
+        would mint duplicate items and miss re-attaching by event id."""
+        if not self.started:
+            return
         after = payload.get("after") or payload.get("before") or {}
         msg_type = payload.get("type")
         if not isinstance(after, dict) or msg_type not in ("new", "update", "end"):
@@ -288,7 +297,12 @@ class StandingTracker:
                     start_time=float(start) if isinstance(start, (int, float)) else None,
                 )
             )
-        self._apply(OpenSnapshot(t=self.clock(), requested_at=requested, events=tuple(events)))
+        self._apply(
+            OpenSnapshot(
+                t=self.clock(), requested_at=requested, events=tuple(events),
+                truncated=len(raw) >= POLL_LIMIT,
+            )
+        )
 
     def _sync_health(self) -> None:
         mqtt_up = bool(self._mqtt_connected())
@@ -361,9 +375,34 @@ class StandingTracker:
 
     # -- the loop ----------------------------------------------------------------
 
+    async def _ensure_started(self) -> bool:
+        """Load stored items, retrying with backoff; nothing else runs (and
+        frames are dropped) until it has succeeded."""
+        if self.started:
+            return True
+        now = self.clock()
+        if now < self._start_next:
+            return False
+        try:
+            await self.start()
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:  # noqa: BLE001
+            self._start_next = now + self._start_backoff
+            self._start_backoff = min(self._start_backoff * 2, START_BACKOFF_MAX_S)
+            if db.is_lock_error(exc):
+                self._log_once("start", "standing: database busy at start, retrying", exc=False)
+            else:
+                self._log_once("start", "standing: could not load items, retrying")
+            return False
+        self._start_backoff = START_BACKOFF_S
+        return True
+
     async def step(self) -> None:
         """One pass: health, (maybe) poll, clock tick, flush, prune. Each part
         is guarded on its own so one failure never skips the rest."""
+        if not await self._ensure_started():
+            return
         for name, part in (
             ("health", self._step_health), ("poll", self._step_poll),
             ("tick", self._step_tick), ("flush", self.flush), ("prune", self.prune),
@@ -389,6 +428,9 @@ class StandingTracker:
     async def _step_tick(self) -> None:
         self._apply(Tick(self.clock()))
 
+    async def run_loop(self) -> None:
+        await run(self)
+
     async def aclose(self) -> None:
         try:
             await asyncio.wait_for(self.flush(), 5.0)
@@ -412,14 +454,9 @@ def create(settings: Settings, subscriber: Any) -> StandingTracker | None:
 
 
 async def run(tracker: StandingTracker) -> None:
-    """Background loop (cf. `live_objects.run`): load once, then step every
-    `TICK_S`. Never raises except on cancellation."""
-    try:
-        await tracker.start()
-    except asyncio.CancelledError:
-        raise
-    except Exception:  # noqa: BLE001 — start without history rather than not at all
-        tracker._log_once("start", "standing: could not load items; starting empty")
+    """Background loop (cf. `live_objects.run`): step every `TICK_S` (the
+    first steps load stored items, retrying until they have). Never raises
+    except on cancellation."""
     while True:
         try:
             await tracker.step()

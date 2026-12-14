@@ -145,8 +145,8 @@ async def test_restart_round_trip_keeps_since_and_reattaches(tmp_path: Path) -> 
     again = rig.make()
     await again.start()
     loaded = next(iter(again.state.items.values()))
-    # The whole row round-trips; a confirmation is persisted at most every 30 s.
-    assert 0 <= before.last_confirmed - loaded.last_confirmed < 30.0
+    # The whole row round-trips; a confirmation is persisted at most every 2 min.
+    assert 0 <= before.last_confirmed - loaded.last_confirmed < 120.0
     assert replace(loaded, last_confirmed=before.last_confirmed) == before
     assert again.state.sources == {}  # nothing held in memory but the item
     rig.tracker = again
@@ -201,6 +201,7 @@ async def test_pixel_box_without_a_known_size_is_dropped_and_size_is_asked_for(
     tmp_path: Path,
 ) -> None:
     rig = Rig(tmp_path)
+    await rig.tracker.start()
     rig.frame("e1", kind="new")
     src = rig.tracker.state.sources["e1"]
     assert src.foot is None and rig.tracker._need_sizes
@@ -225,6 +226,7 @@ def test_box_normalisers() -> None:
 
 async def test_non_vehicle_and_garbage_frames_are_ignored(tmp_path: Path) -> None:
     rig = Rig(tmp_path)
+    await rig.tracker.start()
     rig.frame("p1", label="person")
     rig.tracker.observe_frame({"type": "update", "after": "nope"})
     rig.tracker.observe_frame({"type": "bogus", "after": {"id": "x", "camera": "c"}})
@@ -325,6 +327,65 @@ async def test_transition_lines_are_logged_without_coordinates(
         "standing: s-1 vehicle new->present reason=parked place=- sources=1",
         "standing: s-1 vehicle present->unconfirmed reason=held place=- sources=0",
     ]
+
+
+# ---- start-up must finish before anything is processed -----------------------------
+
+
+async def test_failed_start_drops_frames_retries_and_then_reattaches_by_id(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    rig = Rig(tmp_path)
+    conn = db.open_sidecar(tmp_path / "sidecar.db")
+    stored = Item("s-old", "vehicle", "car", "present", 50.0, 70.0, 0.0, 3.0, 100.0, 900.0,
+                  cameras=["cam-a"], sources={"e1": "open"})
+    store.upsert_many(conn, [stored])
+    conn.close()
+    real = store.load_live
+    boom = {"n": 2}
+
+    def flaky(conn: sqlite3.Connection) -> list[Item]:
+        if boom["n"] > 0:
+            boom["n"] -= 1
+            raise sqlite3.OperationalError("database is locked")
+        return real(conn)
+
+    monkeypatch.setattr(store, "load_live", flaky)
+    rig.frame("e1", kind="new", stationary=False)  # before the load: dropped
+    assert rig.tracker.state.sources == {}
+    await rig.tracker.step()  # attempt 1 fails
+    assert not rig.tracker.started and rig.frigate.calls == []  # nothing else ran
+    rig.frame("e1")
+    assert rig.tracker.state.sources == {} and rig.tracker.state.items == {}
+    await rig.tracker.step()  # inside the backoff: not even tried
+    assert boom["n"] == 1
+    rig.now += runtime.START_BACKOFF_S + 1
+    await rig.tracker.step()  # attempt 2 fails, backoff doubled
+    assert boom["n"] == 0 and not rig.tracker.started
+    rig.now += runtime.START_BACKOFF_S + 1
+    await rig.tracker.step()  # still inside the doubled backoff
+    assert not rig.tracker.started
+    rig.now += runtime.START_BACKOFF_S * 2
+    await rig.tracker.step()  # attempt 3 succeeds and the rest of the step runs
+    assert rig.tracker.started and "/api/events" in rig.frigate.calls
+    rig.frame("e1")
+    st = rig.tracker.state
+    assert list(st.items) == ["s-old"] and st.sources["e1"].item_id == "s-old"  # no new id
+
+
+def test_standing_runtime_is_not_imported_when_standing_is_off(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import sys
+
+    from fastapi.testclient import TestClient
+
+    from marcellus.server import create_app
+
+    monkeypatch.setitem(sys.modules, "marcellus.standing.runtime", None)  # an import would fail
+    settings = _app_settings(tmp_path, standing=False, push=True)
+    with TestClient(create_app(settings)) as client:
+        assert client.get("/healthz").status_code in (200, 503)
 
 
 # ---- inert by default -------------------------------------------------------------------
@@ -441,6 +502,7 @@ async def test_enabled_subscriber_subscribes_to_events_and_feeds_the_tracker(
     sub = MqttReviewSubscriber(PushSection(dwell_source="reviews"), engine,
                                frigate_base_url="http://frigate.test:5000")
     rig = Rig(tmp_path)
+    await rig.tracker.start()
     rig.tracker.sizes["cam-a"] = SIZE
     sub.standing = rig.tracker
     topics: list[str] = []

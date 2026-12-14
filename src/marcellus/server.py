@@ -834,14 +834,17 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
         if getattr(app.state, "encounters", None) is not None:
             app.state.encounters.publish_visit = subscriber.publish
         app.state.push_subscriber = subscriber
-        # Standing things (shadow mode): None unless switched on. Wired before
-        # the subscriber task starts so its first connect subscribes to events.
-        from marcellus.standing import runtime as standing_runtime
+        # Standing things (shadow mode): imported and wired only when switched
+        # on, so a fault there cannot touch startup otherwise. Wired before the
+        # subscriber task starts so its first connect subscribes to events.
+        _sm = settings.site_model
+        if _sm.enabled and _sm.pack_path and _sm.standing.enabled:
+            from marcellus.standing import runtime as standing_runtime
 
-        standing_tracker = standing_runtime.create(settings, subscriber)
-        if standing_tracker is not None:
-            subscriber.standing = standing_tracker
-            app.state.standing = standing_tracker
+            standing_tracker = standing_runtime.create(settings, subscriber)
+            if standing_tracker is not None:
+                subscriber.standing = standing_tracker
+                app.state.standing = standing_tracker
         push_task = asyncio.create_task(_push_subscriber_loop(app))
         sweep_task = asyncio.create_task(_activity_sweep_loop(app))
         delivery_sweep_task = asyncio.create_task(_delivery_resound_sweep_loop(app))
@@ -900,7 +903,7 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
 
     standing_task: asyncio.Task[None] | None = None
     if standing_tracker is not None:
-        standing_task = asyncio.create_task(standing_runtime.run(standing_tracker))
+        standing_task = asyncio.create_task(standing_tracker.run_loop())
     elif settings.site_model.standing.enabled and settings.site_model.enabled:
         logger.warning(
             "site_model.standing.enabled needs push.enabled (the MQTT feed) and a "

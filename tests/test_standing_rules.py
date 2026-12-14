@@ -30,6 +30,7 @@ from marcellus.standing.rules import (
 H = 3600.0
 PARKED = Box(0.40, 0.50, 0.60, 0.70)  # foot (0.5, 0.7)
 ELSEWHERE = Box(0.10, 0.20, 0.20, 0.30)
+LISTED = SnapshotEvent("e1", "cam-a", "car", PARKED, start_time=0.0)
 
 
 def _box_at(cx: float, cy: float = 0.6) -> Box:
@@ -86,10 +87,13 @@ class Sim:
         self.send(Tick(t))
 
     def snap(
-        self, t: float, events: list[SnapshotEvent], *, requested: float | None = None
+        self, t: float, events: list[SnapshotEvent], *, requested: float | None = None,
+        truncated: bool = False,
     ) -> None:
         self.t = t
-        self.send(OpenSnapshot(t, t - 1.0 if requested is None else requested, tuple(events)))
+        self.send(OpenSnapshot(
+            t, t - 1.0 if requested is None else requested, tuple(events), truncated
+        ))
 
     def run(self, t0: float, t1: float, step: float, eid: str | None = None,
             box: Box = PARKED, hb: float = 60.0, **kw: Any) -> None:
@@ -116,12 +120,19 @@ class Sim:
 
 
 def parked_sim(*, places: dict[str, tuple[float, float, float]] | None = None,
-               eid: str = "e1", until: float = 300.0) -> Sim:
-    """One car, still from t=10, standing by t~130, run to `until`."""
+               eid: str = "e1", until: float = 300.0, drive_in: bool = True) -> Sim:
+    """One car that drives across the frame and parks at t=10, still from
+    t=15, standing by t~135, run to `until`. The approach stays in the
+    source's ring, as it does in life."""
     sim = Sim(places=places)
     sim.healthy(0.0)
-    sim.upd(0.0, eid, stationary=False)
-    sim.run(10.0, until, 5.0, eid)
+    if drive_in:
+        for k in range(11):  # t=0..10, moving, ending at the parked spot
+            sim.upd(float(k), eid, _box_at(0.05 + 0.045 * k), stationary=False)
+        sim.upd(10.0, eid, PARKED, stationary=False)
+    else:
+        sim.upd(0.0, eid, stationary=False)
+    sim.run(15.0, until, 5.0, eid)
     return sim
 
 
@@ -176,7 +187,7 @@ def test_thirty_hour_event_with_minute_heartbeat_stays_present() -> None:
     sim.run(205.0, 30 * H, 30.0, "e1", hb=60.0)
     item = sim.only()
     assert item.state == "present"
-    assert item.since == 10.0
+    assert item.since == 15.0
     assert sim.transitions() == ["new->present:parked"]
     assert item.last_confirmed >= 30 * H - 60.0
     assert len(sim.state.sources["e1"].ring) <= 5 + 1  # trimmed to the leave window
@@ -191,7 +202,7 @@ def test_two_overlapping_events_one_spot_make_one_item() -> None:
     sim.run(210.0, 400.0, 5.0, "e2")  # the second event ages in, same spot
     item = sim.only()
     assert item.sources == {"e1": "open", "e2": "open"}
-    assert item.since == 10.0
+    assert item.since == 15.0
     assert sim.transitions() == ["new->present:parked"]
 
 
@@ -226,6 +237,17 @@ def test_same_place_merges_even_beyond_merge_ft() -> None:
     sim.upd(205.0, "e2", far, stationary=False)
     sim.run(210.0, 400.0, 5.0, "e2", far)
     assert sim.only().sources == {"e1": "open", "e2": "open"}
+
+
+# ---- the drive-in is not a departure ------------------------------------------
+
+
+def test_event_ending_without_movement_soon_after_parking_is_held() -> None:
+    sim = parked_sim(until=200.0)  # drove across the frame at t=0-10, parked at 10
+    sim.upd(210.0, "e1", PARKED, stationary=True, ended=True)
+    item = sim.only()
+    assert item.state == "unconfirmed" and item.end_reason is None
+    assert sim.transitions() == ["new->present:parked", "present->unconfirmed:held"]
 
 
 # ---- leaving -------------------------------------------------------------------
@@ -335,16 +357,16 @@ def test_unconfirmed_expires_after_twelve_hours() -> None:
 
 
 def test_clean_frigate_stop_holds_then_new_events_merge_back() -> None:
-    sim = parked_sim(until=400.0)
-    sim.upd(405.0, "e1", PARKED, stationary=True, ended=True)
-    sim.send(FeedHealth(406.0, frigate_up=False))  # Frigate is stopping
-    sim.run(410.0, 415.0, 5.0)
+    sim = parked_sim(until=200.0)  # parked 190 s ago: its drive-in is still in the ring
+    sim.upd(205.0, "e1", PARKED, stationary=True, ended=True)
+    sim.send(FeedHealth(206.0, frigate_up=False))  # Frigate is stopping
+    sim.run(210.0, 215.0, 5.0)
     assert sim.only().state == "unconfirmed"  # held, still served, not gone
-    sim.send(FeedHealth(430.0, frigate_up=True))
-    sim.upd(417.0, "n1", PARKED, stationary=False)  # new event 12 s after the end
-    sim.run(430.0, 600.0, 5.0, "n1")
+    sim.send(FeedHealth(230.0, frigate_up=True))
+    sim.upd(217.0, "n1", PARKED, stationary=False)  # new event 12 s after the end
+    sim.run(230.0, 600.0, 5.0, "n1")
     item = sim.only()
-    assert item.state == "present" and item.since == 10.0
+    assert item.state == "present" and item.since == 15.0
     assert item.sources["n1"] == "open" and item.sources["e1"] == "closed"
 
 
@@ -376,7 +398,7 @@ def test_restart_reattaches_by_event_id() -> None:
     new.healthy(1000.0)
     new.snap(1000.0, [SnapshotEvent("e1", "cam-a", "car", PARKED, start_time=0.0)])
     item = new.only()
-    assert item.state == "present" and item.since == 10.0 and item.last_confirmed == 1000.0
+    assert item.state == "present" and item.since == 15.0 and item.last_confirmed == 1000.0
     assert new.state.sources["e1"].item_id == item.id
 
 
@@ -385,6 +407,7 @@ def test_restart_reattaches_by_location_when_ids_changed() -> None:
     new = _restarted(list(sim.items))
     new.healthy(1000.0)
     new.snap(1000.0, [SnapshotEvent("z9", "cam-a", "car", PARKED, start_time=500.0)])
+    new.snap(1060.0, [SnapshotEvent("z9", "cam-a", "car", PARKED, start_time=500.0)])
     item = new.only()
     assert item.state == "present" and item.sources["z9"] == "open"
     assert item.sources["e1"] == "closed"
@@ -448,6 +471,7 @@ def test_mqtt_reconnect_poll_confirms_without_a_transition() -> None:
 
 def test_missed_end_frame_is_caught_by_the_poll_as_held() -> None:
     sim = parked_sim(until=300.0)
+    sim.snap(250.0, [LISTED])  # an earlier poll has listed it
     sim.send(FeedHealth(301.0, mqtt_up=False))
     sim.send(FeedHealth(481.0, mqtt_up=True))
     sim.snap(482.0, [])  # e1 is no longer open, and we never saw an end frame
@@ -455,18 +479,21 @@ def test_missed_end_frame_is_caught_by_the_poll_as_held() -> None:
     assert item.state == "unconfirmed" and item.sources["e1"] == "closed"
 
 
-def test_missed_end_after_visible_departure_is_left() -> None:
+def test_missed_end_after_visible_departure_is_only_held() -> None:
     sim = parked_sim(until=300.0)
+    sim.snap(250.0, [LISTED])
     for k in range(1, 6):  # we watched it start to drive away, then lost MQTT
         sim.upd(300.0 + 2 * k, "e1", _box_at(0.5 + 0.08 * k), stationary=False)
     sim.send(FeedHealth(312.0, mqtt_up=False))
     sim.send(FeedHealth(400.0, mqtt_up=True))
     sim.snap(401.0, [])
-    assert sim.only().state == "gone" and sim.only().end_reason == "left"
+    # Only an end frame after real movement says "left"; absence just closes.
+    assert sim.only().state == "unconfirmed"
 
 
 def test_poll_does_not_end_a_source_newer_than_the_request() -> None:
     sim = parked_sim(until=300.0)
+    sim.snap(250.0, [LISTED])
     sim.upd(301.0, "e1")
     sim.snap(302.0, [], requested=300.5)  # e1 spoke at 301, after the request left
     assert sim.only().sources["e1"] == "open"
@@ -506,3 +533,191 @@ def test_expired_sources_and_gone_items_are_forgotten_from_memory() -> None:
     _drive_off(sim, "e1", 400.0)
     sim.tick(400.0 + 3 * H)
     assert sim.state.items == {} and sim.state.sources == {}
+
+
+# ---- poll absence is weak evidence ------------------------------------------------
+
+
+def test_truncated_poll_ends_nothing() -> None:
+    sim = parked_sim(until=200.0)
+    sim.snap(250.0, [LISTED])
+    sim.snap(310.0, [], truncated=True)  # the answer hit the request limit
+    assert sim.state.sources["e1"].status == "open" and sim.only().state == "present"
+
+
+def test_source_never_listed_by_a_poll_is_not_ended_by_absence() -> None:
+    sim = parked_sim(until=200.0)  # known from MQTT only
+    sim.snap(250.0, [])
+    assert sim.state.sources["e1"].status == "open" and sim.only().state == "present"
+    sim.snap(310.0, [LISTED])
+    sim.snap(370.0, [])  # now an earlier poll has listed it
+    assert sim.state.sources["e1"].status == "closed"
+
+
+def test_drive_in_then_empty_poll_instead_of_an_end_frame_is_held() -> None:
+    sim = parked_sim(until=200.0)
+    sim.snap(150.0, [LISTED])
+    sim.snap(210.0, [])
+    item = sim.only()
+    assert item.state == "unconfirmed" and item.end_reason is None
+
+
+def test_absence_never_yields_left_even_after_movement() -> None:
+    sim = parked_sim(until=300.0)
+    sim.snap(250.0, [LISTED])
+    for k in range(1, 8):
+        sim.upd(300.0 + 2 * k, "e1", _box_at(0.5 + 0.06 * k), stationary=False)
+    sim.snap(330.0, [])
+    assert sim.only().state == "unconfirmed"
+
+
+def test_source_closed_by_absence_reopens_on_an_mqtt_update() -> None:
+    sim = parked_sim(until=200.0)
+    sim.snap(150.0, [LISTED])
+    sim.snap(210.0, [])
+    assert sim.only().state == "unconfirmed"
+    sim.upd(215.0, "e1")
+    item = sim.only()
+    assert item.state == "present" and item.sources == {"e1": "open"}
+    assert sim.state.sources["e1"].status == "open"
+    sim.upd(300.0, "e1", PARKED, stationary=True, ended=True)  # a real end stays closed
+    sim.upd(310.0, "e1")
+    assert sim.state.sources["e1"].status == "closed"
+
+
+# ---- poll-only joins ------------------------------------------------------------------
+
+
+def _held_then_restarted() -> Sim:
+    sim = parked_sim(until=200.0)
+    return _restarted([i for i in sim.items])
+
+
+def test_poll_join_needs_the_same_box_in_two_consecutive_polls() -> None:
+    sim = _held_then_restarted()
+    sim.healthy(1000.0)
+    sim.snap(1000.0, [SnapshotEvent("z", "cam-a", "car", PARKED, start_time=500.0)])
+    assert sim.only().sources.get("z") is None
+    sim.snap(1060.0, [SnapshotEvent("z", "cam-a", "car", _box_at(0.7), start_time=500.0)])
+    assert sim.only().sources.get("z") is None  # it moved between polls
+    sim.snap(1120.0, [SnapshotEvent("z", "cam-a", "car", _box_at(0.7), start_time=500.0)])
+    assert sim.only().sources.get("z") is None  # and not at the bay anyway
+    sim.snap(1180.0, [SnapshotEvent("z", "cam-a", "car", PARKED, start_time=500.0)])
+    assert sim.only().sources.get("z") is None
+    sim.snap(1240.0, [SnapshotEvent("z", "cam-a", "car", PARKED, start_time=500.0)])
+    assert sim.only().sources["z"] == "open" and sim.only().state == "present"
+
+
+def test_source_attached_by_poll_cannot_make_an_item_left() -> None:
+    sim = _held_then_restarted()
+    sim.healthy(1000.0)
+    for t in (1000.0, 1060.0):
+        sim.snap(t, [SnapshotEvent("z", "cam-a", "car", PARKED, start_time=500.0)])
+    assert sim.only().sources["z"] == "open"
+    for k in range(1, 8):  # another car: it was only seen by polls, now drives away
+        sim.upd(1100.0 + 2 * k, "z", _box_at(0.5 + 0.06 * k), stationary=False)
+    sim.upd(1120.0, "z", _box_at(0.95), stationary=False, ended=True)
+    assert sim.only().state == "unconfirmed" and sim.only().end_reason is None
+
+
+def test_mqtt_stationary_evidence_restores_the_right_to_leave() -> None:
+    sim = _held_then_restarted()
+    sim.healthy(1000.0)
+    for t in (1000.0, 1060.0):
+        sim.snap(t, [SnapshotEvent("z", "cam-a", "car", PARKED, start_time=500.0)])
+    sim.run(1065.0, 1200.0, 5.0, "z", PARKED)  # now MQTT confirms it is standing
+    for k in range(1, 8):
+        sim.upd(1200.0 + 2 * k, "z", _box_at(0.5 + 0.06 * k), stationary=False)
+    sim.upd(1220.0, "z", _box_at(0.95), stationary=False, ended=True)
+    assert sim.only().state == "gone" and sim.only().end_reason == "left"
+
+
+# ---- event-id matching, places, expiry, growth -----------------------------------------
+
+
+def _item(iid: str, sources: dict[str, str], *, place: str | None = None,
+          x: float = 50.0, state: str = "unconfirmed") -> Item:
+    return Item(iid, "vehicle", "car", state, x, 70.0, 0.0, 3.0, 0.0, 100.0,
+                place_id=place, cameras=["cam-a"], sources=sources)
+
+
+def test_event_id_reattach_matches_only_open_entries() -> None:
+    for order in (("old", "new"), ("new", "old")):
+        items = {
+            "old": _item("old", {"e1": "ignored"}, x=10.0),
+            "new": _item("new", {"e1": "open"}, x=50.0),
+        }
+        sim = Sim()
+        for k in order:
+            sim.state.items[k] = items[k]
+        sim.healthy(1000.0)
+        sim.snap(1000.0, [SnapshotEvent("e1", "cam-a", "car", PARKED, start_time=0.0)])
+        assert sim.state.sources["e1"].item_id == "new"
+        assert sim.state.items["new"].state == "present"
+        assert sim.state.items["old"].state == "unconfirmed"
+    sim = Sim()
+    sim.state.items["x"] = _item("x", {"e1": "closed"})
+    sim.healthy(1000.0)
+    sim.upd(1000.0, "e1", stationary=False)
+    assert sim.state.sources["e1"].item_id is None
+
+
+def test_neighbouring_places_do_not_merge_even_within_merge_ft() -> None:
+    sim = Sim(places={"bay-1": (50.0, 70.0, 2.5), "bay-2": (55.0, 70.0, 2.5)})
+    sim.healthy(0.0)
+    sim.upd(0.0, "a", stationary=False)
+    sim.run(10.0, 200.0, 5.0, "a", PARKED)
+    sim.upd(205.0, "b", stationary=False)
+    right = Box(0.45, 0.50, 0.65, 0.70)  # foot (0.55, 0.7): bay-2, 5 ft from bay-1
+    sim.run(210.0, 400.0, 5.0, "b", right)
+    assert sorted(i.place_id or "" for i in sim.items) == ["bay-1", "bay-2"]
+
+
+def test_expiry_counts_only_healthy_time_across_feed_blips() -> None:
+    sim = parked_sim(until=200.0)
+    sim.upd(205.0, "e1", PARKED, stationary=True, ended=True)
+    assert sim.only().state == "unconfirmed"
+    for m in range(4, 40 * 60):  # 40 h in minutes; a 10 s blip every 6 h
+        t = m * 60.0
+        if t % (6 * H) == 0:
+            sim.send(FeedHealth(t, frigate_up=False))
+            sim.tick(t)
+            sim.send(FeedHealth(t + 10.0, frigate_up=True))
+            continue
+        sim.tick(t)
+    item = [f for f in sim.fx if isinstance(f, Upsert)][-1].item  # pruned from memory since
+    assert item.state == "gone" and item.end_reason == "expired"
+    assert item.ended_at is not None and 12 * H + 200 < item.ended_at < 12 * H + 400
+
+
+def test_unconfirmed_time_is_part_of_the_row() -> None:
+    sim = parked_sim(until=200.0)
+    sim.upd(205.0, "e1", PARKED, stationary=True, ended=True)
+    sim.run(210.0, 2000.0, 60.0)
+    ups = [f for f in sim.fx if isinstance(f, Upsert)]
+    lag = sim.only().unconfirmed_s - ups[-1].item.unconfirmed_s
+    assert lag < 125.0  # written at most every two minutes
+    assert sim.only().unconfirmed_s > 1500.0
+    sim.upd(2010.0, "x", PARKED, stationary=False)
+    sim.run(2015.0, 2300.0, 5.0, "x")
+    assert sim.only().state == "present" and sim.only().unconfirmed_s == 0.0
+
+
+def test_ended_source_drops_its_ring_and_silent_open_sources_are_evicted() -> None:
+    sim = parked_sim(until=200.0)
+    sim.upd(205.0, "e1", PARKED, stationary=True, ended=True)
+    assert len(sim.state.sources["e1"].ring) == 0
+    sim2 = parked_sim(until=200.0)  # a source whose end frame was never seen
+    sim2.run(205.0, 2 * 12 * H + 1000.0, 300.0)
+    assert sim2.state.sources["e1"].status == "closed" or "e1" not in sim2.state.sources
+
+
+def test_unchanged_confirmations_are_written_at_most_every_two_minutes() -> None:
+    sim = parked_sim(until=200.0)
+    n0 = len([f for f in sim.fx if isinstance(f, Upsert)])
+    sim.run(205.0, 1205.0, 5.0, "e1", hb=10.0)
+    n = len([f for f in sim.fx if isinstance(f, Upsert)]) - n0
+    assert n <= 1000 / 120 + 1
+    before = len(sim.fx)
+    sim.upd(1210.0, "e1", PARKED, stationary=True, ended=True)  # a transition: at once
+    assert any(isinstance(f, Upsert) for f in sim.fx[before:])
