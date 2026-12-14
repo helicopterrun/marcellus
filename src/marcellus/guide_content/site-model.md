@@ -45,6 +45,7 @@ off any public share. Marcellus only reads it.
 | `enabled` | Turns the site pack on or off; default `false`, which behaves exactly as if the section were absent. |
 | `pack_path` | Path of the site pack file to load; empty by default, which means no pack. Marcellus reloads it when the file changes. |
 | `model_dir` | Directory with `site_app.json` and the 3D model files (`<version>.usdz`, optionally `.glb`) that a client can download from `/v1/site/model`; empty by default, which turns those routes off. Independent of `enabled`. |
+| `geo` | A nested block with optional `latitude`, `longitude` (degrees) and `north_offset_deg` (clockwise from true north to the site's +y axis, default 0) that `/v1/site/model` serves so a client can compute the sun or look up weather; latitude and longitude fall back to `encounters.latitude` and `encounters.longitude`, and with either missing no location is served. |
 
 ## How it behaves
 
