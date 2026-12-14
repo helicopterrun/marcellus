@@ -1871,6 +1871,40 @@ class StandingSection(BaseModel):
     package: StandingPackageSection = Field(default_factory=StandingPackageSection)
 
 
+
+class SiteGeoSection(BaseModel):
+    """Where the property is and which way its site frame points, so a client
+    can work out the sun's position and ask a weather service for the right
+    place. Latitude/longitude fall back to `encounters.latitude/longitude`
+    when unset here."""
+
+    latitude: float | None = None
+    longitude: float | None = None
+    #: Clockwise rotation from true north to the site frame's +y axis, degrees.
+    north_offset_deg: float = 0.0
+
+    @field_validator("latitude")
+    @classmethod
+    def _check_latitude(cls, v: float | None) -> float | None:
+        if v is not None and not -90.0 <= v <= 90.0:
+            raise ValueError("site_model.geo.latitude must be between -90 and 90")
+        return v
+
+    @field_validator("longitude")
+    @classmethod
+    def _check_longitude(cls, v: float | None) -> float | None:
+        if v is not None and not -180.0 <= v <= 180.0:
+            raise ValueError("site_model.geo.longitude must be between -180 and 180")
+        return v
+
+    @field_validator("north_offset_deg")
+    @classmethod
+    def _check_offset(cls, v: float) -> float:
+        if not -180.0 <= v <= 180.0:
+            raise ValueError("site_model.geo.north_offset_deg must be between -180 and 180")
+        return v
+
+
 class SiteModelSection(BaseModel):
     """Optional site pack (push/site_pack.py): a prebuilt model of the site
     that places detections on real ground instead of a flat plane. Off by
@@ -1884,6 +1918,9 @@ class SiteModelSection(BaseModel):
     model_dir: str = ""
     #: Standing things (parked vehicles); off by default. Needs `enabled`.
     standing: StandingSection = Field(default_factory=StandingSection)
+
+    #: Optional location and north offset served in `GET /v1/site/model`.
+    geo: SiteGeoSection = Field(default_factory=SiteGeoSection)
 
 
 class Settings(BaseSettings):

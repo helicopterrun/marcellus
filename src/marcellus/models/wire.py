@@ -726,6 +726,12 @@ class SiteModelFile(_Wire):
     sha256: str
 
 
+class SiteGeo(_Wire):
+    lat: float
+    lon: float
+    north_offset_deg: float
+
+
 class SiteModelResponse(_Wire):
     version: str
     source_commit: str | None
@@ -735,6 +741,7 @@ class SiteModelResponse(_Wire):
     bounds_m: SiteModelBounds
     cameras: list[SiteModelCamera]
     files: list[SiteModelFile]
+    geo: SiteGeo | None = None
 
 
 class SiteLiveObject(_Wire):

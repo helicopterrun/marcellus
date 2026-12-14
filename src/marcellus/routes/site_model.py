@@ -82,9 +82,25 @@ def _read_meta(model_dir: str) -> dict[str, Any] | None:
     return data
 
 
-def build_metadata(model_dir: str) -> dict[str, Any] | None:
+def resolve_geo(settings: Any) -> dict[str, float] | None:
+    """The property's location for the model answer: `site_model.geo`, each of
+    latitude/longitude falling back to `encounters`. None unless both resolve
+    (the key is then omitted, not null). Rounded to 4 places (~10 m)."""
+    geo = settings.site_model.geo
+    lat = geo.latitude if geo.latitude is not None else settings.encounters.latitude
+    lon = geo.longitude if geo.longitude is not None else settings.encounters.longitude
+    if lat is None or lon is None:
+        return None
+    return {
+        "lat": round(float(lat), 4), "lon": round(float(lon), 4),
+        "north_offset_deg": float(geo.north_offset_deg),
+    }
+
+
+def build_metadata(model_dir: str, geo: dict[str, float] | None = None) -> dict[str, Any] | None:
     """Blocking: the `/v1/site/model` body, or None when nothing usable is
-    configured (no/invalid `site_app.json`, or no `<version>.usdz`)."""
+    configured (no/invalid `site_app.json`, or no `<version>.usdz`). `geo`
+    (see `resolve_geo`) is added as-is when given."""
     data = _read_meta(model_dir)
     if data is None:
         return None
@@ -127,7 +143,7 @@ def build_metadata(model_dir: str) -> dict[str, Any] | None:
         cameras.append({"name": cam["name"], "position_m": pos, "direction": direction})
     src = data.get("source_commit")
     pack = site_pack.load()
-    return {
+    body: dict[str, Any] = {
         "version": version,
         "source_commit": src if isinstance(src, str) else None,
         "generated": generated,
@@ -137,6 +153,9 @@ def build_metadata(model_dir: str) -> dict[str, Any] | None:
         "cameras": cameras,
         "files": files,
     }
+    if geo is not None:
+        body["geo"] = geo
+    return body
 
 
 def capabilities_block(app: Any) -> dict[str, Any] | None:
@@ -171,12 +190,14 @@ def _unavailable() -> HTTPException:
 
 @router.get("/model", response_model=SiteModelResponse)
 async def site_model(request: Request) -> Response:
-    model_dir = request.app.state.settings.site_model.model_dir
-    body = await run_in_threadpool(build_metadata, model_dir)
+    settings = request.app.state.settings
+    body = await run_in_threadpool(
+        build_metadata, settings.site_model.model_dir, resolve_geo(settings)
+    )
     if body is None:
         raise _unavailable()
-    # The body also carries `files` and `pack_version`, which can change
-    # without `version` changing, so the validator is a hash of the body.
+    # The body also carries `files`, `pack_version` and `geo`, which can change
+    # without `version` changing, so the validator is a hash of the whole body.
     etag = '"' + hashlib.sha256(
         json.dumps(body, sort_keys=True).encode()
     ).hexdigest()[:16] + '"'

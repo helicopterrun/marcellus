@@ -66,7 +66,8 @@ present (older Marcellus, or not configured).
   "frame": { "units": "m", "up": "Y", "north": "-Z", "feet_to_model": "X=x*0.3048, Y=z*0.3048, Z=-y*0.3048" },
   "bounds_m": { "min": [-10.0, 0.0, -10.0], "max": [10.0, 5.0, 10.0] },
   "cameras": [ { "name": "cam-a", "position_m": [1.0, 3.0, 2.0], "direction": [0.0, -0.5, -1.0] } ],
-  "files": [ { "format": "usdz", "style": "clean", "url": "/v1/site/model/0123abcdef.usdz", "bytes": 26, "sha256": "..." } ]
+  "files": [ { "format": "usdz", "style": "clean", "url": "/v1/site/model/0123abcdef.usdz", "bytes": 26, "sha256": "..." } ],
+  "geo": { "lat": 45.0, "lon": -120.0, "north_offset_deg": 12.5 }
 }
 ```
 
@@ -84,8 +85,21 @@ present (older Marcellus, or not configured).
 - `files` lists what is on disk for the current version: `usdz` (required)
   and `glb` (optional), each with its size and sha256. Hashes are computed
   once per file and cached by (mtime, size).
-- The `ETag` is a hash of this body (so a change to `files` or `pack_version`
-  is seen even when `version` is unchanged); `If-None-Match` gets a 304.
+- `geo` (additive, optional) is the property's location and orientation:
+
+  | Field | Meaning |
+  | --- | --- |
+  | `lat`, `lon` | Degrees, rounded to 4 decimal places (about 10 m). |
+  | `north_offset_deg` | Clockwise rotation from true north to the site frame's +y axis, degrees (-180..180, default 0). |
+
+  The key is absent, not null, unless both latitude and longitude are
+  configured: `site_model.geo.latitude/longitude`, each falling back to
+  `encounters.latitude/longitude`. Privacy: it is served only behind the
+  session gate, and it is the same location the install already configured
+  for night detection. A client can use it to compute the sun's position or to
+  ask a weather service for the right place.
+- The `ETag` is a hash of this body (so a change to `files`, `pack_version` or
+  `geo` is seen even when `version` is unchanged); `If-None-Match` gets a 304.
   `Cache-Control: private, no-cache`.
 - `503 {"detail": {"error": "site_model_unavailable", ...}}` when `model_dir`
   is unset, `site_app.json` is missing or invalid, or there is no

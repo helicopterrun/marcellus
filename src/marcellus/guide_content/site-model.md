@@ -47,6 +47,8 @@ off any public share. Marcellus only reads it.
 | `model_dir` | Directory with `site_app.json` and the 3D model files (`<version>.usdz`, optionally `.glb`) that a client can download from `/v1/site/model`; empty by default, which turns those routes off. Independent of `enabled`. |
 | `standing` | A nested block that remembers parked vehicles between Frigate's short events; off by default (`standing.enabled: false`), and in this release it only records, with nothing served. See the reference page "Standing state (shadow mode)". |
 
+| `geo` | A nested block with optional `latitude`, `longitude` (degrees) and `north_offset_deg` (clockwise from true north to the site's +y axis, default 0) that `/v1/site/model` serves so a client can compute the sun or look up weather; latitude and longitude fall back to `encounters.latitude` and `encounters.longitude`, and with either missing no location is served. |
+
 ## How it behaves
 
 - **Packed cameras override `camera_optics`** for map positions. A camera
