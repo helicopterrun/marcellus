@@ -373,3 +373,93 @@ def test_capabilities_model_unreadable(
     assert c.get("/v1/capabilities").json()["site"] == {
         "model": False, "objects_live": False, "model_version": None,
     }
+
+
+# ---- capabilities: nothing but `site` may differ from main --------------------
+
+
+def _main_caps(client: TestClient) -> dict[str, Any]:
+    """What main serialized for the same handler output: the handler's dict
+    without `site`, through a copy of the response model without the field
+    (and without the new serializer)."""
+    import asyncio
+    from types import SimpleNamespace
+
+    from pydantic import create_model
+
+    from marcellus.models.wire import CapabilitiesResponse, _Wire
+    from marcellus.routes import scrub
+
+    raw = asyncio.run(scrub.capabilities(SimpleNamespace(app=client.app)))  # type: ignore[arg-type]
+    raw.pop("site", None)
+    fields = {
+        k: (f.annotation, f) for k, f in CapabilitiesResponse.model_fields.items() if k != "site"
+    }
+    old = create_model("MainCapabilities", __base__=_Wire, **fields)  # type: ignore[call-overload]
+    out: dict[str, Any] = old.model_validate(raw).model_dump(mode="json")
+    return out
+
+
+@pytest.mark.parametrize("model", [False, True])
+@pytest.mark.parametrize("pack", [False, True])
+@pytest.mark.parametrize("toggle", ["default", "scrub_on", "wildlife_on"])
+def test_capabilities_only_site_differs_from_main(
+    tmp_path: Path, frigate_db_path: Path, sidecar_db_path: Path,
+    model: bool, pack: bool, toggle: str,
+) -> None:
+    c = _client(
+        tmp_path, frigate_db_path, sidecar_db_path,
+        model_dir=write_model_dir(tmp_path / "m") if model else None,
+        pack=_pack(tmp_path) if pack else None,
+    )
+    s = c.app.state.settings
+    if toggle == "scrub_on":
+        s.scrub.enabled = True
+        s.scrub.cameras = ["cam_a"]
+    elif toggle == "wildlife_on":
+        s.wildlife.enabled = True
+    body = c.get("/v1/capabilities").json()
+    assert ("site" in body) == (model or pack)
+    body.pop("site", None)
+    assert body == json.loads(json.dumps(_main_caps(c)))
+    if toggle == "wildlife_on":
+        assert body["missed"]["enabled"] is True
+
+
+def test_openapi_schema_generates(
+    tmp_path: Path, frigate_db_path: Path, sidecar_db_path: Path,
+) -> None:
+    c = _client(tmp_path, frigate_db_path, sidecar_db_path)
+    spec = c.app.openapi()
+    assert "/v1/capabilities" in spec["paths"] and "/v1/site/objects/live" in spec["paths"]
+
+
+# ---- the tick survives a failing lost-list ------------------------------------
+
+
+def test_tick_survives_record_lost_failure(
+    tmp_path: Path, frigate_db_path: Path, sidecar_db_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from types import SimpleNamespace
+
+    from marcellus.push.situations import TrackStore
+    from tests.site_capture import norm_for
+    from tests.test_site_pack import _apply_policy
+
+    c = _live_client(tmp_path, frigate_db_path, sidecar_db_path)
+    _apply_policy()
+    now = time.time()
+    store = TrackStore()
+    x, y = norm_for("cam_a", -16.0, -4.0)
+    store.observe_object("cam_a", "a1", (), now=now, path_data=((x, y, now),), label="person")
+    c.app.state.push_engine = SimpleNamespace(tracks=store)
+
+    def boom(*_a: Any, **_k: Any) -> None:
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(live_objects, "record_lost", boom)
+    assert live_objects.tick(c.app, now) is True
+    assert live_objects.tick(c.app, now + 0.5) is True
+    tracker = c.app.state.object_tracker
+    assert tracker.last_t == now + 0.5 and len(tracker.objects) == 1

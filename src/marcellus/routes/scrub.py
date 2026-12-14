@@ -251,9 +251,7 @@ def _external_sources_capabilities(settings: Any, state: Any) -> dict[str, Any]:
     }
 
 
-@router.get(
-    "/capabilities", response_model=CapabilitiesResponse, response_model_exclude_unset=True,
-)
+@router.get("/capabilities", response_model=CapabilitiesResponse)
 async def capabilities(request: Request) -> dict[str, Any]:
     """No auth required -- this is the one `/v1` endpoint the client probes
     before it knows whether the sidecar is even reachable."""

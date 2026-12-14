@@ -26,7 +26,7 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_serializer
 
 
 class _Wire(BaseModel):
@@ -210,6 +210,15 @@ class CapabilitiesResponse(_Wire):
     missed: MissedCapabilities | None = None
     #: Site model + live objects in site feet; absent on older sidecars.
     site: SiteCapabilities | None = None
+
+    @model_serializer(mode="wrap")
+    def _omit_absent_site(self, handler: Any) -> Any:
+        """Drop `site` when it is None and change nothing else: the block is
+        absent (not null) unless the site model or pack is configured."""
+        data = handler(self)
+        if isinstance(data, dict) and data.get("site") is None:
+            data.pop("site", None)
+        return data
 
 
 # --------------------------------------------------------------------------

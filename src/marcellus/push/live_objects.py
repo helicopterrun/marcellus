@@ -21,6 +21,7 @@ from marcellus.push.objects import FusedObject, ObjectTracker
 
 logger = logging.getLogger(__name__)
 
+_lost_warned = False
 TICK_S = 0.5
 #: The tracker counts as running while it was fed this recently.
 FRESH_S = 5.0
@@ -58,7 +59,15 @@ def tick(app: Any, now: float | None = None) -> bool:
         return False
     tracker.set_scale(scale_ft, ground.map_aspect(active))
     ended = tracker.update(now, fusion.track_world_positions(engine.tracks, active, now=now))
-    record_lost(app, ended, now)
+    try:
+        record_lost(app, ended, now)
+    except Exception:  # noqa: BLE001 — the lost list must never break the tick
+        global _lost_warned
+        logger.log(
+            logging.DEBUG if _lost_warned else logging.WARNING,
+            "live objects: recording lost objects failed", exc_info=True,
+        )
+        _lost_warned = True
     return True
 
 
