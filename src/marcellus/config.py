@@ -1831,6 +1831,47 @@ class ExternalSourcesSection(BaseModel):
         )
 
 
+class StandingVehicleSection(BaseModel):
+    """Vehicle rules for standing-item tracking (see docs/standing-state.md)."""
+
+    #: Stationary this long before a vehicle becomes a standing item.
+    park_min_s: float = Field(default=120.0, gt=0)
+    #: A candidate this close to an existing vehicle item joins it.
+    merge_ft: float = Field(default=6.0, gt=0)
+    #: An unconfirmed vehicle item ends as `expired` after this many hours.
+    unconfirmed_max_h: float = Field(default=12.0, gt=0)
+    #: A source that ends after moving, within its final window, drove away.
+    leave_window_s: float = Field(default=300.0, gt=0)
+    #: ... moving more than this fraction of the frame.
+    leave_move_frac: float = Field(default=0.15, gt=0)
+
+
+class StandingPackageSection(BaseModel):
+    """Package rules. Parsed and validated now; nothing reads them yet."""
+
+    merge_ft: float = Field(default=6.0, gt=0)
+    merge_window_s: float = Field(default=120.0, gt=0)
+    unconfirmed_after_s: float = Field(default=600.0, gt=0)
+    max_age_h: float = Field(default=48.0, gt=0)
+
+
+class StandingSection(BaseModel):
+    """Standing things (parked vehicles) remembered across Frigate's short
+    events. `enabled` tracks and records (shadow mode); `serve` is parsed but
+    unused until the route ships. Both off by default: with `enabled: false`
+    nothing is subscribed, polled or written."""
+
+    enabled: bool = False
+    serve: bool = False
+    #: Seconds between polls of Frigate's open events (the backstop).
+    poll_s: float = Field(default=60.0, ge=5.0)
+    #: An item is `present` while confirmed within this many seconds.
+    confirm_window_s: float = Field(default=150.0, gt=0)
+    vehicle: StandingVehicleSection = Field(default_factory=StandingVehicleSection)
+    package: StandingPackageSection = Field(default_factory=StandingPackageSection)
+
+
+
 class SiteGeoSection(BaseModel):
     """Where the property is and which way its site frame points, so a client
     can work out the sun's position and ask a weather service for the right
@@ -1875,6 +1916,9 @@ class SiteModelSection(BaseModel):
     #: `<version>.usdz` / `<version>.glb`, served by `GET /v1/site/model`.
     #: Empty = the model routes are off. Independent of `enabled`.
     model_dir: str = ""
+    #: Standing things (parked vehicles); off by default. Needs `enabled`.
+    standing: StandingSection = Field(default_factory=StandingSection)
+
     #: Optional location and north offset served in `GET /v1/site/model`.
     geo: SiteGeoSection = Field(default_factory=SiteGeoSection)
 

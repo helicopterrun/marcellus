@@ -161,6 +161,11 @@ class MqttReviewSubscriber:
         self.frigate_online: bool = True
         self._client: mqtt.Client | None = None
         self._stopped = False
+        #: Standing-thing tracker (`marcellus.standing.runtime`), set by the
+        #: server only when `site_model.standing.enabled`. It reads the same
+        #: `frigate/events` frames; None means the feature is off and the
+        #: topic is subscribed only for dwell, exactly as before.
+        self.standing: Any = None
         # Flight recorder (capture.py): every consumed reviews/events message,
         # so real situations replay exactly. Never on the failure path — a
         # capture error logs once and the pipeline continues.
@@ -275,6 +280,11 @@ class MqttReviewSubscriber:
         if not isinstance(after, dict):
             after = {}
         if item.kind == "events":
+            if self.standing is not None:
+                try:
+                    self.standing.observe_frame(payload)
+                except Exception:  # noqa: BLE001 — shadow tracking never costs a push
+                    logger.exception("standing: frame handler failed")
             token = set_push_context(after.get("camera"), after.get("id"), None)
             try:
                 await self.engine.handle_object_payload(payload)
@@ -433,7 +443,7 @@ class MqttReviewSubscriber:
         def _on_connect(c: Any, _u: Any, _f: Any, _rc: Any, _props: Any = None) -> None:
             c.subscribe(self.settings.mqtt_topic_reviews)
             c.subscribe(self.settings.mqtt_topic_available)
-            if self.settings.dwell_source == "events":
+            if self.settings.dwell_source == "events" or self.standing is not None:
                 c.subscribe(self.settings.mqtt_topic_events)
             self.last_seen = time.time()
             STATS.incr("mqtt.reconnect")

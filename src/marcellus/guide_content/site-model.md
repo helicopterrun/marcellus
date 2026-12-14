@@ -45,6 +45,8 @@ off any public share. Marcellus only reads it.
 | `enabled` | Turns the site pack on or off; default `false`, which behaves exactly as if the section were absent. |
 | `pack_path` | Path of the site pack file to load; empty by default, which means no pack. Marcellus reloads it when the file changes. |
 | `model_dir` | Directory with `site_app.json` and the 3D model files (`<version>.usdz`, optionally `.glb`) that a client can download from `/v1/site/model`; empty by default, which turns those routes off. Independent of `enabled`. |
+| `standing` | A nested block that remembers parked vehicles between Frigate's short events; off by default (`standing.enabled: false`), and in this release it only records, with nothing served. See the reference page "Standing state (shadow mode)". |
+
 | `geo` | A nested block with optional `latitude`, `longitude` (degrees) and `north_offset_deg` (clockwise from true north to the site's +y axis, default 0) that `/v1/site/model` serves so a client can compute the sun or look up weather; latitude and longitude fall back to `encounters.latitude` and `encounters.longitude`, and with either missing no location is served. |
 
 ## How it behaves
@@ -114,3 +116,11 @@ Two read-only routes serve a client that draws the property model:
 `model_dir`) and `GET /v1/site/objects/live` (what the tracker holds right
 now, in site feet, with heading, speed and an estimated radius). Both sit
 behind the normal sign-in. The reference page "Site API" has the details.
+
+## Places
+
+A site pack may also carry a `places` list: named parking spots and doors
+with a position, heading, size and a snapping radius. A pack without it loads
+exactly as before, and a malformed entry is skipped with one warning rather
+than failing the pack. Places are used by the standing-state tracker (see the
+reference page "Standing state (shadow mode)").
