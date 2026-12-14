@@ -762,6 +762,7 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
     sweep_task: asyncio.Task[None] | None = None
     delivery_sweep_task: asyncio.Task[None] | None = None
     protect_task: asyncio.Task[None] | None = None
+    standing_tracker: Any = None
     if settings.push.enabled:
         from marcellus import db
         from marcellus.push import card_store, policy_settings
@@ -833,6 +834,14 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
         if getattr(app.state, "encounters", None) is not None:
             app.state.encounters.publish_visit = subscriber.publish
         app.state.push_subscriber = subscriber
+        # Standing things (shadow mode): None unless switched on. Wired before
+        # the subscriber task starts so its first connect subscribes to events.
+        from marcellus.standing import runtime as standing_runtime
+
+        standing_tracker = standing_runtime.create(settings, subscriber)
+        if standing_tracker is not None:
+            subscriber.standing = standing_tracker
+            app.state.standing = standing_tracker
         push_task = asyncio.create_task(_push_subscriber_loop(app))
         sweep_task = asyncio.create_task(_activity_sweep_loop(app))
         delivery_sweep_task = asyncio.create_task(_delivery_resound_sweep_loop(app))
@@ -889,10 +898,20 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
 
         live_objects_task = asyncio.create_task(live_objects.run(app))
 
+    standing_task: asyncio.Task[None] | None = None
+    if standing_tracker is not None:
+        standing_task = asyncio.create_task(standing_runtime.run(standing_tracker))
+    elif settings.site_model.standing.enabled and settings.site_model.enabled:
+        logger.warning(
+            "site_model.standing.enabled needs push.enabled (the MQTT feed) and a "
+            "site pack path; standing tracking is off"
+        )
+
     try:
         yield
     finally:
         for pending in (
+            standing_task,
             live_objects_task,
             task,
             probe_task,
@@ -912,6 +931,8 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
                 pending.cancel()
                 with contextlib.suppress(asyncio.CancelledError):
                     await pending
+        if standing_tracker is not None:
+            await standing_tracker.aclose()
         if scrub_lock is not None:
             scrub_lock.release()
         delivery.cancel_deferred()

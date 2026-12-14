@@ -100,6 +100,28 @@ class _Pose:
     f_px: float
 
 
+#: Kinds of named place a pack may carry. Anything else is skipped on load so
+#: a newer pack never breaks an older sidecar.
+PLACE_KINDS = ("parking", "door")
+
+
+@dataclass(frozen=True)
+class Place:
+    """A named spot on the site that a standing item snaps to: a parking bay
+    or a door. Site feet; `heading_deg` is clockwise from site north. The
+    size and heading are optional in the pack (a door may carry neither)."""
+
+    id: str
+    kind: str
+    x_ft: float
+    y_ft: float
+    z_ft: float
+    heading_deg: float | None
+    length_ft: float | None
+    width_ft: float | None
+    radius_ft: float
+
+
 @dataclass
 class Pack:
     cameras: dict[str, dict[str, Any]]
@@ -114,6 +136,22 @@ class Pack:
     #: model's version), and a short content hash of the pack file itself.
     model_version: str | None = None
     content_id: str = ""
+    #: The optional top-level `places` list; empty when absent.
+    places: tuple[Place, ...] = ()
+
+    def places_near(self, x_ft: float, y_ft: float, kind: str) -> list[Place]:
+        """Places of `kind` whose own `radius_ft` reaches (x, y), nearest first."""
+        hits = [
+            (math.hypot(p.x_ft - x_ft, p.y_ft - y_ft), p)
+            for p in self.places
+            if p.kind == kind
+        ]
+        return [p for d, p in sorted(hits, key=lambda h: h[0]) if d <= p.radius_ft]
+
+    def nearest_place(self, x_ft: float, y_ft: float, kind: str) -> Place | None:
+        """The nearest place of `kind` within its own `radius_ft`, else None."""
+        near = self.places_near(x_ft, y_ft, kind)
+        return near[0] if near else None
 
     @property
     def pack_version(self) -> str | None:
@@ -146,6 +184,71 @@ def _prefix(counts: array.array[int]) -> array.array[int]:
         start[i] = acc
         acc += n
     return start
+
+
+def _num(value: Any) -> float | None:
+    """A finite number (not a bool), else None."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    f = float(value)
+    return f if math.isfinite(f) else None
+
+
+def _parse_place(raw: Any) -> Place | None:
+    """One `places` entry; ValueError when malformed, None for an unknown kind."""
+    if not isinstance(raw, dict):
+        raise ValueError("not an object")
+    pid, kind = raw.get("id"), raw.get("kind")
+    if not isinstance(pid, str) or not pid:
+        raise ValueError("missing id")
+    if not isinstance(kind, str):
+        raise ValueError("missing kind")
+    if kind not in PLACE_KINDS:
+        return None
+    x, y, radius = _num(raw.get("x_ft")), _num(raw.get("y_ft")), _num(raw.get("radius_ft"))
+    if x is None or y is None or radius is None or radius <= 0:
+        raise ValueError("x_ft, y_ft and a positive radius_ft are required")
+    optional: dict[str, float | None] = {}
+    for key in ("z_ft", "heading_deg", "length_ft", "width_ft"):
+        if raw.get(key) is None:
+            optional[key] = None
+            continue
+        v = _num(raw[key])
+        if v is None:
+            raise ValueError(f"{key} is not a number")
+        optional[key] = v
+    return Place(
+        id=pid, kind=kind, x_ft=x, y_ft=y, z_ft=optional["z_ft"] or 0.0,
+        heading_deg=optional["heading_deg"], length_ft=optional["length_ft"],
+        width_ft=optional["width_ft"], radius_ft=radius,
+    )
+
+
+def _parse_places(raw: Any, path: str) -> tuple[Place, ...]:
+    """The pack's optional `places` list. A malformed entry is skipped and
+    the whole load logs a single warning naming how many; it never fails the
+    pack. Unknown kinds are skipped silently (forward compatibility)."""
+    if raw is None:
+        return ()
+    if not isinstance(raw, list):
+        logger.warning("site pack: ignoring places (not a list) in %s", path or "pack")
+        return ()
+    out: list[Place] = []
+    bad: list[str] = []
+    for i, entry in enumerate(raw):
+        try:
+            place = _parse_place(entry)
+        except ValueError as exc:
+            bad.append(f"#{i} ({exc})")
+            continue
+        if place is not None:
+            out.append(place)
+    if bad:
+        logger.warning(
+            "site pack: skipped %d malformed places entr%s in %s: %s",
+            len(bad), "y" if len(bad) == 1 else "ies", path or "pack", "; ".join(bad[:5]),
+        )
+    return tuple(out)
 
 
 def parse(data: dict[str, Any], *, path: str = "", mtime: float = 0.0) -> Pack:
@@ -189,6 +292,7 @@ def parse(data: dict[str, Any], *, path: str = "", mtime: float = 0.0) -> Pack:
         model_version=mv if isinstance(mv, str) and mv else None,
         cameras=cameras, col=col, sol=sol, version=int(data["version"]),
         generated=str(gen) if gen is not None else None, mtime=mtime, path=path,
+        places=_parse_places(data.get("places"), path),
     )
 
 
@@ -480,6 +584,12 @@ def has_camera(camera: str) -> bool:
 def is_calibrated(camera: str) -> bool:
     pack = load()
     return pack is not None and pack.calibrated(camera)
+
+
+def nearest_place(x_ft: float, y_ft: float, kind: str) -> Place | None:
+    """`Pack.nearest_place` on the configured pack; None without one."""
+    pack = load()
+    return pack.nearest_place(x_ft, y_ft, kind) if pack is not None else None
 
 
 def place(camera: str, x_norm: float, y_norm: float) -> Placement | None:

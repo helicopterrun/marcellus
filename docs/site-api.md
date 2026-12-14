@@ -198,6 +198,8 @@ Inferred until compared with surveyed positions.
 
 Standing state (parked vehicles, packages, bins, open gates), streaming
 transport, identity (no names, handles or person ids), interior spaces.
+Parked vehicles are tracked in shadow mode and recorded only; no route serves
+them yet (see "Standing state (shadow mode)").
 
 ## Fixtures
 

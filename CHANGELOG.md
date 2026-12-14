@@ -9,6 +9,14 @@ may change behaviour). Numbers are pull requests.
 
 ### Added
 
+- **Standing things, shadow mode.** The site pack may carry named `places`
+  (parking bays, doors; `Pack.places`, `nearest_place`), and
+  `site_model.standing` (off by default) tracks parked vehicles across
+  Frigate's short events into a new `standing_items` table: merge by place or
+  distance, confirm from the `frigate/events` heartbeat and a once-a-minute
+  poll of open events, hold as `unconfirmed` rather than guess, and never
+  treat a silent feed as a departure. It only records and logs; no route or
+  capability serves it yet. See the "Standing state (shadow mode)" reference.
 - **Scrub live tap (#219).** `scrub.live_tap` (off by default) feeds the
   recent tier's live edge from one long-running ffmpeg per camera on the
   go2rtc restream (`<camera>-sub` when it exists and has the camera's

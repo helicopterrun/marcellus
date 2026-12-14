@@ -1089,6 +1089,32 @@ CREATE TABLE IF NOT EXISTS external_source_state (
     updated_at REAL NOT NULL,
     PRIMARY KEY (source_id, key)
 );
+
+-- Standing things (parked vehicles; `marcellus.standing`). One row per item,
+-- `gone` rows are kept 30 days then pruned. `sources` is a JSON object of
+-- Frigate event id -> open|closed|ignored; `cameras` a JSON list.
+CREATE TABLE IF NOT EXISTS standing_items (
+    id             TEXT PRIMARY KEY,
+    kind           TEXT NOT NULL,
+    label          TEXT NOT NULL,
+    state          TEXT NOT NULL,
+    place_id       TEXT,
+    x_ft           REAL NOT NULL,
+    y_ft           REAL NOT NULL,
+    z_ft           REAL NOT NULL DEFAULT 0,
+    radius_ft      REAL NOT NULL DEFAULT 0,
+    heading_deg    REAL,
+    length_ft      REAL,
+    width_ft       REAL,
+    since          REAL NOT NULL,
+    last_confirmed REAL NOT NULL,
+    ended_at       REAL,
+    end_reason     TEXT,
+    cameras        TEXT NOT NULL DEFAULT '[]',
+    sources        TEXT NOT NULL DEFAULT '{}',
+    brand          TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_standing_items_state ON standing_items(state, ended_at);
 """
 
 # Columns added to `push_devices` / `push_handles` after those tables first
