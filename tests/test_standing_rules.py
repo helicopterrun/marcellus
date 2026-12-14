@@ -19,7 +19,9 @@ from marcellus.standing.rules import (
     Item,
     Location,
     OpenSnapshot,
+    PlaceSnap,
     SnapshotEvent,
+    Source,
     State,
     Tick,
     Transition,
@@ -55,11 +57,25 @@ def locator(places: dict[str, tuple[float, float, float]] | None = None) -> Any:
     return locate
 
 
+def snapper(places: dict[str, tuple[float, float, float]]) -> Any:
+    """Match a known site point to a place (the fake footprint is a disc)."""
+
+    def snap(x: float, y: float) -> Location | None:
+        for pid, (px, py, pr) in places.items():
+            if (x - px) ** 2 + (y - py) ** 2 <= pr**2:
+                return Location(px, py, 0.0, 0.0, pid, 90.0, 15.0, 6.0)
+        return None
+
+    return snap
+
+
 class Sim:
-    def __init__(self, *, places: dict[str, tuple[float, float, float]] | None = None) -> None:
+    def __init__(self, *, places: dict[str, tuple[float, float, float]] | None = None,
+                 snap_places: dict[str, tuple[float, float, float]] | None = None) -> None:
         self.state = State()
         self.n = 0
-        self.env = Env(StandingSection(), locator(places), self._id)
+        self.env = Env(StandingSection(), locator(places), self._id,
+                       snap=snapper(snap_places) if snap_places else None)
         self.fx: list[Any] = []
         self.t = 0.0
 
@@ -721,3 +737,61 @@ def test_unchanged_confirmations_are_written_at_most_every_two_minutes() -> None
     before = len(sim.fx)
     sim.upd(1210.0, "e1", PARKED, stationary=True, ended=True)  # a transition: at once
     assert any(isinstance(f, Upsert) for f in sim.fx[before:])
+
+
+# ---- items recorded without a place pick one up --------------------------------------
+
+
+def test_items_without_a_place_snap_once_on_load_and_log_it() -> None:
+    sim = Sim(snap_places={"bay-1": (52.0, 72.0, 5.0)})
+    sim.state.items["a"] = _item("a", {}, state="present")  # recorded at (50, 70), no place
+    sim.healthy(1000.0)
+    sim.tick(1000.0)
+    item = sim.state.items["a"]
+    assert item.place_id == "bay-1" and (item.x_ft, item.y_ft) == (52.0, 72.0)
+    assert (item.heading_deg, item.length_ft, item.width_ft) == (90.0, 15.0, 6.0)
+    lines = [f.log_line() for f in sim.fx if isinstance(f, PlaceSnap)]
+    assert lines == ["standing: a vehicle place ->bay-1"]
+    assert any(isinstance(f, Upsert) and f.item.place_id == "bay-1" for f in sim.fx)
+    sim.tick(1005.0)
+    assert len([f for f in sim.fx if isinstance(f, PlaceSnap)]) == 1  # once
+
+
+def test_item_far_from_every_place_stays_unsnapped() -> None:
+    sim = Sim(snap_places={"bay-1": (90.0, 10.0, 5.0)})
+    sim.state.items["a"] = _item("a", {}, state="present")
+    sim.healthy(1000.0)
+    sim.tick(1000.0)
+    assert sim.state.items["a"].place_id is None
+
+
+def test_confirmation_resnaps_an_item_when_a_place_appears_later() -> None:
+    sim = parked_sim(until=200.0)
+    assert sim.only().place_id is None
+    sim.env.snap = snapper({"bay-1": (50.0, 70.0, 3.0)})
+    sim.upd(260.0, "e1")
+    item = sim.only()
+    assert item.place_id == "bay-1" and item.length_ft == 15.0
+
+
+def test_two_items_snapping_to_one_place_merge_keeping_the_older_since() -> None:
+    sim = Sim(snap_places={"bay-1": (51.0, 71.0, 6.0)})
+    old = _item("old", {"e1": "closed"}, state="unconfirmed", x=48.0)
+    old.since = 100.0
+    new = _item("new", {"e2": "open"}, state="present", x=53.0)
+    new.since = 500.0
+    new.cameras = ["cam-b"]
+    sim.state.items.update({"old": old, "new": new})
+    sim.state.sources["e2"] = Source("e2", "cam-b", "car", 400.0, 400.0, item_id="new")
+    sim.healthy(1000.0)
+    sim.tick(1000.0)
+    live = [i for i in sim.state.items.values() if i.state != "gone"]
+    assert [i.id for i in live] == ["old"]
+    keep = live[0]
+    assert keep.since == 100.0 and keep.place_id == "bay-1" and keep.state == "present"
+    assert keep.sources == {"e1": "closed", "e2": "open"}
+    assert sorted(keep.cameras) == ["cam-a", "cam-b"]
+    assert sim.state.sources["e2"].item_id == "old"
+    gone = sim.state.items["new"]
+    assert gone.state == "gone" and gone.end_reason == "replaced"
+    assert "present->gone:replaced" in sim.transitions()

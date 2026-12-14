@@ -37,6 +37,7 @@ from marcellus.standing.rules import (
     Item,
     Location,
     OpenSnapshot,
+    PlaceSnap,
     SnapshotEvent,
     State,
     Tick,
@@ -126,6 +127,24 @@ def make_locator(
     return locate
 
 
+def make_snapper(
+    load_pack: Callable[[], site_pack.Pack | None] = site_pack.load,
+) -> Callable[[float, float], Location | None]:
+    """Match an item's recorded site point to a parking place by footprint."""
+
+    def snap(x_ft: float, y_ft: float) -> Location | None:
+        pack = load_pack()
+        spot = pack.nearest_place(x_ft, y_ft, "parking") if pack is not None else None
+        if spot is None:
+            return None
+        return Location(
+            spot.x_ft, spot.y_ft, spot.z_ft, 0.0, spot.id,
+            spot.heading_deg, spot.length_ft, spot.width_ft,
+        )
+
+    return snap
+
+
 class StandingTracker:
     def __init__(
         self,
@@ -134,6 +153,7 @@ class StandingTracker:
         db_path: str,
         clock: Callable[[], float] = time.time,
         locate: Callable[[str, float, float], Location | None] | None = None,
+        snap: Callable[[float, float], Location | None] | None = None,
         mqtt_connected: Callable[[], bool] = lambda: False,
         frigate_online: Callable[[], bool] = lambda: True,
         new_id: Callable[[], str] | None = None,
@@ -147,6 +167,7 @@ class StandingTracker:
             params=self.params,
             locate=locate or make_locator(),
             new_id=new_id or self._mint_id,
+            snap=snap or make_snapper(),
         )
         self._mqtt_connected = mqtt_connected
         self._frigate_online = frigate_online
@@ -180,7 +201,7 @@ class StandingTracker:
         for fx in effects:
             if isinstance(fx, Upsert):
                 self._pending[fx.item.id] = fx.item
-            elif isinstance(fx, Transition):
+            elif isinstance(fx, (Transition, PlaceSnap)):
                 logger.info(fx.log_line())
 
     def _log_once(self, key: str, msg: str, *, exc: bool = True) -> None:
