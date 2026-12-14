@@ -1584,11 +1584,16 @@ def _build_v1_capabilities_site() -> dict[str, Any]:
 
 
 def _build_v1_site_model() -> dict[str, Any]:
+    from marcellus.config import SiteGeoSection
     from marcellus.push import site_pack
 
     with tempfile.TemporaryDirectory() as td:
         try:
             client = _site_api_client(Path(td), with_pack=True)
+            # Synthetic location (never a real one) so the fixture shows `geo`.
+            client.app.state.settings.site_model.geo = SiteGeoSection(
+                latitude=45.00004, longitude=-120.0, north_offset_deg=12.5
+            )
             resp = client.get("/v1/site/model")
             assert resp.status_code == 200, resp.text
             body: dict[str, Any] = resp.json()

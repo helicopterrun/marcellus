@@ -62,6 +62,11 @@
     "up": "Y"
   },
   "generated": 1785952622.704,
+  "geo": {
+    "lat": 45.0,
+    "lon": -120.0,
+    "north_offset_deg": 12.5
+  },
   "pack_version": "0123abcdef",
   "source_commit": "abc1234",
   "version": "0123abcdef"
