@@ -1548,6 +1548,75 @@ def _build_v1_push_map_live() -> dict[str, Any]:
         return body
 
 
+
+def _site_api_client(tmp: Path, *, with_pack: bool) -> TestClient:
+    """The standard test app plus a synthetic site model dir (and pack)."""
+    from marcellus.config import SiteModelSection
+    from marcellus.push import site_pack
+    from tests.site_api_support import VERSION, write_model_dir
+    from tests.synth_site_pack import build_pack_dict
+
+    client = _make_client(tmp)
+    model_dir = write_model_dir(tmp / "site-model", glb=True, mtime=SENT_AT)
+    pack = tmp / "pack.json"
+    pack.write_text(json.dumps({**build_pack_dict(), "model_version": VERSION}))
+    client.app.state.settings.site_model = SiteModelSection(
+        enabled=with_pack, pack_path=str(pack) if with_pack else "", model_dir=str(model_dir),
+    )
+    site_pack.configure(with_pack, str(pack) if with_pack else "")
+    return client
+
+
+def _build_v1_capabilities_site() -> dict[str, Any]:
+    from marcellus.push import site_pack
+    from marcellus.push.objects import ObjectTracker
+
+    with tempfile.TemporaryDirectory() as td:
+        try:
+            client = _site_api_client(Path(td), with_pack=True)
+            client.app.state.object_tracker = ObjectTracker()
+            resp = client.get("/v1/capabilities")
+            assert resp.status_code == 200, resp.text
+            body: dict[str, Any] = resp.json()
+            return body
+        finally:
+            site_pack.reset_for_tests()
+
+
+def _build_v1_site_model() -> dict[str, Any]:
+    from marcellus.push import site_pack
+
+    with tempfile.TemporaryDirectory() as td:
+        try:
+            client = _site_api_client(Path(td), with_pack=True)
+            resp = client.get("/v1/site/model")
+            assert resp.status_code == 200, resp.text
+            body: dict[str, Any] = resp.json()
+            return body
+        finally:
+            site_pack.reset_for_tests()
+
+
+def _build_v1_site_objects_live() -> dict[str, Any]:
+    from marcellus.push import site_pack
+    from marcellus.push.objects import ObjectTracker
+    from tests.site_api_support import drive
+
+    with tempfile.TemporaryDirectory() as td:
+        try:
+            client = _site_api_client(Path(td), with_pack=True)
+            tracker = ObjectTracker()
+            client.app.state.object_tracker = tracker
+            drive(client.app, tracker, SENT_AT)
+            with mock.patch("time.time", return_value=SENT_AT + 0.25):
+                resp = client.get("/v1/site/objects/live")
+            assert resp.status_code == 200, resp.text
+            body: dict[str, Any] = resp.json()
+            return body
+        finally:
+            site_pack.reset_for_tests()
+
+
 def _build_v1_push_map_track() -> dict[str, Any]:
     from marcellus.push.situations import TrackStore
 
@@ -2267,6 +2336,9 @@ def _build_v1_missed_summary() -> dict[str, Any]:
 
 #: fixture filename -> zero-arg builder. MANIFEST.json is derived, not built.
 FIXTURE_BUILDERS: dict[str, Callable[[], dict[str, Any]]] = {
+    "v1_capabilities_site.json": _build_v1_capabilities_site,
+    "v1_site_model.json": _build_v1_site_model,
+    "v1_site_objects_live.json": _build_v1_site_objects_live,
     "la_content_state.json": _build_la_content_state,
     "la_content_state_minimal.json": _build_la_content_state_minimal,
     "la_start.json": _build_la_start,

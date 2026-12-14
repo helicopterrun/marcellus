@@ -287,7 +287,7 @@ async def capabilities(request: Request) -> dict[str, Any]:
         | set(settings.scrub.derived_intervals_s)
     )
 
-    return {
+    caps: dict[str, Any] = {
         "version": __version__,
         "scrub_cache": {
             "enabled": settings.scrub.enabled,
@@ -368,6 +368,14 @@ async def capabilities(request: Request) -> dict[str, Any]:
             "retention_days": settings.wildlife.retention_days,
         },
     }
+    # Site model + live objects in site feet (docs/site-api.md). Additive;
+    # the block is absent unless `site_model.model_dir` or a site pack is set.
+    from marcellus.routes import site_model
+
+    site_block = site_model.capabilities_block(request.app)
+    if site_block is not None:
+        caps["site"] = site_block
+    return caps
 
 
 @router.get("/coverage/{camera}", responses={200: {"model": CoverageResponse}})

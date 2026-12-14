@@ -1,0 +1,68 @@
+{
+  "bounds_m": {
+    "max": [
+      10.0,
+      5.0,
+      10.0
+    ],
+    "min": [
+      -10.0,
+      0.0,
+      -10.0
+    ]
+  },
+  "cameras": [
+    {
+      "direction": [
+        0.0,
+        -0.5,
+        -1.0
+      ],
+      "name": "cam-a",
+      "position_m": [
+        1.0,
+        3.0,
+        2.0
+      ]
+    },
+    {
+      "direction": [
+        0.5,
+        -0.25,
+        0.75
+      ],
+      "name": "cam-b",
+      "position_m": [
+        -2.0,
+        2.5,
+        -4.0
+      ]
+    }
+  ],
+  "files": [
+    {
+      "bytes": 26,
+      "format": "usdz",
+      "sha256": "6d8ada7cdf6d9ecf71c9041caa9d3dffc2ba65663ad8576641e484e1cdb5d386",
+      "style": "clean",
+      "url": "/v1/site/model/0123abcdef.usdz"
+    },
+    {
+      "bytes": 8,
+      "format": "glb",
+      "sha256": "5fd549fd7c32fdaba075cb2876ef57e015ccd3124b212323e37e850cbb90a8de",
+      "style": "clean",
+      "url": "/v1/site/model/0123abcdef.glb"
+    }
+  ],
+  "frame": {
+    "feet_to_model": "X=x*0.3048, Y=z*0.3048, Z=-y*0.3048",
+    "north": "-Z",
+    "units": "m",
+    "up": "Y"
+  },
+  "generated": 1785952622.704,
+  "pack_version": "0123abcdef",
+  "source_commit": "abc1234",
+  "version": "0123abcdef"
+}

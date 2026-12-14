@@ -44,6 +44,7 @@ off any public share. Marcellus only reads it.
 | --- | --- |
 | `enabled` | Turns the site pack on or off; default `false`, which behaves exactly as if the section were absent. |
 | `pack_path` | Path of the site pack file to load; empty by default, which means no pack. Marcellus reloads it when the file changes. |
+| `model_dir` | Directory with `site_app.json` and the 3D model files (`<version>.usdz`, optionally `.glb`) that a client can download from `/v1/site/model`; empty by default, which turns those routes off. Independent of `enabled`. |
 
 ## How it behaves
 
@@ -104,3 +105,11 @@ feet); a large RMS usually means a camera marker on the map is out of place.
 A page that shows this summary is planned. Until then, check the Marcellus
 log: a pack that is missing, unreadable or unsupported produces a single
 warning line.
+
+## For other apps
+
+Two read-only routes serve a client that draws the property model:
+`GET /v1/site/model` (metadata and download links for the model in
+`model_dir`) and `GET /v1/site/objects/live` (what the tracker holds right
+now, in site feet, with heading, speed and an estimated radius). Both sit
+behind the normal sign-in. The reference page "Site API" has the details.
