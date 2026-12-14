@@ -120,7 +120,7 @@ behind the normal sign-in. The reference page "Site API" has the details.
 ## Places
 
 A site pack may also carry a `places` list: named parking spots and doors
-with a position, heading, size and a snapping radius. A pack without it loads
+with a position, heading, size and a snapping margin around its footprint. A pack without it loads
 exactly as before, and a malformed entry is skipped with one warning rather
 than failing the pack. Places are used by the standing-state tracker (see the
 reference page "Standing state (shadow mode)").

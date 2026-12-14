@@ -52,7 +52,7 @@ One SQLite table, `standing_items`, in the sidecar database:
 | `x_ft`, `y_ft`, `z_ft`, `radius_ft` | Site frame, feet, as in the live feed. |
 | `heading_deg`, `length_ft`, `width_ft` | From the place when snapped, else null. |
 | `since`, `last_confirmed` | First moment it was standing; last positive evidence. |
-| `ended_at`, `end_reason` | Set when `gone`: `left` or `expired`. |
+| `ended_at`, `end_reason` | Set when `gone`: `left`, `expired` or `replaced`. |
 | `unconfirmed_s` | Seconds spent `unconfirmed` while both feeds were healthy; the clock that expires an item. |
 | `cameras`, `sources` | JSON: cameras that confirmed it; Frigate event ids feeding it, each `open`, `closed` or `ignored`. |
 
@@ -66,12 +66,35 @@ standing: s-1a2b3c vehicle new->present reason=parked place=bay-1 sources=1
 ## Named places
 
 A site pack may carry a top-level `places` list: parking bays and doors, each
-with `id`, `kind` (`parking` or `door`), `x_ft`, `y_ft`, a snapping `radius_ft`,
-and optionally `z_ft`, `heading_deg`, `length_ft` and `width_ft`. A standing
-item within a place's own radius snaps to it and takes its position, heading
-and size. Outside every place it keeps its own placed point, an uncertainty
-radius from range (as in the live feed) and no heading. A malformed entry is
-skipped with a single warning per load; an unknown kind is skipped quietly.
+with `id`, `kind` (`parking` or `door`), `x_ft`, `y_ft`, a `radius_ft`, and
+optionally `z_ft`, `heading_deg`, `length_ft` and `width_ft`.
+
+A place is a **footprint**: a rectangle centred on (`x_ft`, `y_ft`) whose
+`length_ft` runs along `heading_deg` (clockwise from site north; heading 90
+lies east-west) and whose `width_ft` runs across it. `radius_ft` is a margin
+around the footprint, not a radius around the centre. For example, with a
+16 x 7 ft bay heading 90, a point 7 ft east of the centre is inside it, a
+point 7 ft north is 3.5 ft outside, and with `radius_ft: 2` only the first
+snaps.
+
+A standing vehicle's ground point is the bottom centre of its box, the car's
+near edge, which sits several feet from the bay's centre; that is why the
+footprint is measured rather than the centre. A point snaps to the place whose
+footprint is nearest (0 inside it) provided that distance is within the
+place's margin; ties go to the nearer centre. Doors use the same rule, and a
+place without a size is a point with a margin. A snapped item takes the
+place's position, heading and size. Outside every place it keeps its own placed
+point, an uncertainty radius from range (as in the live feed) and no heading.
+
+An item recorded without a place is matched once when Marcellus starts and
+again on each confirmation (so a place added to the pack later is picked up),
+and logs one line such as `standing: s-1a2b3c vehicle place ->bay-1`. If two
+live items turn out to be at the same place they are merged: the one that stood
+first is kept (with its `since`), the other ends as `gone` with reason
+`replaced`.
+
+A malformed entry is skipped with a single warning per load; an unknown kind is
+skipped quietly.
 
 ## The rules, in plain words
 

@@ -95,6 +95,8 @@ class Location:
 
 
 Locator = Callable[[str, float, float], Location | None]
+#: Snap an already-known site point (feet) to a named place, if one is in reach.
+Snapper = Callable[[float, float], Location | None]
 
 
 # ---- events -------------------------------------------------------------
@@ -232,6 +234,8 @@ class State:
     #: When both feeds last became healthy; None while stale.
     healthy_since: float | None = None
     persisted_at: dict[str, float] = field(default_factory=dict)
+    #: Items recorded without a place are matched to places once at load.
+    resnapped: bool = False
     last_tick: float | None = None
 
     @property
@@ -244,6 +248,7 @@ class Env:
     params: StandingSection
     locate: Locator
     new_id: Callable[[], str]
+    snap: Snapper | None = None
 
 
 # ---- effects --------------------------------------------------------------
@@ -275,7 +280,19 @@ class Transition:
         )
 
 
-Effect = Upsert | Transition
+@dataclass(frozen=True)
+class PlaceSnap:
+    """An item recorded without a place has been matched to one."""
+
+    item_id: str
+    kind: str
+    place: str
+
+    def log_line(self) -> str:
+        return f"standing: {self.item_id} {self.kind} place ->{self.place}"
+
+
+Effect = Upsert | Transition | PlaceSnap
 
 
 def _copy(item: Item) -> Item:
@@ -309,8 +326,56 @@ def _transition(
     _persist(state, item, t, fx, force=True)
 
 
+def _merge(state: State, a: Item, b: Item, t: float, fx: list[Effect]) -> None:
+    """Two live items turned out to be one car at one place: keep the one that
+    stood first (its `since`), fold the other into it, end it `replaced`."""
+    keep, drop = (a, b) if a.since <= b.since else (b, a)
+    for eid, st in drop.sources.items():
+        keep.sources.setdefault(eid, st)
+    _trim_sources(keep)
+    for cam in drop.cameras:
+        if cam not in keep.cameras:
+            keep.cameras.append(cam)
+    keep.last_confirmed = max(keep.last_confirmed, drop.last_confirmed)
+    for src in state.sources.values():
+        if src.item_id == drop.id:
+            src.item_id = keep.id
+    if drop.state == "present" and keep.state == "unconfirmed":
+        _transition(state, keep, "present", "merged", t, fx)
+    else:
+        _persist(state, keep, t, fx, force=True)
+    _transition(state, drop, "gone", "replaced", t, fx)
+
+
+def _resnap(state: State, env: Env, item: Item, t: float, fx: list[Effect]) -> None:
+    """An item recorded with no place may sit in a place's footprint (a place
+    added later, or the footprint rule): take the place's position, heading
+    and size once, and merge with any live item already there."""
+    if env.snap is None or item.place_id is not None or item.state == "gone":
+        return
+    loc = env.snap(item.x_ft, item.y_ft)
+    if loc is None or loc.place_id is None:
+        return
+    item.place_id = loc.place_id
+    item.x_ft, item.y_ft, item.z_ft = loc.x_ft, loc.y_ft, loc.z_ft
+    item.heading_deg, item.length_ft, item.width_ft = loc.heading_deg, loc.length_ft, loc.width_ft
+    fx.append(PlaceSnap(item.id, item.kind, loc.place_id))
+    _persist(state, item, t, fx, force=True)
+    twin = next(
+        (
+            o for o in state.items.values()
+            if o is not item and o.kind == item.kind and o.state != "gone"
+            and o.place_id == item.place_id
+        ),
+        None,
+    )
+    if twin is not None:
+        _merge(state, item, twin, t, fx)
+
+
 def _confirm(
-    state: State, item: Item, t: float, camera: str | None, reason: str, fx: list[Effect]
+    state: State, item: Item, t: float, camera: str | None, reason: str, fx: list[Effect],
+    env: Env | None = None,
 ) -> None:
     changed = False
     if t > item.last_confirmed:
@@ -322,6 +387,8 @@ def _confirm(
         _transition(state, item, "present", reason, t, fx)
     else:
         _persist(state, item, t, fx, force=changed)
+    if env is not None:
+        _resnap(state, env, item, t, fx)
 
 
 def _trim_sources(item: Item) -> None:
@@ -403,7 +470,7 @@ def _try_candidate(state: State, env: Env, src: Source, t: float, fx: list[Effec
     item = _find_item(state, env, loc)
     if item is not None:
         _attach(state, item, src)
-        _confirm(state, item, t, src.camera, "rejoined", fx)
+        _confirm(state, item, t, src.camera, "rejoined", fx, env)
         return
     item = _new_item(env, src, loc, src.stationary_since, t)
     state.items[item.id] = item
@@ -522,7 +589,7 @@ def _on_update(state: State, env: Env, ev: FrigateUpdate, fx: list[Effect]) -> N
         src.stationary_since = None
     item = state.items.get(src.item_id) if src.item_id else None
     if item is not None and item.state != "gone":
-        _confirm(state, item, ev.t, ev.camera, "confirmed", fx)
+        _confirm(state, item, ev.t, ev.camera, "confirmed", fx, env)
         _detach_if_reparked(state, env, src, ev.t, fx)
     elif src.item_id is not None:
         src.item_id = None
@@ -582,7 +649,7 @@ def _on_snapshot(state: State, env: Env, snap: OpenSnapshot, fx: list[Effect]) -
         src.poll_centre = se.box.centre if se.box is not None else None
         item = state.items.get(src.item_id) if src.item_id else None
         if item is not None and item.state != "gone":
-            _confirm(state, item, snap.t, se.camera, "poll", fx)
+            _confirm(state, item, snap.t, se.camera, "poll", fx, env)
     if snap.truncated:
         return  # a full page may be missing events: absence says nothing
     # Listed before, absent now: Frigate says it ended (a missed `end` frame).
@@ -626,6 +693,10 @@ def _on_health(state: State, ev: FeedHealth) -> None:
 
 def _on_tick(state: State, env: Env, t: float, fx: list[Effect]) -> None:
     prev, state.last_tick = state.last_tick, t
+    if not state.resnapped:
+        state.resnapped = True
+        for item in list(state.items.values()):
+            _resnap(state, env, item, t, fx)
     if state.healthy_since is not None:
         p = env.params
         for src in list(state.sources.values()):

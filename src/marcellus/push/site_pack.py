@@ -108,8 +108,13 @@ PLACE_KINDS = ("parking", "door")
 @dataclass(frozen=True)
 class Place:
     """A named spot on the site that a standing item snaps to: a parking bay
-    or a door. Site feet; `heading_deg` is clockwise from site north. The
-    size and heading are optional in the pack (a door may carry neither)."""
+    or a door. Site feet; `heading_deg` is clockwise from site north (x east,
+    y north, so the unit vector along it is (sin h, cos h)). The footprint is
+    a rectangle centred on (x_ft, y_ft): `length_ft` runs ALONG the heading
+    (a car parked heading 90 lies east-west), `width_ft` ACROSS it. Size and
+    heading are optional (a door may carry neither): a missing size is zero,
+    a missing heading is 0. `radius_ft` is a margin around the footprint, not
+    a radius around the centre."""
 
     id: str
     kind: str
@@ -120,6 +125,17 @@ class Place:
     length_ft: float | None
     width_ft: float | None
     radius_ft: float
+
+    def footprint_distance(self, x_ft: float, y_ft: float) -> float:
+        """0 inside the footprint rectangle, else the straight distance to
+        its nearest edge (feet)."""
+        h = math.radians(self.heading_deg or 0.0)
+        dx, dy = x_ft - self.x_ft, y_ft - self.y_ft
+        along = dx * math.sin(h) + dy * math.cos(h)
+        across = dx * math.cos(h) - dy * math.sin(h)
+        out_a = max(0.0, abs(along) - (self.length_ft or 0.0) / 2)
+        out_c = max(0.0, abs(across) - (self.width_ft or 0.0) / 2)
+        return math.hypot(out_a, out_c)
 
 
 @dataclass
@@ -140,16 +156,18 @@ class Pack:
     places: tuple[Place, ...] = ()
 
     def places_near(self, x_ft: float, y_ft: float, kind: str) -> list[Place]:
-        """Places of `kind` whose own `radius_ft` reaches (x, y), nearest first."""
+        """Places of `kind` whose footprint reaches (x, y) within the place's
+        own `radius_ft` margin, nearest footprint first (ties: nearer centre)."""
         hits = [
-            (math.hypot(p.x_ft - x_ft, p.y_ft - y_ft), p)
+            (p.footprint_distance(x_ft, y_ft), math.hypot(p.x_ft - x_ft, p.y_ft - y_ft), p)
             for p in self.places
             if p.kind == kind
         ]
-        return [p for d, p in sorted(hits, key=lambda h: h[0]) if d <= p.radius_ft]
+        return [p for d, c, p in sorted(hits, key=lambda h: (h[0], h[1])) if d <= p.radius_ft]
 
     def nearest_place(self, x_ft: float, y_ft: float, kind: str) -> Place | None:
-        """The nearest place of `kind` within its own `radius_ft`, else None."""
+        """The place of `kind` whose footprint is nearest (0 inside it) and
+        within its `radius_ft` margin, else None."""
         near = self.places_near(x_ft, y_ft, kind)
         return near[0] if near else None
 
