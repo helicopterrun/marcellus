@@ -63,6 +63,13 @@ def _scrub_status(settings: Any, now: float, last_cycle: float | None) -> dict[s
             r["camera"]
             for r in conn.execute("SELECT DISTINCT camera FROM scrub_buckets ORDER BY camera")
         ]
+        # Only cameras Frigate has now: a removed camera keeps its buckets
+        # until retention ages them out, and its frozen `generated_through`
+        # would otherwise read as days of live-edge lag (the "Worst lag"
+        # tile). An unreadable config ([]) leaves the list unfiltered.
+        configured = set(_camera_names(settings))
+        if configured:
+            cams = [c for c in cams if c in configured]
         exclude = tuple(settings.scrub.derived_intervals_s)
         for cam in cams:
             through = db.latest_generated_through(conn, cam, exclude_intervals_s=exclude)
