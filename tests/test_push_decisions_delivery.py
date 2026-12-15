@@ -70,7 +70,7 @@ async def test_create_and_resolve_rows_carry_what_was_sent(sidecar_db_path: Path
         assert "ephemeral" not in create
 
         assert (resolve["mutation"], resolve["kind"]) == ("resolve", "resolve")
-        assert resolve["body"].startswith("Left from the Garden after 40 s")
+        assert resolve["body"].startswith("Left after 40 s")
         assert resolve["collapse_id"] == key
         assert resolve["thread_id"] == "enc123"  # same group as the create
         assert resolve["encounter_id"] == "enc123"
