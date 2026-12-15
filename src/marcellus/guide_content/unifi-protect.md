@@ -63,6 +63,14 @@ still mute rings, same as everything else.
 - `ring_dedup_seconds` (default `20`) -- a second ring for the same camera
   within this window is dropped rather than re-sent (the Protect API has
   been observed to occasionally deliver a duplicate event for one press).
+- `ring_mqtt_topic` (default empty, off) -- when set, each ring is also
+  published to MQTT as `<ring_mqtt_topic>/<frigate camera>` (e.g.
+  `marcellus/ring` → `marcellus/ring/doorbell`), non-retained, QoS 1, on the
+  push MQTT connection, with a JSON body `{"camera", "protect_camera_id",
+  "protect_event_id", "ts"}`. It goes out before the push and is deduped over
+  `ring_dedup_seconds`, so a home automation (a Home Assistant `mqtt`
+  trigger, say) can react to the press directly. Needs push MQTT connected;
+  a ring while it's disconnected is not announced.
 - `device_poll_seconds` (default `60`, minimum `15`) -- how often the
   sidecar polls Protect for camera health (online state, LCD support)
   independent of the ring websocket. Surfaced at `GET /v1/protect/status`

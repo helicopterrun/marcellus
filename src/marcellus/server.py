@@ -420,6 +420,23 @@ def _make_on_ring(app: FastAPI) -> Callable[[Any], Awaitable[None]]:
             has_lcd = bool(cam_status and cam_status.has_lcd)
             animations = subscriber.animations
 
+        # MQTT announcement first: it must not wait on the push's snapshot
+        # prewarm (up to 5s), and a failure here must not block the push.
+        try:
+            msg = doorbell.ring_mqtt_message(
+                protect_camera_id=ring.protect_camera_id,
+                protect_event_id=ring.protect_event_id,
+                cameras=settings.unifi_protect.cameras,
+                topic_prefix=settings.unifi_protect.ring_mqtt_topic,
+                ring_dedup_seconds=settings.unifi_protect.ring_dedup_seconds,
+            )
+            if msg is not None:
+                push_sub = getattr(app.state, "push_subscriber", None)
+                published = push_sub is not None and push_sub.publish(*msg)
+                logger.info("unifi_protect: ring mqtt topic=%s published=%s", msg[0], published)
+        except Exception:  # noqa: BLE001 -- never let the announcement block the push
+            logger.exception("unifi_protect: ring mqtt announcement failed")
+
         conn = db.open_sidecar(str(settings.sidecar.db_path))
         try:
             outcome = await doorbell.handle_ring(
