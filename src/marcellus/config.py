@@ -1712,6 +1712,12 @@ class UnifiProtectSection(BaseModel):
     # again -- the Protect integration API has been observed to occasionally
     # deliver a duplicate "add" event for one physical press.
     ring_dedup_seconds: float = 20.0
+    # Publish each ring to MQTT as `<ring_mqtt_topic>/<frigate camera>` (e.g.
+    # "marcellus/ring" -> "marcellus/ring/doorbell"), so a home automation
+    # can react to the press directly. Sent on the push MQTT connection
+    # before the push itself, deduped over `ring_dedup_seconds`. "" = off;
+    # a wildcard also means off.
+    ring_mqtt_topic: str = ""
 
     # How often `ProtectRingSubscriber.device_poll_loop` polls
     # `/proxy/protect/integration/v1/cameras` for camera-health (online/lcd

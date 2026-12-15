@@ -19,6 +19,7 @@ one physical press into a single push.
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import time
 from collections.abc import Awaitable, Callable
@@ -47,6 +48,11 @@ _MUTATION = "ring"
 #: survive within one process's uptime.
 _last_ring_sent_at: dict[str, float] = {}
 
+#: camera -> epoch of the last ring announced on MQTT. Separate from
+#: `_last_ring_sent_at`, which only arms when a push actually goes out: the
+#: MQTT announcement must fire (once) even with no phone subscribed.
+_last_ring_announced_at: dict[str, float] = {}
+
 #: Hard ceiling on the combined Protect-then-Frigate snapshot prewarm
 #: (fix 2, review blocker): a dead console must never push the ring send
 #: itself past this. Kept well under APNs' own delivery expectations.
@@ -60,6 +66,39 @@ DEFAULT_FRIGATE_FALLBACK_TIMEOUT_S = 2.5
 
 def reset_ring_dedup_for_tests() -> None:
     _last_ring_sent_at.clear()
+    _last_ring_announced_at.clear()
+
+
+def ring_mqtt_message(
+    *,
+    protect_camera_id: str,
+    protect_event_id: str,
+    cameras: dict[str, str],
+    topic_prefix: str,
+    ring_dedup_seconds: float,
+    now: float | None = None,
+) -> tuple[str, str] | None:
+    """`(topic, json payload)` announcing one ring on MQTT, or None: off (no
+    usable prefix), an unmapped camera, or a duplicate within the dedup
+    window. Arms the window when it returns a message."""
+    prefix = topic_prefix.strip().strip("/")
+    if not prefix or "#" in prefix or "+" in prefix:
+        return None
+    frigate_camera = frigate_camera_for(protect_camera_id, cameras)
+    if frigate_camera is None:
+        return None
+    now = time.time() if now is None else now
+    last = _last_ring_announced_at.get(frigate_camera)
+    if last is not None and (now - last) < ring_dedup_seconds:
+        return None
+    _last_ring_announced_at[frigate_camera] = now
+    payload = {
+        "camera": frigate_camera,
+        "protect_camera_id": protect_camera_id,
+        "protect_event_id": protect_event_id,
+        "ts": round(now, 3),
+    }
+    return f"{prefix}/{frigate_camera}", json.dumps(payload)
 
 
 @dataclass(frozen=True)
