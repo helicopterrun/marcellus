@@ -312,7 +312,7 @@ async def test_brand_and_subtitle_reach_the_payload_and_the_resolve_keeps_who(
     assert cards[1]["aps"]["alert"]["subtitle"] == "Garden → Pool"
     assert cards[-1]["mutation"] == "resolve"
     assert cards[-1]["aps"]["alert"]["title"] == "UPS · Garden to Pool"
-    assert cards[-1]["aps"]["alert"]["body"].startswith("Left from the Pool after 1 min")
+    assert cards[-1]["aps"]["alert"]["body"].startswith("Left after 1 min")
 
 
 # -- the 2026-12-13 19:24 Charger visit ----------------------------------------
@@ -334,7 +334,8 @@ def test_leaving_with_no_street_zone_names_where_they_left_from() -> None:
         wording.Scene("person", cameras=4, who_text="Person", **scene),  # type: ignore[arg-type]
         closing=True, duration_s=32.0,
     )
-    assert ends.body == "Left from the Charger after 32 s · 4 cameras"
+    assert ends.title == "Person · Back Walkway to Charger"
+    assert ends.body == "Left after 32 s · 4 cameras"
     # "toward" stays for a street zone they actually headed into.
     out = _compose(wording.Scene(
         "person", ("person",), zone="alley", heading="leaving", elapsed_s=30,
@@ -346,6 +347,26 @@ def test_leaving_with_no_street_zone_names_where_they_left_from() -> None:
         zones_path=("parking_area",), zone_classes=CLASSES,
     ))
     assert car.body == "Driving off from the Parking Area"
+
+
+def test_ending_drops_from_when_the_title_names_that_zone() -> None:
+    """Owner 2026-12-15: "Cat in the Garden / Left after 1 min", not
+    "Left from the Garden": the title already says where."""
+    ends = _compose(
+        wording.Scene("cat", ("cat",), zone="garden", zones_path=("garden",)),
+        closing=True, duration_s=60.0,
+    )
+    assert ends.title == "Cat in the Garden"
+    assert ends.body == "Left after 1 min"
+
+
+def test_ending_keeps_from_when_the_last_zone_differs_from_the_title() -> None:
+    ends = _compose(
+        wording.Scene("cat", ("cat",), zone="garden", zones_path=("pool",)),
+        closing=True, duration_s=60.0,
+    )
+    assert ends.title == "Cat in the Garden"
+    assert ends.body == "Left from the Pool after 1 min"
 
 
 def _engine(sidecar_db_path: Path) -> PushEngine:

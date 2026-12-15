@@ -131,7 +131,7 @@ async def test_four_cameras_one_row(phone: _Phone) -> None:
     assert bodies[1] == "Still around · 11 s"
     assert titles[-1] == "Person · Alley to Back Walkway"
     assert subtitles[-1] == "… Parking Area → Stairs → Back Walkway"
-    assert bodies[-1] == "Left from the Back Walkway after 48 s · 4 cameras"
+    assert bodies[-1] == "Left after 48 s · 4 cameras"
 
     close = pushes[-1]
     assert close["cameras_path"] == ["alley_wide", "stairway_wide", "stairway_tight", "shed"]
@@ -258,7 +258,7 @@ async def test_an_urgent_row_names_the_place_that_made_it_urgent(phone: _Phone) 
 
     await phone.gone("shed", c, 40)
     assert phone.pushes[-1]["aps"]["alert"]["body"] == (
-        "Left from the Back Walkway after 40 s · 3 cameras"
+        "Left after 40 s · 3 cameras"
     )
 
 

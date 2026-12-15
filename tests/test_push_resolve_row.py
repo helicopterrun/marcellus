@@ -100,7 +100,7 @@ async def test_resolve_row_keeps_what_the_row_it_replaces_said(sidecar_db_path: 
         assert resolve["aps"]["alert"]["title"] == create["aps"]["alert"]["title"]
         assert "Garden" in resolve["aps"]["alert"]["title"]
         assert resolve["aps"]["thread-id"] == create["aps"]["thread-id"]
-        assert resolve["aps"]["alert"]["body"].startswith("Left from the Garden after 49 s")
+        assert resolve["aps"]["alert"]["body"].startswith("Left after 49 s")
         assert resolve["zone_name"] == "garden"
         assert resolve["label"] == "cat"
         assert resolve["place_class"] == create["place_class"]

@@ -93,7 +93,7 @@ async def test_a_new_track_reopens_the_resolved_card(sidecar_db_path: Path) -> N
         assert run.rows() == [(key, 1, 1)]
         last = run.cards()[-1]
         assert (last["mutation"], last["card_key"]) == ("resolve", key)
-        assert last["aps"]["alert"]["body"].startswith("Left from the Garden after 1 min")
+        assert last["aps"]["alert"]["body"].startswith("Left after 1 min")
     finally:
         run.conn.close()
 
@@ -191,4 +191,4 @@ async def test_reopened_card_names_the_track_the_visit_began_with(
     assert {c["started_ts"] for c in cards} == {T0}
     assert cards[-1]["event_id"] == again
     assert cards[-1]["duration_s"] == 90.0
-    assert cards[-1]["aps"]["alert"]["body"].startswith("Left from the Garden after 1 min")
+    assert cards[-1]["aps"]["alert"]["body"].startswith("Left after 1 min")
