@@ -324,23 +324,71 @@ def _through(settings: Settings) -> float | None:
         conn.close()
 
 
-def test_tap_frames_extend_the_recent_tier_past_the_recordings(
+def test_while_the_tap_holds_the_edge_no_recording_is_decoded(
     env: tuple[Settings, list[Path]], tmp_path: Path
 ) -> None:
     settings, decoded = env
     tap = _FakeTap(tmp_path / "tapframes")
-    # Recordings end at BASE+20; the tap continues seamlessly from there.
     tap.add([BASE + 20.3 + i for i in range(8)])
     profile = generator.SourceProfile(live_tap=tap)  # type: ignore[arg-type]
 
     result = _live_edge(settings, profile, now=BASE + 30)
-    assert len(decoded) == 2  # recordings first, as before
-    assert result["new_frames"] == 20 + 8
+    assert decoded == []  # the tap is within a tick of now: recordings skipped
+    assert result["segments"] == 0 and result["new_frames"] == 8
     assert _through(settings) == pytest.approx(BASE + 27.3)
+    assert profile.stats.tap_covered == 1
     assert tap.ensured and tap.ensured[0][0] == "gate"
     # Scratch files are released whether or not they were used.
     assert len(tap.released) == 8 and not any(Path(f.path).exists() for f in tap.released)
 
+    # The next segment lands; the tap has already covered it.
+    conn = sqlite3.connect(settings.frigate.db_path)
+    conn.execute(
+        "INSERT INTO recordings VALUES ('s2', 'gate', '/media/frigate/2.mp4', ?, ?, 10.0, 5.0)",
+        (BASE + 20, BASE + 30),
+    )
+    conn.commit()
+    conn.close()
+    (settings.frigate.recordings_path / "2.mp4").write_bytes(b"fake")
+    tap.add([BASE + 28.3 + i for i in range(10)])
+    _live_edge(settings, profile, now=BASE + 40)
+    assert decoded == []
+    assert _through(settings) == pytest.approx(BASE + 37.3)
+
+    # What the tap never saw (before it started) is a hole for backfill.
+    conn = db.open_sidecar(settings.sidecar.db_path)
+    try:
+        holes = generator.uncovered_spans(conn, "gate", 1.0, BASE, BASE + 30)
+    finally:
+        conn.close()
+    assert holes and holes[0][0] == BASE
+
+
+def test_a_stalled_tap_hands_the_edge_back_to_the_recordings(
+    env: tuple[Settings, list[Path]], tmp_path: Path
+) -> None:
+    settings, decoded = env
+    tap = _FakeTap(tmp_path / "tapframes")
+    # The tap's newest frame is far older than a tick: it isn't holding the edge.
+    tap.add([BASE - 100.0 + i for i in range(3)])
+    profile = generator.SourceProfile(live_tap=tap)  # type: ignore[arg-type]
+    result = _live_edge(settings, profile, now=BASE + 30)
+    assert len(decoded) == 2
+    assert result["new_frames"] == 3 + 20
+    assert profile.stats.tap_covered == 0
+    assert _through(settings) == pytest.approx(BASE + 19.1)
+
+
+def test_tap_frames_continue_seamlessly_after_recordings(
+    env: tuple[Settings, list[Path]], tmp_path: Path
+) -> None:
+    settings, decoded = env
+    profile = generator.SourceProfile()
+    _live_edge(settings, profile, now=BASE + 30)  # recordings only: up to BASE+19.1
+    tap = _FakeTap(tmp_path / "tapframes")
+    tap.add([BASE + 20.3 + i for i in range(8)])
+    profile.live_tap = tap  # type: ignore[assignment]
+    _live_edge(settings, profile, now=BASE + 30)
     conn = db.open_sidecar(settings.sidecar.db_path)
     try:
         buckets = db.list_scrub_buckets(conn, "gate", 0, BASE + 100)
@@ -348,32 +396,7 @@ def test_tap_frames_extend_the_recent_tier_past_the_recordings(
         conn.close()
     # Contiguous with the recording-fed cells: one bucket, no gap.
     assert len([b for b in buckets if b["interval_s"] == 1.0]) == 1
-
-
-def test_while_the_tap_leads_no_recording_is_decoded(
-    env: tuple[Settings, list[Path]], tmp_path: Path
-) -> None:
-    settings, decoded = env
-    tap = _FakeTap(tmp_path / "tapframes")
-    tap.add([BASE + 20.3 + i for i in range(8)])
-    profile = generator.SourceProfile(live_tap=tap)  # type: ignore[arg-type]
-    _live_edge(settings, profile, now=BASE + 30)
-    decoded.clear()
-
-    # Frigate writes the next segment; the tap has already covered it.
-    conn = sqlite3.connect(settings.frigate.db_path)
-    conn.execute(
-        "INSERT INTO recordings VALUES ('s2', 'gate', '/media/frigate/2.mp4', ?, ?, 10.0, 5.0)",
-        (BASE + 20, BASE + 28),
-    )
-    conn.commit()
-    conn.close()
-    (settings.frigate.recordings_path / "2.mp4").write_bytes(b"fake")
-    tap.add([BASE + 28.3 + i for i in range(10)])
-
-    _live_edge(settings, profile, now=BASE + 40)
-    assert decoded == []
-    assert _through(settings) == pytest.approx(BASE + 37.3)
+    assert _through(settings) == pytest.approx(BASE + 27.3)
 
 
 def test_frames_after_the_cycle_start_wait_for_the_next_cycle(
@@ -398,7 +421,7 @@ def test_a_tap_gap_leaves_a_hole_for_backfill_not_a_black_cell(
     _live_edge(settings, profile, now=BASE + 30)
     conn = db.open_sidecar(settings.sidecar.db_path)
     try:
-        holes = generator.uncovered_spans(conn, "gate", 1.0, BASE, BASE + 28)
+        holes = generator.uncovered_spans(conn, "gate", 1.0, BASE + 20, BASE + 28)
     finally:
         conn.close()
     assert len(holes) == 1
@@ -429,10 +452,11 @@ def test_tap_frames_get_the_cameras_detect_to_record_clock_shift(
     assert _through(settings) == pytest.approx(BASE + 27.3)
     conn = db.open_sidecar(settings.sidecar.db_path)
     try:
-        holes = generator.uncovered_spans(conn, "gate", 1.0, BASE, BASE + 27)
+        holes = generator.uncovered_spans(conn, "gate", 1.0, BASE + 20, BASE + 27)
     finally:
         conn.close()
-    assert holes == []  # lands right after the recording-fed cells
+    # Arrivals 22.3.. shifted by -2 s land from 20.3 on, contiguously.
+    assert holes == [] or holes == [(BASE + 20, pytest.approx(BASE + 20.3))]
 
 
 def test_without_a_tap_the_live_edge_is_unchanged(

@@ -62,6 +62,8 @@ class CycleStats:
     tap_frames: int = 0
     tap_cells: int = 0
     tap_cpu_s: float = 0.0
+    # Cameras whose live edge the tap held this cycle (no recording decode).
+    tap_covered: int = 0
     # CPU (user+sys) baselines taken at cycle start. Wall time above is not CPU
     # time, and CPU-hours are what the box shares with Frigate. Children are
     # reaped subprocesses -- the generator's ffmpeg/ffprobe, plus anything else
@@ -105,6 +107,6 @@ class CycleStats:
             f"db_commits={self.db_commits} db_commit_s={self.db_commit_s:.2f} "
             f"derived_live_cells={self.derived_live_cells} "
             f"tap_frames={self.tap_frames} tap_cells={self.tap_cells} "
-            f"tap_cpu_s={self.tap_cpu_s:.2f} "
+            f"tap_cpu_s={self.tap_cpu_s:.2f} tap_covered={self.tap_covered} "
             f"child_cpu_s={self.child_cpu_s:.2f} self_cpu_s={self.self_cpu_s:.2f}"
         )
