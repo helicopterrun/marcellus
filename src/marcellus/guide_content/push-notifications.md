@@ -67,7 +67,8 @@ Each alert is written to tell you enough to decide whether to open the app:
 - **When it ends**, the row is replaced by a summary: `Left toward the Alley
   after 3 min · 4 cameras`. "Toward" is used only for a street zone the
   subject actually went into; otherwise the summary names where they were
-  last seen (`Left from the Charger after 32 s`), and a leaving subject reads
+  last seen (`Left from the Charger after 32 s`), unless the title already
+  names that place (`Cat in the Garden` / `Left after 1 min`). A leaving subject reads
   `Running off from the Charger` or `Leaving the Back Walkway`.
 
 Night ("at night", from sunset to sunrise at `encounters.latitude` and

@@ -242,6 +242,14 @@ def _where_off(scene: Scene, display: Callable[[str], str | None]) -> str:
 # ---------------------------------------------------------------- pieces
 
 
+def _title_zone(scene: Scene, *, closing: bool) -> str:
+    """The zone `title` names, "" when it names none (a camera title)."""
+    zones = zones_only(scene.zones_path)
+    if closing and len(zones) >= 2 and zones[0] != zones[-1]:
+        return zones[-1]
+    return scene.zone or (zones[-1] if zones else "")
+
+
 def title(
     scene: Scene, display: Callable[[str], str | None], phrases: Mapping[str, str],
     *, closing: bool = False,
@@ -250,7 +258,7 @@ def title(
     zones = zones_only(scene.zones_path)
     if closing and len(zones) >= 2 and zones[0] != zones[-1]:
         return f"{subject}{DOT}{place_name(zones[0], display)} to {place_name(zones[-1], display)}"
-    zone = scene.zone or (zones[-1] if zones else "")
+    zone = _title_zone(scene, closing=closing)
     if zone:
         return f"{subject} {place_phrase(zone, display, phrases)}"
     marker = f"@{scene.camera}"
@@ -365,7 +373,8 @@ def ending_body(
     duration_s: float | None, departed: bool = True, last_heading: str | None = None,
 ) -> str:
     """The summary sentence a resolve leaves in the row: "Left toward the
-    Alley after 3 min · 4 cameras", "Left from the Charger after 32 s"."""
+    Alley after 3 min · 4 cameras", "Left from the Charger after 32 s" ("from"
+    only when the title names a different zone)."""
     if scene.subject_kind in STATIC_SUBJECTS:
         if duration_s is None or duration_s < BRIEF_S:
             text = "Seen briefly"
@@ -376,7 +385,12 @@ def ending_body(
     elif not departed:
         text = f"Tracked for {fmt_duration(duration_s)}"
     else:
-        text = f"Left{_where_off(scene, display)} after {fmt_duration(duration_s)}"
+        off = _where_off(scene, display)
+        # "Cat in the Garden / Left after 1 min": the title already says
+        # where they left from (owner, 2026-12-15). "toward" always stays.
+        if off.startswith(" from ") and _last_place(scene) == _title_zone(scene, closing=True):
+            off = ""
+        text = f"Left{off} after {fmt_duration(duration_s)}"
     if scene.cameras >= 2:
         text = f"{text}{DOT}{scene.cameras} cameras"
     return text
