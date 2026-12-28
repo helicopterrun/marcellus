@@ -2,7 +2,7 @@
 title: External event sources
 section: encounters
 order: 5
-routes: ["/v1/sightings", "/v1/sources/{source_id}/sightings/{key}", "/v1/sources/{source_id}/sightings/{key}/poster", "/v1/sources/{source_id}/sightings/{key}/stills/{stream}/{index}", "/v1/sources/{source_id}/sightings/{key}/clip/{stream}"]
+routes: ["/v1/sightings", "/v1/sources/{source_id}/audio", "/v1/sources/{source_id}/audio/history", "/v1/sources/{source_id}/sightings/{key}/audio/{stream}", "/v1/sources/{source_id}/sightings/{key}", "/v1/sources/{source_id}/sightings/{key}/poster", "/v1/sources/{source_id}/sightings/{key}/stills/{stream}/{index}", "/v1/sources/{source_id}/sightings/{key}/clip/{stream}"]
 config: ["external_sources"]
 ---
 
@@ -81,6 +81,7 @@ Off by default (`enabled`), with its own switch independent of `push.enabled`.
 - `poll_limit` -- default `50` (1..500); rows fetched per poll, newest first.
 - `max_connections` -- default `4` (1..16); concurrent upstream connections for polling plus media relay. The Pi is small; keep this low.
 - `request_timeout_s` -- default `10.0`; per-request timeout to the device.
+- `mic_history` -- default `false`; serve the device's continuous microphone history (the last 48 hours of everything it heard) to callers on the home network. See [Sound](/guide/sound) for what that includes and why it is off.
 - `settle_after_s` -- default `900.0`, minimum 60; a sighting still unclassified this long after it started is settled as-is (Bernardo classifies about 45 s after an event finalises and silently gives up on events that never finish).
 
 ## API
@@ -89,6 +90,9 @@ Off by default (`enabled`), with its own switch independent of `push.enabled`.
 - Every sighting (list and detail) carries `source_name`, `title`, `tag` and `has_audio` alongside the original summary fields. `title` is `"<who> · <source_name>"` built like an encounter title, e.g. `Animal · Wildlife camera`; with no labels, subject `unknown` reads `Activity` and `none` reads `Nothing`. `tag` is `notable` for `animal` and `unknown`, `background` for `person`, `vehicle` and `none`. `has_audio` is true when any stream has audio. `source_name` moved from detail-only to the summary; the detail still includes it.
 - `GET /v1/sources/{source_id}/sightings/{key}` -- one sighting.
 - Media: `.../poster`, `.../stills/{stream}/{index}` and `.../clip/{stream}` (Range supported) under the same prefix.
+- Sound. A sighting and each of its streams carry `audio_url`, which points at the raw microphone recording (`.../audio/{stream}`, Range supported, never cached) and is null until the sighting is final, because the device deletes the recording of a person once it has classified them. Each stream also carries `audio_offset_s`: its recording starts that many seconds before that same stream's clip, so `audio_time = clip_time + audio_offset_s`. A sighting's own `audio_url` is for the stream whose recording is best to listen to, which is not always the stream `clip_url` plays, so take both from one stream to line sound up with video. A sighting's `start` is the trigger, not the start of the recording. `has_audio` still means the clip itself has sound.
+- `GET /v1/sources/{source_id}/audio` -- `{source, source_name, history, hum}`. `history` is `{available, reason, start, end, ranges, max_s}`: `reason` is null when available, otherwise `off` (`mic_history` is false), `lan_only` (the caller is not on the home network), `unsupported` or `unavailable` (the device is not answering). `ranges` lists the stretches actually recorded; `max_s` is the longest cut. `hum` lists the device's known machine tones as `{hz, width_hz}` (plus or minus). Always 200 for a known source.
+- `GET /v1/sources/{source_id}/audio/history?start=<epoch>&seconds=<1..600>` -- one FLAC cut (default 60 s). Time the device was not recording is silence, so the time in the file is `epoch - X-Audio-Start`; `X-Audio-Missing-S` says how much of it was silence. Refusals: 403 `mic_history_off`, 403 `mic_history_lan_only`, 404 `no_audio_history`, 404 `unknown_source`, 404 `media_gone` (nothing was recorded then). Marcellus asks the device for one cut at a time per source, and ignores any `Range` header.
 
 Media errors are explicit: `media_gone` (404) means the device already pruned
 the file; `upstream_unavailable` (502) means the device could not be reached
@@ -106,5 +110,5 @@ also sends notices it never clears, `degraded_event` and `watchdog_restart`.
 Those don't change the state: `source:<id>:notices` lists them for 24 hours.
 
 `/v1/capabilities` gains `external_sources: {enabled, sources: [{id, kind,
-name, enabled, healthy, subjects, media}]}` so the app only shows the
-Wildlife camera section when a source is actually there.
+name, enabled, healthy, subjects, media, audio_history}]}` so the app only shows the
+Wildlife camera section when a source is actually there. `audio_history` says `mic_history` is on for that source; it says nothing about whether the caller is on the home network.

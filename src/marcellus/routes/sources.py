@@ -9,6 +9,9 @@ the feature is disabled."""
 
 from __future__ import annotations
 
+import asyncio
+import logging
+import math
 import sqlite3
 from collections.abc import Mapping, Sequence
 from datetime import datetime
@@ -24,9 +27,19 @@ from marcellus.encounters.notability import TAG_BACKGROUND, TAG_NOTABLE
 from marcellus.encounters.title import who
 from marcellus.errors import error_detail
 from marcellus.external import store
-from marcellus.external.types import SUBJECTS, MediaRef, Sighting, media_upstream_path
-from marcellus.models.wire import SightingDetail, SightingsResponse
+from marcellus.external.types import (
+    SUBJECTS,
+    AudioCoverage,
+    HumLine,
+    MediaRef,
+    Sighting,
+    media_upstream_path,
+)
+from marcellus.lan import is_lan_request
+from marcellus.models.wire import SightingDetail, SightingsResponse, SourceAudioResponse
 from marcellus.wildlife import sightings
+
+logger = logging.getLogger(__name__)
 
 v1_router = APIRouter(prefix="/v1", tags=["v1"])
 
@@ -39,6 +52,10 @@ class _Service(Protocol):
     async def relay_media(
         self, source_id: str, upstream_path: str, headers: Mapping[str, str]
     ) -> Response: ...
+
+
+class _AudioSource(Protocol):
+    mic_history: bool
 
 
 def _service(request: Request) -> _Service:
@@ -113,9 +130,19 @@ def sighting_title(s: Sighting, source_name: str) -> str:
     return f"{who_part} · {source_name}"
 
 
+def _audio_url(s: Sighting, stream: Any) -> str | None:
+    """The recording's URL, only once the sighting is final: a person event
+    loses its audio when the device classifies it, so a recording offered
+    before that could be taken back."""
+    if stream is None or not stream.audio or not s.final:
+        return None
+    return _detail_url(s) + f"/audio/{_q(stream.name)}"
+
+
 def sighting_summary(s: Sighting, source_name: str) -> dict[str, Any]:
     base = _detail_url(s)
     clip_stream = s.preferred_clip_stream()
+    audio_stream = s.stream(s.audio_stream) if s.audio_stream else None
     return {
         "id": s.wire_id,
         "source": s.source_id,
@@ -137,6 +164,7 @@ def sighting_summary(s: Sighting, source_name: str) -> dict[str, Any]:
         "poster_url": base + "/poster" if s.poster else None,
         "clip_url": base + f"/clip/{_q(clip_stream.name)}" if clip_stream else None,
         "detail_url": base,
+        "audio_url": _audio_url(s, audio_stream),
     }
 
 
@@ -157,6 +185,8 @@ def sighting_detail(s: Sighting, source_name: str) -> dict[str, Any]:
                 "stills": urls,
                 "clip_url": base + f"/clip/{_q(st.name)}" if st.clip else None,
                 "has_audio": st.has_audio,
+                "audio_url": _audio_url(s, st),
+                "audio_offset_s": st.audio_offset_s,
             }
         )
     boxes = [
@@ -199,6 +229,8 @@ def _page_item(s: Sighting, name: str) -> dict[str, Any]:
             "role": st.role,
             "label": _STREAM_LABELS.get(st.role, st.name),
             "clip_url": base + f"/clip/{_q(st.name)}",
+            "audio_url": _audio_url(s, st),
+            "audio_offset_s": st.audio_offset_s,
         }
         for st in ordered
     ]
@@ -402,3 +434,153 @@ async def sighting_still(
 @v1_router.get("/sources/{source_id}/sightings/{key}/clip/{stream}")
 async def sighting_clip(request: Request, source_id: str, key: str, stream: str) -> Response:
     return await _relay(request, source_id, key, MediaRef("clip", stream))
+
+
+@v1_router.get("/sources/{source_id}/sightings/{key}/audio/{stream}")
+async def sighting_audio(request: Request, source_id: str, key: str, stream: str) -> Response:
+    service = _service(request)
+    s = await _load(service, source_id, key)
+    path = media_upstream_path(s, MediaRef("audio", stream))
+    # Not before the sighting is final: see `_audio_url`.
+    if path is None or not s.final:
+        raise HTTPException(404, error_detail("no_media", "No such media for this sighting."))
+    response = await service.relay_media(source_id, path, request.headers)
+    # A recording can be withdrawn (person events), so nothing may keep it.
+    response.headers["cache-control"] = "no-store"
+    return response
+
+
+# --------------------------------------------------------------------------
+# The device's continuous microphone history
+# --------------------------------------------------------------------------
+
+#: Longest cut a client may ask for; the device enforces its own `max_s` too.
+MAX_HISTORY_S = 600
+
+
+def _audio_source(service: Any, source_id: str) -> _AudioSource | None:
+    """The source if it keeps a microphone history at all, else None."""
+    getter = getattr(service, "audio_source", None)
+    src: _AudioSource | None = getter(source_id) if getter is not None else None
+    return src
+
+
+def _history_refusal(request: Request, src: _AudioSource | None) -> str | None:
+    """Why the caller can't have the history: unsupported | off | lan_only."""
+    if src is None:
+        return "unsupported"
+    if not src.mic_history:
+        return "off"
+    if not is_lan_request(request):
+        return "lan_only"
+    return None
+
+
+def _history_info(
+    reason: str | None, cov: AudioCoverage | None
+) -> dict[str, Any]:
+    if reason is not None or cov is None:
+        return {
+            "available": False,
+            "reason": reason,
+            "start": None,
+            "end": None,
+            "ranges": [],
+            "max_s": 0.0,
+        }
+    return {
+        "available": True,
+        "reason": None,
+        "start": cov.start,
+        "end": cov.end,
+        "ranges": [{"start": a, "end": b} for a, b in cov.ranges],
+        "max_s": cov.max_s,
+    }
+
+
+async def _coverage_and_hum(
+    service: Any, source_id: str, want_ring: bool
+) -> tuple[AudioCoverage | None, tuple[HumLine, ...], bool]:
+    """(coverage, hum lines, device answered). The ring is not asked about
+    when `want_ring` is false (history refused)."""
+
+    async def ring() -> AudioCoverage | None:
+        return await service.audio_coverage(source_id) if want_ring else None
+
+    ring_r, hum_r = await asyncio.gather(
+        ring(), service.audio_hum(source_id), return_exceptions=True
+    )
+    hum: tuple[HumLine, ...] = ()
+    if isinstance(hum_r, asyncio.CancelledError):
+        raise hum_r
+    if isinstance(hum_r, BaseException):
+        logger.warning("external %s: hum lines unavailable: %s", source_id, hum_r)
+    else:
+        hum = hum_r
+    if isinstance(ring_r, asyncio.CancelledError):
+        raise ring_r
+    if isinstance(ring_r, BaseException):
+        logger.warning("external %s: audio coverage unavailable: %s", source_id, ring_r)
+        return None, (), False
+    return ring_r, hum, True
+
+
+@v1_router.get("/sources/{source_id}/audio", response_model=SourceAudioResponse)
+async def source_audio(request: Request, response: Response, source_id: str) -> dict[str, Any]:
+    service = _service(request)
+    name = service.source_name(source_id)
+    if name is None:
+        raise HTTPException(404, error_detail("unknown_source", f"Unknown source {source_id!r}."))
+    response.headers["cache-control"] = "no-store"
+    src = _audio_source(service, source_id)
+    reason = _history_refusal(request, src)
+    cov: AudioCoverage | None = None
+    hum: tuple[HumLine, ...] = ()
+    if src is not None:
+        cov, hum, answered = await _coverage_and_hum(service, source_id, reason is None)
+        if not answered:
+            reason = "unavailable"
+    return {
+        "source": source_id,
+        "source_name": name,
+        "history": _history_info(reason, cov),
+        "hum": [{"hz": h.hz, "width_hz": h.width_hz} for h in hum],
+    }
+
+
+@v1_router.get("/sources/{source_id}/audio/history")
+async def source_audio_history(
+    request: Request,
+    source_id: str,
+    start: float,
+    seconds: float = Query(60.0, ge=1, le=MAX_HISTORY_S),
+) -> Response:
+    service = _service(request)
+    if service.source_name(source_id) is None:
+        raise HTTPException(404, error_detail("unknown_source", f"Unknown source {source_id!r}."))
+    src = _audio_source(service, source_id)
+    reason = _history_refusal(request, src)
+    if reason == "unsupported":
+        raise HTTPException(
+            404, error_detail("no_audio_history", "This source keeps no microphone history.")
+        )
+    if reason == "off":
+        raise HTTPException(
+            403,
+            error_detail(
+                "mic_history_off", "Microphone history is off (set `mic_history` on the source)."
+            ),
+        )
+    if reason == "lan_only":
+        raise HTTPException(
+            403,
+            error_detail(
+                "mic_history_lan_only", "Microphone history is only served on the home network."
+            ),
+        )
+    if not math.isfinite(start) or start <= 0:
+        raise HTTPException(422, error_detail("bad_start", "`start` must be an epoch time."))
+    svc: Any = service  # the audio methods are optional on a source's service
+    relay: Response = await svc.relay_audio_history(source_id, start, seconds)
+    relay.headers["cache-control"] = "no-store"
+    return relay

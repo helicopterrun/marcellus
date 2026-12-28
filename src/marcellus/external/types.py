@@ -42,7 +42,7 @@ SightingStatus = Literal["pending", "complete", "failed"]
 #: Which ingest path last wrote a journal row.
 Origin = Literal["mqtt", "poll"]
 
-MediaKind = Literal["poster", "still", "clip"]
+MediaKind = Literal["poster", "still", "clip", "audio"]
 
 
 @dataclass(frozen=True)
@@ -52,6 +52,12 @@ class SightingStream:
     stills: tuple[str, ...] = ()
     clip: str | None = None
     has_audio: bool = False
+    #: Upstream path of the raw (unprocessed) microphone recording, if the
+    #: source keeps one. Never on the wire; see `MediaRef("audio", stream)`.
+    audio: str | None = None
+    #: Seconds the recording starts BEFORE the clip:
+    #: `audio_time = clip_time + audio_offset_s`.
+    audio_offset_s: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -87,6 +93,8 @@ class Sighting:
     poster: str | None = None
     streams: tuple[SightingStream, ...] = ()
     boxes: tuple[SightingBox, ...] = ()
+    #: The stream whose recording is best to listen to, if any has one.
+    audio_stream: str | None = None
     #: The source's raw record, kept for debugging/re-parsing. Never on the wire.
     raw: Mapping[str, Any] = field(default_factory=dict)
     #: SpeciesNet's call on the animal boxes (wildlife/sightings.py), attached
@@ -131,6 +139,8 @@ def media_upstream_path(sighting: Sighting, ref: MediaRef) -> str | None:
         return None
     if ref.kind == "clip":
         return stream.clip
+    if ref.kind == "audio":
+        return stream.audio
     if ref.index is None or not 0 <= ref.index < len(stream.stills):
         return None
     return stream.stills[ref.index]
@@ -224,6 +234,56 @@ class ExternalEventSource(Protocol):
 
 
 # --------------------------------------------------------------------------
+# Optional: continuous microphone history
+# --------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class AudioCoverage:
+    """What a device's continuous microphone history holds right now. All
+    times are epoch seconds; `start`/`end` are None when nothing is held."""
+
+    start: float | None
+    end: float | None
+    ranges: tuple[tuple[float, float], ...] = ()
+    #: Longest single cut the device will make, in seconds.
+    max_s: float = 0.0
+
+
+@dataclass(frozen=True)
+class HumLine:
+    """A known machine tone to draw as a guide line: `hz` plus or minus
+    `width_hz`."""
+
+    hz: float
+    width_hz: float = 0.0
+
+
+@runtime_checkable
+class AudioHistorySource(Protocol):
+    """Optional second protocol for a source that keeps a continuous
+    microphone history. Existing sources need not implement it; the routes
+    look for it with `isinstance`. Device field names stay in the adapter."""
+
+    #: Configured on: serve the history to LAN callers (config `mic_history`).
+    mic_history: bool
+
+    def audio_history_path(self, start: float, seconds: float) -> str:
+        """Upstream path of one FLAC cut starting at `start` (epoch)."""
+        ...
+
+    async def fetch_audio_coverage(self, client: httpx.AsyncClient) -> AudioCoverage:
+        """Raises httpx.HTTPError on transport failure, ValueError on a reply
+        that makes no sense."""
+        ...
+
+    async def fetch_hum(self, client: httpx.AsyncClient) -> tuple[HumLine, ...]:
+        """Known tones; empty when the device lists none. Raises
+        httpx.HTTPError on transport failure."""
+        ...
+
+
+# --------------------------------------------------------------------------
 # Journal (de)serialisation -- the one JSON shape `sighting_json` holds.
 # --------------------------------------------------------------------------
 
@@ -252,9 +312,12 @@ def sighting_to_json(s: Sighting) -> dict[str, Any]:
                 "stills": list(st.stills),
                 "clip": st.clip,
                 "has_audio": st.has_audio,
+                "audio": st.audio,
+                "audio_offset_s": st.audio_offset_s,
             }
             for st in s.streams
         ],
+        "audio_stream": s.audio_stream,
         "boxes": [
             {"label": b.label, "conf": b.conf, "box": list(b.box), "still": b.still}
             for b in s.boxes
@@ -299,6 +362,8 @@ def sighting_from_json(d: Mapping[str, Any], raw: Mapping[str, Any] | None = Non
                 stills=tuple(st.get("stills") or ()),
                 clip=st.get("clip"),
                 has_audio=bool(st.get("has_audio")),
+                audio=st.get("audio") or None,
+                audio_offset_s=float(st.get("audio_offset_s") or 0.0),
             )
             for st in d.get("streams") or ()
         ),
@@ -311,5 +376,6 @@ def sighting_from_json(d: Mapping[str, Any], raw: Mapping[str, Any] | None = Non
             )
             for b in d.get("boxes") or ()
         ),
+        audio_stream=d.get("audio_stream") or None,
         raw=dict(raw or {}),
     )

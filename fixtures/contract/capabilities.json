@@ -23,6 +23,7 @@
     "enabled": true,
     "sources": [
       {
+        "audio_history": false,
         "enabled": true,
         "healthy": true,
         "id": "bernardo",

@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% from "_page_head.html" import page_head %}
+{% set active_page = 'sound' %}
+{% block title %}Sound · Marcellus{% endblock %}
+
+{% block body %}
+<main id="main-content">
+  {{ page_head("Sound", "What the camera microphone heard, drawn as a spectrogram.") }}
+  {% if not sources %}
+  <p class="empty">No external source is turned on, so there is no recorded sound to show.
+    <a href="/guide/external-sources">External sources</a> explains how to add one.</p>
+  {% else %}
+  <div class="snd" data-snd data-sources='{{ sources|tojson }}'>
+    <div class="snd-chips" data-snd-chips role="group" aria-label="Source" hidden></div>
+    <div class="snd-layout">
+      <aside class="snd-side" aria-labelledby="snd-list-h">
+        <h2 class="snd-h" id="snd-list-h">Recordings from sightings</h2>
+        <div class="snd-list" data-snd-list></div>
+        <p class="snd-note" data-snd-listnote role="status"></p>
+        <button type="button" class="snd-btn" data-snd-more hidden>Load more</button>
+      </aside>
+      <section class="snd-main" aria-label="Player">
+        <p class="snd-empty" data-snd-empty>Pick a recording on the left to see and hear it.</p>
+        <div class="snd-player" data-snd-player hidden>
+          <h2 class="snd-title" data-snd-title></h2>
+          <p class="snd-sub" data-snd-sub></p>
+          <div class="snd-spec" data-snd-spec>
+            <canvas class="snd-canvas" data-snd-canvas></canvas>
+            <div class="snd-msg" data-snd-msg role="status" hidden></div>
+          </div>
+          <div class="snd-controls">
+            <button type="button" class="snd-btn snd-play" data-snd-play disabled aria-label="Play">Play</button>
+            <span class="snd-time" data-snd-time>0:00 / 0:00</span>
+            <label class="snd-check"><input type="checkbox" data-snd-boost checked> Boost</label>
+            <label class="snd-check" data-snd-humwrap hidden><input type="checkbox" data-snd-hum> Hum lines</label>
+            <label class="snd-check">Up to
+              <select data-snd-maxhz aria-label="Highest frequency shown">
+                <option value="4000">4 kHz</option>
+                <option value="8000">8 kHz</option>
+                <option value="12000">12 kHz</option>
+                <option value="20000" selected>20 kHz</option>
+              </select>
+            </label>
+            <a class="snd-btn" data-snd-clip target="_blank" rel="noopener" hidden>Open video clip</a>
+            <button type="button" class="snd-btn" data-snd-around hidden>Hear around this</button>
+          </div>
+          <p class="snd-legend" data-snd-legend hidden></p>
+          <audio data-snd-audio preload="auto"></audio>
+        </div>
+        <section class="snd-hist" data-snd-hist aria-labelledby="snd-hist-h">
+          <h2 class="snd-h" id="snd-hist-h">Last 48 hours</h2>
+          <p class="snd-note" data-snd-histnote role="status">Checking what the microphone recorded.</p>
+          <div class="snd-hist-body" data-snd-histbody hidden>
+            <div class="snd-bar" data-snd-bar role="group" aria-label="Recorded coverage. Click to pick a window to listen to."></div>
+            <div class="snd-axis" data-snd-axis aria-hidden="true"></div>
+            <div class="snd-controls">
+              <label class="snd-check">Window
+                <select data-snd-len aria-label="Window length">
+                  <option value="60">1 min</option>
+                  <option value="120" selected>2 min</option>
+                  <option value="300">5 min</option>
+                  <option value="600">10 min</option>
+                </select>
+              </label>
+              <button type="button" class="snd-btn" data-snd-hprev>Earlier</button>
+              <button type="button" class="snd-btn" data-snd-hnext>Later</button>
+              <button type="button" class="snd-btn" data-snd-hlatest>Latest</button>
+              <span class="snd-time" data-snd-hwhen></span>
+            </div>
+            <p class="snd-legend">Dark stretches are time the microphone was not recording. Dots are sightings. This history also holds the sound of people whose sighting recording was dropped.</p>
+          </div>
+        </section>
+      </section>
+    </div>
+  </div>
+  {% endif %}
+</main>
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/js/spectrogram.js?v={{ asset_v }}"></script>
+<script src="/static/js/sound.js?v={{ asset_v }}"></script>
+{% endblock %}

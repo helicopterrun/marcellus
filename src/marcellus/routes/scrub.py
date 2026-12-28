@@ -245,6 +245,7 @@ def _external_sources_capabilities(settings: Any, state: Any) -> dict[str, Any]:
                 "healthy": False,
                 "subjects": [],
                 "media": [],
+                "audio_history": False,
             }
             for cfg in section.sources
         ],

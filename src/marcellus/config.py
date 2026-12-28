@@ -1786,6 +1786,11 @@ class BernardoSourceConfig(BaseModel):
     # as-is (Bernardo classifies ~45 s after an event finalises and gives up
     # silently on events that never reach a terminal state).
     settle_after_s: float = Field(default=900.0, ge=60)
+    # Serve the device's continuous microphone history (the last 48 h of
+    # everything it heard, not only around sightings) to callers on the home
+    # network. Off by default: it includes the sound of people whose
+    # sighting audio the device drops. A bool, because YAML `off` is false.
+    mic_history: bool = False
 
 
 class ExternalSourcesSection(BaseModel):

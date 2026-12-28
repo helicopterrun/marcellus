@@ -8,8 +8,9 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from datetime import datetime
 from typing import Any
 
@@ -18,7 +19,9 @@ import httpx
 from marcellus.config import BernardoSourceConfig
 from marcellus.external.types import (
     AlertSignal,
+    AudioCoverage,
     Availability,
+    HumLine,
     Sighting,
     SightingBox,
     SightingHint,
@@ -40,6 +43,11 @@ _LABELS: dict[str, Subject] = {
 _CLASSIFIED = frozenset(_LABELS)
 _ROLES: dict[str, StreamRole] = {"cam": "ir", "cam2": "color"}
 _URL_KEYS = ("poster_url", "clip_url", "page_url")
+#: The raw recording starts this long before the clip (its API docs: 4.98-5.00 s).
+_AUDIO_LEAD_S = 5.0
+#: Both cameras share one mic and cam2's file is the longer one.
+_AUDIO_PREFERRED = "cam2"
+_MAX_HUM_LINES = 32
 
 
 def _subject(label: Any) -> Subject:
@@ -81,6 +89,32 @@ def _key_time(key: str) -> float:
     return datetime.strptime(key, "%Y%m%d_%H%M%S").timestamp()
 
 
+def _raw_audio(st: Mapping[str, Any]) -> str | None:
+    """`audio.raw` when it is a path; the block may be absent or malformed."""
+    audio = st.get("audio")
+    if not isinstance(audio, dict):
+        return None
+    raw = audio.get("raw")
+    if isinstance(raw, str) and raw.startswith("/") and not raw.startswith("//"):
+        return raw
+    return None
+
+
+def _finite(v: Any) -> float | None:
+    if isinstance(v, bool) or not isinstance(v, (int, float)):
+        return None
+    f = float(v)
+    return f if math.isfinite(f) else None
+
+
+def _best_audio_stream(streams: Sequence[SightingStream]) -> str | None:
+    with_audio = [st for st in streams if st.audio]
+    for st in with_audio:
+        if st.name == _AUDIO_PREFERRED:
+            return st.name
+    return with_audio[0].name if with_audio else None
+
+
 class BernardoSource:
     kind = "bernardo"
     #: Sent once, always `active: true`, never cleared (its docs/MQTT.md).
@@ -103,6 +137,7 @@ class BernardoSource:
         self.media: tuple[str, ...] = ("poster", "stills", "clip", "audio")
         self.mqtt_base_topic = cfg.mqtt_base_topic
         self.settle_after_s = cfg.settle_after_s
+        self.mic_history = cfg.mic_history
         self._clock = clock
 
     # ---- HTTP -----------------------------------------------------------
@@ -129,6 +164,60 @@ class BernardoSource:
         resp.raise_for_status()
         return self.parse_row(resp.json())
 
+    # ---- microphone history (types.AudioHistorySource) ------------------
+
+    def audio_history_path(self, start: float, seconds: float) -> str:
+        return f"/api/audio/ring.flac?start={start:.3f}&seconds={int(seconds)}"
+
+    async def fetch_audio_coverage(self, client: httpx.AsyncClient) -> AudioCoverage:
+        resp = await client.get("/api/audio/ring")
+        resp.raise_for_status()
+        body = resp.json()
+        if not isinstance(body, dict):
+            raise ValueError("/api/audio/ring did not return an object")
+        ranges: list[tuple[float, float]] = []
+        for r in body.get("ranges") or ():
+            if not isinstance(r, dict):
+                continue
+            a, b = _finite(r.get("start_ts")), _finite(r.get("end_ts"))
+            if a is not None and b is not None and b >= a:
+                ranges.append((a, b))
+        max_s = _finite(body.get("max_s"))
+        return AudioCoverage(
+            start=_finite(body.get("start_ts")),
+            end=_finite(body.get("end_ts")),
+            ranges=tuple(ranges),
+            max_s=max(0.0, max_s) if max_s is not None else 0.0,
+        )
+
+    async def fetch_hum(self, client: httpx.AsyncClient) -> tuple[HumLine, ...]:
+        resp = await client.get("/api/settings")
+        resp.raise_for_status()
+        try:
+            body = resp.json()
+        except ValueError:
+            return ()
+        notch = body.get("audio_notch") if isinstance(body, dict) else None
+        if isinstance(notch, (str, bytes)):
+            try:
+                notch = json.loads(notch)
+            except ValueError:
+                return ()
+        if not isinstance(notch, list):
+            return ()
+        out: list[HumLine] = []
+        for n in notch:
+            if not isinstance(n, dict):
+                continue
+            hz = _finite(n.get("f"))
+            if hz is None or hz <= 0:
+                continue
+            width = _finite(n.get("track"))
+            out.append(HumLine(hz=hz, width_hz=abs(width) if width is not None else 0.0))
+            if len(out) >= _MAX_HUM_LINES:
+                break
+        return tuple(out)
+
     async def probe(self, client: httpx.AsyncClient) -> bool:
         try:
             resp = await client.get("/api/health")
@@ -150,6 +239,7 @@ class BernardoSource:
         streams: list[SightingStream] = []
         for name, st in (data.get("streams") or {}).items():
             clip = st.get("clip") or None
+            audio = None if audio_dropped else _raw_audio(st)
             streams.append(
                 SightingStream(
                     name=str(name),
@@ -157,6 +247,8 @@ class BernardoSource:
                     stills=tuple(str(s) for s in st.get("stills") or ()),
                     clip=clip,
                     has_audio=bool(clip) and not audio_dropped,
+                    audio=audio,
+                    audio_offset_s=_AUDIO_LEAD_S if audio else 0.0,
                 )
             )
 
@@ -195,6 +287,7 @@ class BernardoSource:
             poster=row.get("thumbnail") or None,
             streams=tuple(streams),
             boxes=_parse_boxes(classification),
+            audio_stream=_best_audio_stream(streams),
             raw={**row, "data": data},
         )
 

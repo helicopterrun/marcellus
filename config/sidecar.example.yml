@@ -319,5 +319,6 @@ push:
 #       # max_connections: 4
 #       # request_timeout_s: 10.0
 #       # settle_after_s: 900.0
+#       # mic_history: false     # serve the 48 h microphone history, LAN callers only
 
 log_level: INFO

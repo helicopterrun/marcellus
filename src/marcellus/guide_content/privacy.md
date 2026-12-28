@@ -158,6 +158,16 @@ something you do yourself. The login page and the Inbox page contain ordinary
 links to GitHub and to Frigate's websites, which your browser only follows if
 you click them.
 
+## Microphone history
+
+If you use an external wildlife camera with a microphone, Marcellus can
+relay the device's recordings. A sighting's own recording is served like its
+video. The device's continuous history, which also holds the sound between
+events, is off by default (`mic_history`) and is only served to callers on
+your home network. It still contains the sound of people whose sighting audio
+the device drops. Marcellus stores none of it: each listen is a fresh request
+to the device. See [Sound](/guide/sound).
+
 ## Running with push off
 
 Push is off by default. Leave `push.enabled: false` and Marcellus never

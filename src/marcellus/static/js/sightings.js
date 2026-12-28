@@ -79,16 +79,80 @@
   var lbTitle = lb.querySelector(".ws-lb-title");
   var lbStreams = lb.querySelector(".ws-lb-streams");
   var lbOpen = lb.querySelector(".ws-lb-open");
+  var lbSpec = lb.querySelector("[data-lb-spec]");
+  var lbCanvas = lb.querySelector(".ws-lb-canvas");
   var cur = null;
+  var audioJob = null;   // the strip under the video: {abort, ctl, timer, off}
   var SUBJ = { animal: "Animal", person: "Person", vehicle: "Vehicle", none: "Empty", unknown: "New" };
 
   function itemOf(card) {
     try { return JSON.parse(card.getAttribute("data-item") || "null"); } catch (e) { return null; }
   }
 
+  function stopAudio() {
+    if (!audioJob) return;
+    audioJob.dead = true;
+    audioJob.abort.abort();
+    clearTimeout(audioJob.timer);
+    audioJob.listeners.forEach(function (l) { lbVideo.removeEventListener(l[0], l[1]); });
+    if (audioJob.ctl) audioJob.ctl.destroy();
+    audioJob = null;
+    lbSpec.hidden = true;
+  }
+
+  // Spectrogram of the recording under the video. Loaded after the video has
+  // started; any failure just leaves the strip hidden.
+  function startAudio(st) {
+    var SP = window.MarcellusSpectrogram;
+    stopAudio();
+    if (!SP || !st || !st.audio_url) return;
+    var off = st.audio_offset_s || 0;
+    var job = { abort: new AbortController(), ctl: null, timer: 0, dead: false, started: false, listeners: [] };
+    function on(ev, fn) { lbVideo.addEventListener(ev, fn); job.listeners.push([ev, fn]); }
+    audioJob = job;
+    function region() {
+      var d = lbVideo.duration;
+      return { from: off, to: off + (isFinite(d) && d > 0 ? d : 0) };
+    }
+    async function run() {
+      if (job.started || job.dead) return;
+      job.started = true;
+      try {
+        var resp = await fetch(st.audio_url, { signal: job.abort.signal });
+        if (!resp.ok || job.dead) return;
+        var buf = await resp.arrayBuffer();
+        if (job.dead) return;
+        var audio = await SP.decode(buf);
+        if (job.dead) return;
+        var spec = await SP.compute(audio.getChannelData(0), audio.sampleRate, { signal: job.abort.signal, maxHz: 12000 });
+        if (job.dead) return;
+        lbSpec.hidden = false;
+        job.ctl = SP.attach(lbSpec, lbCanvas, spec, {
+          keyboard: false, maxHz: 12000, region: region(), seekRegionOnly: true,
+          getTime: function () { return lbVideo.currentTime + off; },
+          isPlaying: function () { return !lbVideo.paused && !lbVideo.ended; },
+          onSeek: function (t) { try { lbVideo.currentTime = Math.max(0, t - off); } catch (e) { /* ignore */ } }
+        });
+        var sync = function () { if (job.ctl) { job.ctl.set("region", region()); job.ctl.redraw(); } };
+        var kick = function () { if (job.ctl) job.ctl.kick(); };
+        var upd = function () { if (job.ctl) job.ctl.update(); };
+        on("durationchange", sync);
+        on("play", kick); on("playing", kick);
+        on("seeked", upd); on("pause", upd); on("timeupdate", upd);
+        if (!lbVideo.paused) job.ctl.kick();
+        sync();
+      } catch (e) {
+        if (!job.dead) lbSpec.hidden = true;
+      }
+    }
+    on("playing", run);
+    job.timer = setTimeout(run, 2500);   // autoplay refused: start anyway
+  }
+
   function setStream(item, idx, keepTime) {
     var st = (item.streams || [])[idx];
     var t = keepTime ? lbVideo.currentTime : 0;
+    stopAudio();
     Array.prototype.forEach.call(lbStreams.children, function (b, i) { b.classList.toggle("on", i === idx); });
     if (!st) {
       lbVideo.hidden = true;
@@ -115,6 +179,7 @@
     }
     var p = lbVideo.play();
     if (p && p.catch) p.catch(function () {});
+    startAudio(st);
   }
 
   function show(card) {
@@ -141,6 +206,7 @@
   }
 
   function close() {
+    stopAudio();
     lb.hidden = true;
     lbVideo.pause();
     lbVideo.removeAttribute("src");
