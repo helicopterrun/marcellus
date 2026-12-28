@@ -12,6 +12,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import AsyncIterator, Mapping, Sequence
+from typing import Any
 
 import httpx
 from starlette.responses import JSONResponse, Response
@@ -32,6 +33,17 @@ _RESP_PASS = (
     "cache-control",
 )
 _PASSTHROUGH_STATUS = frozenset({200, 206, 304, 416})
+#: A microphone-history cut is rendered by the device on request; it can take
+#: far longer than a file read, so this one request gets a longer timeout.
+AUDIO_CUT_TIMEOUT_S = 60.0
+_CUT_RESP_PASS = (
+    "content-type",
+    "content-length",
+    "etag",
+    "last-modified",
+    "x-audio-start",
+    "x-audio-missing-s",
+)
 
 
 class SourceHttp:
@@ -45,7 +57,10 @@ class SourceHttp:
         transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
         self._clients: dict[str, httpx.AsyncClient] = {}
+        #: One microphone-history cut at a time per source.
+        self._cut_locks: dict[str, asyncio.Lock] = {}
         for source in sources:
+            self._cut_locks[source.id] = asyncio.Lock()
             timeout = (
                 timeout_s if isinstance(timeout_s, (int, float)) else timeout_s.get(source.id, 10.0)
             )
@@ -62,8 +77,30 @@ class SourceHttp:
     def client(self, source_id: str) -> httpx.AsyncClient:
         return self._clients[source_id]
 
+    async def relay_cut(self, source_id: str, upstream_path: str) -> Response:
+        """Relay one freshly rendered microphone-history cut. Range and
+        conditional headers are never forwarded (each cut is a new render),
+        the device's `X-Audio-*` headers are passed through, and only one cut
+        per source is in flight until its response headers arrive, so a run
+        of cuts cannot starve polling."""
+        return await self.relay(
+            source_id,
+            upstream_path,
+            {},
+            lock=self._cut_locks[source_id],
+            timeout_s=AUDIO_CUT_TIMEOUT_S,
+            resp_pass=_CUT_RESP_PASS,
+        )
+
     async def relay(
-        self, source_id: str, upstream_path: str, request_headers: Mapping[str, str]
+        self,
+        source_id: str,
+        upstream_path: str,
+        request_headers: Mapping[str, str],
+        *,
+        lock: asyncio.Lock | None = None,
+        timeout_s: float | None = None,
+        resp_pass: Sequence[str] = _RESP_PASS,
     ) -> Response:
         if not upstream_path.startswith("/") or upstream_path.startswith("//"):
             raise ValueError("upstream_path must be a relative path starting with '/'")
@@ -73,8 +110,15 @@ class SourceHttp:
         fwd["accept-encoding"] = "identity"
 
         try:
-            request = client.build_request("GET", upstream_path, headers=fwd)
-            resp = await client.send(request, stream=True)
+            extra: dict[str, Any] = {} if timeout_s is None else {"timeout": timeout_s}
+            request = client.build_request("GET", upstream_path, headers=fwd, **extra)
+            if lock is None:
+                resp = await client.send(request, stream=True)
+            else:
+                # Held only until the response headers arrive; released on
+                # error and on cancellation too (`async with`).
+                async with lock:
+                    resp = await client.send(request, stream=True)
         except httpx.HTTPError:
             logger.warning("external media: source %s unavailable", source_id)
             return JSONResponse({"error": "upstream_unavailable"}, status_code=502)
@@ -88,7 +132,7 @@ class SourceHttp:
                 return JSONResponse({"error": "upstream_error", "status": status}, status_code=502)
             return JSONResponse({"error": "upstream_error", "status": status}, status_code=502)
 
-        headers = {k: resp.headers[k] for k in _RESP_PASS if k in resp.headers}
+        headers = {k: resp.headers[k] for k in resp_pass if k in resp.headers}
 
         # Already-read responses (non-streaming transports) are buffered and
         # decoded; same handling as the Frigate proxy.

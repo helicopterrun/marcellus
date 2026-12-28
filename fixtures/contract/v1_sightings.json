@@ -2,6 +2,7 @@
   "next_before": null,
   "sightings": [
     {
+      "audio_url": null,
       "clip_url": "/v1/sources/bernardo/sightings/20261015_210520/clip/cam",
       "detail_url": "/v1/sources/bernardo/sightings/20261015_210520",
       "end": 1792123535.9710348,
@@ -63,6 +64,7 @@
       "trigger": "pir"
     },
     {
+      "audio_url": null,
       "clip_url": "/v1/sources/bernardo/sightings/20261015_185239/clip/cam",
       "detail_url": "/v1/sources/bernardo/sightings/20261015_185239",
       "end": 1792115574.0106788,
@@ -88,6 +90,7 @@
       "trigger": "pir"
     },
     {
+      "audio_url": null,
       "clip_url": "/v1/sources/bernardo/sightings/20261015_122941/clip/cam2",
       "detail_url": "/v1/sources/bernardo/sightings/20261015_122941",
       "end": 1792092596.9169412,

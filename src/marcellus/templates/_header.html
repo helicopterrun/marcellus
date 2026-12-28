@@ -1,14 +1,14 @@
 {# Shared header with cross-page nav, included by base.html's header block.
    Templates set `active_page` to one of: 'status', 'inbox', 'triage',
    'encounters', 'map', 'settings', 'replay', 'guide', 'debug', 'toybox',
-   'cameras', 'tuning', or one of the People/Tuning pages listed in
+   'cameras', 'tuning', 'sound', or one of the People/Tuning pages listed in
    `_people_pages` / `_tuning_pages` below. The Tools dropdown (desktop) and
-   Tools group (phone More sheet) hold Tuning, Wildlife, Replay, Guide and
+   Tools group (phone More sheet) hold Tuning, Wildlife, Sound, Replay, Guide and
    Debug; the five tuning pages are tabs under /tuning, not menu items. #}
 {% set _active = active_page|default('') %}
 {% set _people_pages = ('face_captures', 'enrich') %}
 {% set _tuning_pages = ('tuning', 'score_histogram', 'motion', 'fps_budget', 'placement', 'zone_hits') %}
-{% set _tools_pages = _tuning_pages + ('wildlife', 'replay', 'guide', 'debug', 'toybox') %}
+{% set _tools_pages = _tuning_pages + ('wildlife', 'sound', 'replay', 'guide', 'debug', 'toybox') %}
 {# Inline icon sprite: line icons on currentColor, echoing the app's SF
    Symbols vocabulary (server.rack, film.stack, checklist, video, map). #}
 <svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">
@@ -55,6 +55,7 @@
       <div class="nav-drop">
         <a href="/tuning" class="page-link{% if _active in _tuning_pages %} active{% endif %}"{% if _active in _tuning_pages %} aria-current="page"{% endif %}>Tuning</a>
         <a href="/wildlife" class="page-link{% if _active == 'wildlife' %} active{% endif %}"{% if _active == 'wildlife' %} aria-current="page"{% endif %}>Wildlife</a>
+        <a href="/sound" class="page-link{% if _active == 'sound' %} active{% endif %}"{% if _active == 'sound' %} aria-current="page"{% endif %}>Sound</a>
         <div class="nav-sep" role="separator"></div>
         <a href="/replay" class="page-link{% if _active == 'replay' %} active{% endif %}"{% if _active == 'replay' %} aria-current="page"{% endif %}>Replay</a>
         <a href="/guide" class="page-link{% if _active == 'guide' %} active{% endif %}"{% if _active == 'guide' %} aria-current="page"{% endif %}>Guide</a>
@@ -84,6 +85,7 @@
     <a href="/inbox" class="page-link">Inbox</a>
     <a href="/triage" class="page-link">All events</a>
     <a href="/encounters" class="page-link">Encounters</a>
+    <a href="/sound" class="page-link">Sound</a>
   </div>
   <div class="more-group">
     <div class="more-heading">People</div>

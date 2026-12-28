@@ -28,8 +28,11 @@ from marcellus.external.mqtt_hub import ExternalMqttHub
 from marcellus.external.registry import build_sources
 from marcellus.external.types import (
     AlertSignal,
+    AudioCoverage,
+    AudioHistorySource,
     Availability,
     ExternalEventSource,
+    HumLine,
     Sighting,
     SightingHint,
     Signal,
@@ -482,6 +485,7 @@ class ExternalSourceService:
                         "healthy": False,
                         "subjects": [],
                         "media": [],
+                        "audio_history": False,
                     }
                 )
                 continue
@@ -500,6 +504,9 @@ class ExternalSourceService:
             "healthy": self._state(src.id) in ("ok", "alert", "stale"),
             "subjects": list(src.subjects),
             "media": list(src.media),
+            # Configured on; says nothing about who is asking.
+            "audio_history": bool(getattr(src, "mic_history", False))
+            and isinstance(src, AudioHistorySource),
         }
 
     # ------------------------------------------------------- route interface
@@ -513,6 +520,31 @@ class ExternalSourceService:
 
     async def relay_media(self, source_id: str, upstream_path: str, headers: Any) -> Response:
         return await self.http.relay(source_id, upstream_path, headers)
+
+    # ---- microphone history (optional per source) -----------------------
+
+    def audio_source(self, source_id: str) -> AudioHistorySource | None:
+        """The source, if it keeps a microphone history at all (whether it is
+        switched on is its `mic_history`)."""
+        src = self._by_id.get(source_id)
+        return src if isinstance(src, AudioHistorySource) else None
+
+    async def audio_coverage(self, source_id: str) -> AudioCoverage:
+        src = self.audio_source(source_id)
+        assert src is not None
+        return await src.fetch_audio_coverage(self.http.client(source_id))
+
+    async def audio_hum(self, source_id: str) -> tuple[HumLine, ...]:
+        src = self.audio_source(source_id)
+        assert src is not None
+        return await src.fetch_hum(self.http.client(source_id))
+
+    async def relay_audio_history(
+        self, source_id: str, start: float, seconds: float
+    ) -> Response:
+        src = self.audio_source(source_id)
+        assert src is not None
+        return await self.http.relay_cut(source_id, src.audio_history_path(start, seconds))
 
     def mqtt_status(self) -> dict[str, Any]:
         if self.hub is None:

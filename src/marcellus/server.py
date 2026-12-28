@@ -67,6 +67,7 @@ from marcellus.routes import search as search_routes
 from marcellus.routes import settings_page as settings_page_routes
 from marcellus.routes import site_model as site_model_routes
 from marcellus.routes import site_objects as site_objects_routes
+from marcellus.routes import sound as sound_routes
 from marcellus.routes import sources as sources_routes
 from marcellus.routes import status as status_routes
 from marcellus.routes import timeline as timeline_routes
@@ -1083,6 +1084,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(analysis_routes.router)
     app.include_router(face_capture_routes.router)
     app.include_router(wildlife_routes.router)
+    app.include_router(sound_routes.router)
     app.include_router(enrich_routes.router)
     app.include_router(toybox_routes.router)
     app.include_router(change_routes.router)

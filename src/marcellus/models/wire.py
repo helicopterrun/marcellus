@@ -129,6 +129,10 @@ class ExternalSourceCapability(_Wire):
     subjects: list[str]
     # Any of "poster", "stills", "clip", "audio".
     media: list[str]
+    #: The device's continuous microphone history is configured on
+    #: (`mic_history`). Says nothing about whether the caller may use it
+    #: (LAN only). Additive.
+    audio_history: bool = False
 
 
 class ExternalSourcesCapabilities(_Wire):
@@ -1185,6 +1189,11 @@ class SightingSummary(_Wire):
     poster_url: str | None
     clip_url: str | None
     detail_url: str
+    #: The recording of `audio_stream`: null until the sighting is final (a
+    #: person event loses its audio once classified), and when there is none.
+    #: Not always the stream `clip_url` plays: to line sound up with video take
+    #: both from one entry of the detail's `streams`. Additive.
+    audio_url: str | None = None
     #: Null until marcellus has classified the animal boxes (minutes after).
     species: SightingSpecies | None = None
 
@@ -1201,6 +1210,10 @@ class SightingStreamWire(_Wire):
     stills: list[str]
     clip_url: str | None
     has_audio: bool
+    #: This stream's own recording, same rules as `SightingSummary.audio_url`.
+    #: `audio_time = clip_time + audio_offset_s`, for this stream's clip only.
+    audio_url: str | None = None
+    audio_offset_s: float = 0.0
 
 
 class SightingBoxWire(_Wire):
@@ -1208,6 +1221,35 @@ class SightingBoxWire(_Wire):
     conf: float
     box: list[float]  # normalised [x0, y0, x1, y1]
     still_url: str | None
+
+
+class AudioHistoryRange(_Wire):
+    start: float
+    end: float
+
+
+class AudioHistoryInfo(_Wire):
+    available: bool
+    #: null when available, else off | lan_only | unsupported | unavailable.
+    reason: str | None
+    start: float | None
+    end: float | None
+    ranges: list[AudioHistoryRange]
+    #: Longest cut `/audio/history` will make, seconds; 0 when unavailable.
+    max_s: float
+
+
+class HumLineWire(_Wire):
+    hz: float
+    #: Plus or minus this many Hz around `hz`.
+    width_hz: float
+
+
+class SourceAudioResponse(_Wire):
+    source: str
+    source_name: str
+    history: AudioHistoryInfo
+    hum: list[HumLineWire]
 
 
 class SightingDetail(SightingSummary):

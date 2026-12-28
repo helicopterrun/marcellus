@@ -1,4 +1,5 @@
 {
+  "audio_url": null,
   "boxes": [
     {
       "box": [
@@ -106,6 +107,8 @@
   "status": "complete",
   "streams": [
     {
+      "audio_offset_s": 0.0,
+      "audio_url": null,
       "clip_url": "/v1/sources/bernardo/sightings/20261015_210520/clip/cam",
       "has_audio": true,
       "name": "cam",
@@ -126,6 +129,8 @@
       ]
     },
     {
+      "audio_offset_s": 0.0,
+      "audio_url": null,
       "clip_url": "/v1/sources/bernardo/sightings/20261015_210520/clip/cam2",
       "has_audio": true,
       "name": "cam2",
