@@ -32,6 +32,10 @@ from marcellus.external.types import (
     SUBJECTS,
     AudioActivity,
     AudioCoverage,
+    AudioQuality,
+    AudioQualityHourly,
+    ChainChange,
+    ChainEntry,
     HumLine,
     MediaRef,
     Sighting,
@@ -40,6 +44,8 @@ from marcellus.external.types import (
 from marcellus.lan import is_lan_request
 from marcellus.models.wire import (
     AudioActivityResponse,
+    AudioQualityHourlyResponse,
+    AudioQualityResponse,
     SightingDetail,
     SightingsResponse,
     SourceAudioResponse,
@@ -467,6 +473,12 @@ MAX_HISTORY_S = 600
 #: The device offers exactly these (its API docs).
 ACTIVITY_STEPS = (10, 60, 300)
 
+#: Quality records: the longest range one request may cover, the default
+#: range, and the most days the hourly summary may span.
+QUALITY_MAX_SPAN_S = 6 * 3600
+QUALITY_DEFAULT_SPAN_S = 3600
+QUALITY_MAX_DAYS = 30
+
 
 def _audio_source(service: Any, source_id: str) -> _AudioSource | None:
     """The source if it keeps a microphone history at all, else None."""
@@ -486,12 +498,47 @@ def _history_refusal(request: Request, src: _AudioSource | None) -> str | None:
     return None
 
 
+def _chain_wire(
+    chain: tuple[ChainEntry, ...], start_key: str, end_key: str
+) -> list[dict[str, Any]]:
+    """Chain entries; `/audio` names the times `start`/`end`, `/audio/activity`
+    `start_ts`/`end_ts`."""
+    return [
+        {
+            start_key: c.start_ts,
+            end_key: c.end_ts,
+            "chain": c.chain,
+            "codec": c.codec,
+            "bit_depth": c.bit_depth,
+            "highpass_hz": c.highpass_hz,
+            "digital_gain_db": c.digital_gain_db,
+            "limiter": c.limiter,
+            "gain_db": c.gain_db,
+        }
+        for c in chain
+    ]
+
+
+def _changes_wire(changes: tuple[ChainChange, ...]) -> list[dict[str, Any]]:
+    return [
+        {"ts": c.ts, "from": c.from_, "to": c.to, "level_offset_db": c.level_offset_db}
+        for c in changes
+    ]
+
+
 def _history_info(
-    reason: str | None, cov: AudioCoverage | None, activity: bool = False
+    reason: str | None,
+    cov: AudioCoverage | None,
+    activity: bool = False,
+    quality: bool = False,
 ) -> dict[str, Any]:
     if reason is not None or cov is None:
         return {
             "activity": False,
+            "quality": False,
+            "bit_depth": None,
+            "chain": [],
+            "changes": [],
             "available": False,
             "reason": reason,
             "start": None,
@@ -501,6 +548,10 @@ def _history_info(
         }
     return {
         "activity": activity,
+        "quality": quality,
+        "bit_depth": cov.bit_depth,
+        "chain": _chain_wire(cov.chain, "start", "end"),
+        "changes": _changes_wire(cov.changes),
         "available": True,
         "reason": None,
         "start": cov.start,
@@ -556,14 +607,17 @@ async def source_audio(request: Request, response: Response, source_id: str) -> 
             reason = "unavailable"
     # Only worth a probe when the caller can have the history at all.
     offers = False
+    offers_quality = False
     if reason is None and cov is not None:
         svc: Any = service
         has = getattr(svc, "has_audio_activity", None)
         offers = bool(await has(source_id)) if has is not None else False
+        has_q = getattr(svc, "has_audio_quality", None)
+        offers_quality = bool(await has_q(source_id)) if has_q is not None else False
     return {
         "source": source_id,
         "source_name": name,
-        "history": _history_info(reason, cov, offers),
+        "history": _history_info(reason, cov, offers, offers_quality),
         "hum": [{"hz": h.hz, "width_hz": h.width_hz} for h in hum],
     }
 
@@ -615,6 +669,8 @@ def activity_wire(got: AudioActivity) -> dict[str, Any]:
         "peak": {k: list(v) for k, v in got.peak.items()},
         "pending": got.pending,
         "server_ts": got.server_ts,
+        "chain": _chain_wire(got.chain, "start_ts", "end_ts"),
+        "changes": _changes_wire(got.changes),
     }
 
 
@@ -682,3 +738,148 @@ async def source_audio_activity(
         )
     response.headers["cache-control"] = "no-store"
     return activity_wire(got)
+
+
+def quality_wire(got: AudioQuality) -> dict[str, Any]:
+    return {
+        "segments": [
+            {
+                "start_ts": g.start_ts,
+                "seconds": g.seconds,
+                "samples": g.samples,
+                "bit_depth": g.bit_depth,
+                "clipped": g.clipped,
+                "peak_dbfs": g.peak_dbfs,
+                "lost_s": g.lost_s,
+                "overruns": g.overruns,
+                "gain_db": g.gain_db,
+                "clock_offset_ms": g.clock_offset_ms,
+                "clock_synced": g.clock_synced,
+            }
+            for g in got.segments
+        ],
+        "clock_ppm": got.clock_ppm,
+        "totals": dict(got.totals),
+        "server_ts": got.server_ts,
+    }
+
+
+def quality_hourly_wire(got: AudioQualityHourly) -> dict[str, Any]:
+    return {
+        "hours": [
+            {
+                "hour_ts": h.hour_ts,
+                "segments": h.segments,
+                "clipped": h.clipped,
+                "clipped_segments": h.clipped_segments,
+                "peak_dbfs": h.peak_dbfs,
+                "lost_s": h.lost_s,
+                "overruns": h.overruns,
+                "gain_db": h.gain_db,
+                "clock_ppm": h.clock_ppm,
+            }
+            for h in got.hours
+        ]
+    }
+
+
+def _require_history(request: Request, service: Any, source_id: str) -> None:
+    """The history's access rule, for the routes that follow it."""
+    if service.source_name(source_id) is None:
+        raise HTTPException(404, error_detail("unknown_source", f"Unknown source {source_id!r}."))
+    reason = _history_refusal(request, _audio_source(service, source_id))
+    if reason == "unsupported":
+        raise HTTPException(
+            404, error_detail("no_audio_history", "This source keeps no microphone history.")
+        )
+    if reason == "off":
+        raise HTTPException(
+            403,
+            error_detail(
+                "mic_history_off", "Microphone history is off (set `mic_history` on the source)."
+            ),
+        )
+    if reason == "lan_only":
+        raise HTTPException(
+            403,
+            error_detail(
+                "mic_history_lan_only", "Microphone history is only served on the home network."
+            ),
+        )
+
+
+def _quality_unavailable() -> JSONResponse:
+    return JSONResponse(
+        {"error": "upstream_unavailable"}, status_code=502, headers={"cache-control": "no-store"}
+    )
+
+
+_NO_QUALITY = error_detail(
+    "no_audio_quality", "This source does not offer recording-quality records."
+)
+
+
+@v1_router.get("/sources/{source_id}/audio/quality", response_model=AudioQualityResponse)
+async def source_audio_quality(
+    request: Request,
+    response: Response,
+    source_id: str,
+    start: float | None = None,
+    end: float | None = None,
+) -> Any:
+    """The device's recording-quality records (clipping, lost audio, clock) per
+    segment, under the access rule of `/audio/history`. Defaults to the last
+    hour; at most 6 h."""
+    service = _service(request)
+    _require_history(request, service, source_id)
+    for label, v in (("start", start), ("end", end)):
+        if v is not None and (not math.isfinite(v) or v <= 0):
+            raise HTTPException(
+                422, error_detail(f"bad_{label}", f"`{label}` must be an epoch time.")
+            )
+    svc: Any = service
+    if end is None:
+        end = float(svc.now()) if start is None else start + QUALITY_DEFAULT_SPAN_S
+    if start is None:
+        start = end - QUALITY_DEFAULT_SPAN_S
+    if end <= start:
+        raise HTTPException(422, error_detail("bad_range", "`end` must be after `start`."))
+    if end - start > QUALITY_MAX_SPAN_S:
+        raise HTTPException(
+            422, error_detail("range_too_long", "The range may be at most 6 hours.")
+        )
+    try:
+        got = await svc.audio_quality(source_id, start, end)
+    except (httpx.HTTPError, ValueError) as exc:
+        logger.warning("external %s: audio quality unavailable: %s", source_id, exc)
+        return _quality_unavailable()
+    if got is None:
+        raise HTTPException(404, _NO_QUALITY)
+    response.headers["cache-control"] = "no-store"
+    return quality_wire(got)
+
+
+@v1_router.get(
+    "/sources/{source_id}/audio/quality/hourly", response_model=AudioQualityHourlyResponse
+)
+async def source_audio_quality_hourly(
+    request: Request,
+    response: Response,
+    source_id: str,
+    days: int = 7,
+) -> Any:
+    """Recording quality summarised per hour, last `days` days (1..30)."""
+    service = _service(request)
+    _require_history(request, service, source_id)
+    if not 1 <= days <= QUALITY_MAX_DAYS:
+        raise HTTPException(422, error_detail("bad_days", "`days` must be between 1 and 30."))
+    svc: Any = service
+    try:
+        got = await svc.audio_quality_hourly(source_id, days)
+    except (httpx.HTTPError, ValueError) as exc:
+        logger.warning("external %s: audio quality unavailable: %s", source_id, exc)
+        return _quality_unavailable()
+    if got is None:
+        raise HTTPException(404, _NO_QUALITY)
+    response.headers["cache-control"] = "no-store"
+    return quality_hourly_wire(got)

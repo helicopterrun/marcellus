@@ -1,0 +1,37 @@
+{
+  "clock_ppm": 1.5,
+  "segments": [
+    {
+      "bit_depth": 24,
+      "clipped": 0,
+      "clock_offset_ms": 3.5,
+      "clock_synced": true,
+      "gain_db": 11.0,
+      "lost_s": 0.0,
+      "overruns": 0,
+      "peak_dbfs": -12.5,
+      "samples": 14400000,
+      "seconds": 300.0,
+      "start_ts": 1785999000.0
+    },
+    {
+      "bit_depth": 16,
+      "clipped": null,
+      "clock_offset_ms": null,
+      "clock_synced": null,
+      "gain_db": 20.0,
+      "lost_s": 0.25,
+      "overruns": 1,
+      "peak_dbfs": -3.0,
+      "samples": 14400000,
+      "seconds": 300.0,
+      "start_ts": 1785999300.0
+    }
+  ],
+  "server_ts": 1786000200.5,
+  "totals": {
+    "clipped": 0.0,
+    "lost_s": 0.25,
+    "overruns": 1.0
+  }
+}

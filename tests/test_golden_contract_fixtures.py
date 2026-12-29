@@ -1739,7 +1739,37 @@ def _build_v1_sighting_detail() -> dict[str, Any]:
     return out
 
 
+_GOLDEN_CHAIN: list[dict[str, Any]] = [
+    {
+        "start_ts": 1_785_900_000.0,
+        "end_ts": 1_786_000_000.0,
+        "chain": "legacy",
+        "codec": "flac",
+        "bit_depth": 16,
+        "highpass_hz": 80.0,
+        "digital_gain_db": 12.0,
+        "limiter": True,
+        "gain_db": 20.0,
+    },
+    {
+        "start_ts": 1_786_000_000.0,
+        "end_ts": 1_786_072_800.0,
+        "chain": "raw",
+        "codec": "flac",
+        "bit_depth": 24,
+        "highpass_hz": None,
+        "digital_gain_db": 0.0,
+        "limiter": False,
+        "gain_db": 11.0,
+    },
+]
+_GOLDEN_CHANGES: list[dict[str, Any]] = [
+    {"ts": 1_786_000_000.0, "from": "legacy", "to": "raw", "level_offset_db": -9.0}
+]
+
+
 def _build_v1_source_audio() -> dict[str, Any]:
+    from marcellus.external.bernardo import _parse_chain, _parse_changes
     from marcellus.external.types import AudioCoverage, HumLine
     from marcellus.models.wire import SourceAudioResponse
     from marcellus.routes.sources import _history_info
@@ -1749,14 +1779,19 @@ def _build_v1_source_audio() -> dict[str, Any]:
         end=1_786_072_800.0,
         ranges=((1_785_900_000.0, 1_786_000_000.0), (1_786_000_040.0, 1_786_072_800.0)),
         max_s=600.0,
+        bit_depth=24,
+        chain=_parse_chain(_GOLDEN_CHAIN),
+        changes=_parse_changes(_GOLDEN_CHANGES),
     )
     body = {
         "source": "bernardo",
         "source_name": "Wildlife camera",
-        "history": _history_info(None, cov, True),
+        "history": _history_info(None, cov, True, True),
         "hum": [{"hz": h.hz, "width_hz": h.width_hz} for h in (HumLine(27.1, 4.2),)],
     }
-    out: dict[str, Any] = SourceAudioResponse.model_validate(body).model_dump(mode="json")
+    out: dict[str, Any] = SourceAudioResponse.model_validate(body).model_dump(
+        mode="json", by_alias=True
+    )
     return out
 
 
@@ -1792,11 +1827,98 @@ def _build_v1_source_audio_activity() -> dict[str, Any]:
             "peak": peak,
             "pending": 2,
             "server_ts": 1_786_000_200.5,
+            "chain": _GOLDEN_CHAIN,
+            "changes": _GOLDEN_CHANGES,
         }
     )
     out: dict[str, Any] = AudioActivityResponse.model_validate(activity_wire(got)).model_dump(
+        mode="json", by_alias=True
+    )
+    return out
+
+
+def _build_v1_source_audio_quality() -> dict[str, Any]:
+    from marcellus.external.bernardo import _parse_quality
+    from marcellus.models.wire import AudioQualityResponse
+    from marcellus.routes.sources import quality_wire
+
+    got = _parse_quality(
+        {
+            "segments": [
+                {
+                    "start_ts": 1_785_999_000.0,
+                    "seconds": 300.0,
+                    "samples": 14_400_000,
+                    "bit_depth": 24,
+                    "clipped": 0,
+                    "peak_dbfs": -12.5,
+                    "lost_s": 0.0,
+                    "overruns": 0,
+                    "gain_db": 11.0,
+                    "clock_offset_ms": 3.5,
+                    "clock_synced": True,
+                },
+                {
+                    "start_ts": 1_785_999_300.0,
+                    "seconds": 300.0,
+                    "samples": 14_400_000,
+                    "bit_depth": 16,
+                    "clipped": None,
+                    "peak_dbfs": -3.0,
+                    "lost_s": 0.25,
+                    "overruns": 1,
+                    "gain_db": 20.0,
+                    "clock_offset_ms": None,
+                    "clock_synced": None,
+                },
+            ],
+            "clock_ppm": 1.5,
+            "totals": {"clipped": 0, "lost_s": 0.25, "overruns": 1},
+            "server_ts": 1_786_000_200.5,
+        }
+    )
+    out: dict[str, Any] = AudioQualityResponse.model_validate(quality_wire(got)).model_dump(
         mode="json"
     )
+    return out
+
+
+def _build_v1_source_audio_quality_hourly() -> dict[str, Any]:
+    from marcellus.external.bernardo import _parse_quality_hourly
+    from marcellus.models.wire import AudioQualityHourlyResponse
+    from marcellus.routes.sources import quality_hourly_wire
+
+    got = _parse_quality_hourly(
+        {
+            "hours": [
+                {
+                    "hour_ts": 1_785_996_000.0,
+                    "segments": 12,
+                    "clipped": 0,
+                    "clipped_segments": 0,
+                    "peak_dbfs": -10.0,
+                    "lost_s": 0.0,
+                    "overruns": 0,
+                    "gain_db": 11.0,
+                    "clock_ppm": 1.5,
+                },
+                {
+                    "hour_ts": 1_785_999_600.0,
+                    "segments": 12,
+                    "clipped": 3,
+                    "clipped_segments": 1,
+                    "peak_dbfs": -0.1,
+                    "lost_s": 0.25,
+                    "overruns": 1,
+                    "gain_db": 20.0,
+                    "clock_ppm": None,
+                },
+            ]
+        }
+    )
+    out: dict[str, Any] = AudioQualityHourlyResponse.model_validate(
+        quality_hourly_wire(got)
+    ).model_dump(mode="json")
     return out
 
 
@@ -2466,6 +2588,8 @@ FIXTURE_BUILDERS: dict[str, Callable[[], dict[str, Any]]] = {
     "v1_sighting_detail.json": _build_v1_sighting_detail,
     "v1_source_audio.json": _build_v1_source_audio,
     "v1_source_audio_activity.json": _build_v1_source_audio_activity,
+    "v1_source_audio_quality.json": _build_v1_source_audio_quality,
+    "v1_source_audio_quality_hourly.json": _build_v1_source_audio_quality_hourly,
 }
 
 MANIFEST_NAME = "MANIFEST.json"

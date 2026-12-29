@@ -32,6 +32,9 @@ from marcellus.external.types import (
     AudioActivitySource,
     AudioCoverage,
     AudioHistorySource,
+    AudioQuality,
+    AudioQualityHourly,
+    AudioQualitySource,
     Availability,
     ExternalEventSource,
     HumLine,
@@ -103,6 +106,8 @@ class ExternalSourceService:
         )
         #: source id -> (device offers the activity summary, remembered until)
         self._activity_probe: dict[str, tuple[bool, float]] = {}
+        #: Same, for the recording-quality records.
+        self._quality_probe: dict[str, tuple[bool, float]] = {}
         self._rt: dict[str, _SourceRuntime] = {s.id: _SourceRuntime() for s in self.sources}
         self.started_at: float = clock()
         self.debounce_s = DEBOUNCE_S
@@ -581,6 +586,54 @@ class ExternalSourceService:
             return False
         ok = got is not None
         self._activity_probe[source_id] = (
+            ok,
+            now + (ACTIVITY_PROBE_YES_S if ok else ACTIVITY_PROBE_NO_S),
+        )
+        return ok
+
+    def now(self) -> float:
+        return self._clock()
+
+    async def audio_quality(
+        self, source_id: str, start: float, end: float
+    ) -> AudioQuality | None:
+        """The device's quality records; None when it does not offer them.
+        Raises httpx.HTTPError (device not answering) or ValueError."""
+        src = self._by_id.get(source_id)
+        if not isinstance(src, AudioQualitySource):
+            return None
+        return await src.fetch_audio_quality(
+            self.http.client(source_id), start, end, ACTIVITY_TIMEOUT_S
+        )
+
+    async def audio_quality_hourly(
+        self, source_id: str, days: int
+    ) -> AudioQualityHourly | None:
+        src = self._by_id.get(source_id)
+        if not isinstance(src, AudioQualitySource):
+            return None
+        return await src.fetch_audio_quality_hourly(
+            self.http.client(source_id), days, ACTIVITY_TIMEOUT_S
+        )
+
+    async def has_audio_quality(self, source_id: str) -> bool:
+        """Whether the device keeps quality records: one tiny probe (the last
+        day, hourly), remembered like `has_audio_activity`."""
+        src = self._by_id.get(source_id)
+        if not isinstance(src, AudioQualitySource):
+            return False
+        now = self._clock()
+        hit = self._quality_probe.get(source_id)
+        if hit is not None and now < hit[1]:
+            return hit[0]
+        try:
+            got = await src.fetch_audio_quality_hourly(
+                self.http.client(source_id), 1, ACTIVITY_TIMEOUT_S
+            )
+        except (httpx.HTTPError, ValueError):
+            return False
+        ok = got is not None
+        self._quality_probe[source_id] = (
             ok,
             now + (ACTIVITY_PROBE_YES_S if ok else ACTIVITY_PROBE_NO_S),
         )

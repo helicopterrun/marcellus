@@ -239,6 +239,34 @@ class ExternalEventSource(Protocol):
 
 
 @dataclass(frozen=True)
+class ChainEntry:
+    """What was done to the ring over one time range. A new entry starts
+    whenever anything changes. `chain` is `raw` or `legacy`."""
+
+    start_ts: float
+    end_ts: float
+    chain: str
+    codec: str | None = None
+    bit_depth: int | None = None
+    highpass_hz: float | None = None
+    digital_gain_db: float | None = None
+    limiter: bool | None = None
+    #: Analog gain in force.
+    gain_db: float | None = None
+
+
+@dataclass(frozen=True)
+class ChainChange:
+    """Where processing switched at `ts`. Values before `ts` were left as they
+    were; add `level_offset_db` to them to draw one series."""
+
+    ts: float
+    from_: str
+    to: str
+    level_offset_db: float | None = None
+
+
+@dataclass(frozen=True)
 class AudioCoverage:
     """What a device's continuous microphone history holds right now. All
     times are epoch seconds; `start`/`end` are None when nothing is held."""
@@ -248,6 +276,10 @@ class AudioCoverage:
     ranges: tuple[tuple[float, float], ...] = ()
     #: Longest single cut the device will make, in seconds.
     max_s: float = 0.0
+    #: Bit depth of the newest sound (24 or 16); None when not stated.
+    bit_depth: int | None = None
+    chain: tuple[ChainEntry, ...] = ()
+    changes: tuple[ChainChange, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -273,6 +305,52 @@ class AudioActivity:
     #: Segments in range the device has not summarised yet.
     pending: int
     server_ts: float | None
+    chain: tuple[ChainEntry, ...] = ()
+    changes: tuple[ChainChange, ...] = ()
+
+
+@dataclass(frozen=True)
+class QualitySegment:
+    start_ts: float
+    seconds: float | None = None
+    samples: int | None = None
+    bit_depth: int | None = None
+    #: None for audio recorded before the device counted clipping.
+    clipped: int | None = None
+    peak_dbfs: float | None = None
+    lost_s: float | None = None
+    overruns: int | None = None
+    gain_db: float | None = None
+    clock_offset_ms: float | None = None
+    clock_synced: bool | None = None
+
+
+@dataclass(frozen=True)
+class AudioQuality:
+    segments: tuple[QualitySegment, ...]
+    clock_ppm: float | None
+    #: Sums over the range; the device's key names are relayed as they come
+    #: (finite numbers only).
+    totals: dict[str, float]
+    server_ts: float | None
+
+
+@dataclass(frozen=True)
+class QualityHour:
+    hour_ts: float
+    segments: int | None = None
+    clipped: int | None = None
+    clipped_segments: int | None = None
+    peak_dbfs: float | None = None
+    lost_s: float | None = None
+    overruns: int | None = None
+    gain_db: float | None = None
+    clock_ppm: float | None = None
+
+
+@dataclass(frozen=True)
+class AudioQualityHourly:
+    hours: tuple[QualityHour, ...]
 
 
 @dataclass(frozen=True)
@@ -325,6 +403,30 @@ class AudioActivitySource(Protocol):
         """None when the device does not have the endpoint (HTTP 404).
         Raises httpx.HTTPError on transport failure or any other bad status,
         ValueError on a reply that makes no sense."""
+        ...
+
+
+@runtime_checkable
+class AudioQualitySource(Protocol):
+    """Optional fourth protocol: the device keeps recording-quality records
+    (clipping, lost samples, clock) for its microphone history."""
+
+    async def fetch_audio_quality(
+        self,
+        client: httpx.AsyncClient,
+        start: float,
+        end: float,
+        timeout_s: float,
+    ) -> AudioQuality | None:
+        """None when the device does not have the endpoint (HTTP 404).
+        Raises httpx.HTTPError on transport failure or any other bad status,
+        ValueError on a reply that makes no sense."""
+        ...
+
+    async def fetch_audio_quality_hourly(
+        self, client: httpx.AsyncClient, days: int, timeout_s: float
+    ) -> AudioQualityHourly | None:
+        """As `fetch_audio_quality`, per hour over the last `days` days."""
         ...
 
 

@@ -22,8 +22,14 @@ from marcellus.external.types import (
     AlertSignal,
     AudioActivity,
     AudioCoverage,
+    AudioQuality,
+    AudioQualityHourly,
     Availability,
+    ChainChange,
+    ChainEntry,
     HumLine,
+    QualityHour,
+    QualitySegment,
     Sighting,
     SightingBox,
     SightingHint,
@@ -109,6 +115,117 @@ def _finite(v: Any) -> float | None:
     return f if math.isfinite(f) else None
 
 
+def _int(v: Any) -> int | None:
+    f = _finite(v)
+    return int(f) if f is not None and f == int(f) else None
+
+
+def _str(v: Any) -> str | None:
+    return v if isinstance(v, str) else None
+
+
+def _bool(v: Any) -> bool | None:
+    return v if isinstance(v, bool) else None
+
+
+def _parse_chain(raw: Any) -> tuple[ChainEntry, ...]:
+    """The processing chain per time range; malformed entries are dropped."""
+    out: list[ChainEntry] = []
+    for r in raw if isinstance(raw, list) else ():
+        if not isinstance(r, dict):
+            continue
+        a, b, kind = _finite(r.get("start_ts")), _finite(r.get("end_ts")), _str(r.get("chain"))
+        if a is None or b is None or b < a or kind is None:
+            continue
+        out.append(
+            ChainEntry(
+                start_ts=a,
+                end_ts=b,
+                chain=kind,
+                codec=_str(r.get("codec")),
+                bit_depth=_int(r.get("bit_depth")),
+                highpass_hz=_finite(r.get("highpass_hz")),
+                digital_gain_db=_finite(r.get("digital_gain_db")),
+                limiter=_bool(r.get("limiter")),
+                gain_db=_finite(r.get("gain_db")),
+            )
+        )
+    return tuple(out)
+
+
+def _parse_changes(raw: Any) -> tuple[ChainChange, ...]:
+    out: list[ChainChange] = []
+    for r in raw if isinstance(raw, list) else ():
+        if not isinstance(r, dict):
+            continue
+        ts, a, b = _finite(r.get("ts")), _str(r.get("from")), _str(r.get("to"))
+        if ts is None or a is None or b is None:
+            continue
+        out.append(ChainChange(ts, a, b, _finite(r.get("level_offset_db"))))
+    return tuple(out)
+
+
+def _parse_quality(body: Any) -> AudioQuality:
+    if not isinstance(body, dict):
+        raise ValueError("/api/audio/quality did not return an object")
+    segs: list[QualitySegment] = []
+    for r in body.get("segments") or ():
+        start = _finite(r.get("start_ts")) if isinstance(r, dict) else None
+        if start is None:
+            continue
+        segs.append(
+            QualitySegment(
+                start_ts=start,
+                seconds=_finite(r.get("seconds")),
+                samples=_int(r.get("samples")),
+                bit_depth=_int(r.get("bit_depth")),
+                clipped=_int(r.get("clipped")),
+                peak_dbfs=_finite(r.get("peak_dbfs")),
+                lost_s=_finite(r.get("lost_s")),
+                overruns=_int(r.get("overruns")),
+                gain_db=_finite(r.get("gain_db")),
+                clock_offset_ms=_finite(r.get("clock_offset_ms")),
+                clock_synced=_bool(r.get("clock_synced")),
+            )
+        )
+    totals_raw = body.get("totals")
+    totals: dict[str, float] = {}
+    for k, v in (totals_raw.items() if isinstance(totals_raw, dict) else ()):
+        f = _finite(v)
+        if isinstance(k, str) and f is not None:
+            totals[k] = f
+    return AudioQuality(
+        segments=tuple(segs),
+        clock_ppm=_finite(body.get("clock_ppm")),
+        totals=totals,
+        server_ts=_finite(body.get("server_ts")),
+    )
+
+
+def _parse_quality_hourly(body: Any) -> AudioQualityHourly:
+    if not isinstance(body, dict):
+        raise ValueError("/api/audio/quality/hourly did not return an object")
+    hours: list[QualityHour] = []
+    for r in body.get("hours") or ():
+        ts = _finite(r.get("hour_ts")) if isinstance(r, dict) else None
+        if ts is None:
+            continue
+        hours.append(
+            QualityHour(
+                hour_ts=ts,
+                segments=_int(r.get("segments")),
+                clipped=_int(r.get("clipped")),
+                clipped_segments=_int(r.get("clipped_segments")),
+                peak_dbfs=_finite(r.get("peak_dbfs")),
+                lost_s=_finite(r.get("lost_s")),
+                overruns=_int(r.get("overruns")),
+                gain_db=_finite(r.get("gain_db")),
+                clock_ppm=_finite(r.get("clock_ppm")),
+            )
+        )
+    return AudioQualityHourly(hours=tuple(hours))
+
+
 def _best_audio_stream(streams: Sequence[SightingStream]) -> str | None:
     with_audio = [st for st in streams if st.audio]
     for st in with_audio:
@@ -163,6 +280,8 @@ def _parse_activity(body: Any) -> AudioActivity:
         peak=peak,
         pending=max(0, int(pending)) if pending is not None else 0,
         server_ts=_finite(body.get("server_ts")),
+        chain=_parse_chain(body.get("chain")),
+        changes=_parse_changes(body.get("changes")),
     )
 
 
@@ -239,6 +358,9 @@ class BernardoSource:
             end=_finite(body.get("end_ts")),
             ranges=tuple(ranges),
             max_s=max(0.0, max_s) if max_s is not None else 0.0,
+            bit_depth=_int(body.get("bit_depth")),
+            chain=_parse_chain(body.get("chain")),
+            changes=_parse_changes(body.get("changes")),
         )
 
     async def fetch_audio_activity(
@@ -259,6 +381,27 @@ class BernardoSource:
             return None
         resp.raise_for_status()
         return _parse_activity(resp.json())
+
+    async def fetch_audio_quality(
+        self, client: httpx.AsyncClient, start: float, end: float, timeout_s: float
+    ) -> AudioQuality | None:
+        params = {"start": f"{start:.3f}", "end": f"{end:.3f}"}
+        resp = await client.get("/api/audio/quality", params=params, timeout=timeout_s)
+        if resp.status_code == 404:  # a device from before the quality records
+            return None
+        resp.raise_for_status()
+        return _parse_quality(resp.json())
+
+    async def fetch_audio_quality_hourly(
+        self, client: httpx.AsyncClient, days: int, timeout_s: float
+    ) -> AudioQualityHourly | None:
+        resp = await client.get(
+            "/api/audio/quality/hourly", params={"days": days}, timeout=timeout_s
+        )
+        if resp.status_code == 404:
+            return None
+        resp.raise_for_status()
+        return _parse_quality_hourly(resp.json())
 
     async def fetch_hum(self, client: httpx.AsyncClient) -> tuple[HumLine, ...]:
         resp = await client.get("/api/settings")
