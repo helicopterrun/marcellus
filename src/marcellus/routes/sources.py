@@ -519,6 +519,8 @@ async def _coverage_and_hum(
     async def ring() -> AudioCoverage | None:
         return await service.audio_coverage(source_id) if want_ring else None
 
+    ring_r: AudioCoverage | None | BaseException
+    hum_r: tuple[HumLine, ...] | BaseException
     ring_r, hum_r = await asyncio.gather(
         ring(), service.audio_hum(source_id), return_exceptions=True
     )
