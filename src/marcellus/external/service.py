@@ -28,6 +28,8 @@ from marcellus.external.mqtt_hub import ExternalMqttHub
 from marcellus.external.registry import build_sources
 from marcellus.external.types import (
     AlertSignal,
+    AudioActivity,
+    AudioActivitySource,
     AudioCoverage,
     AudioHistorySource,
     Availability,
@@ -45,6 +47,12 @@ logger = logging.getLogger(__name__)
 #: How far back an unsettled row is re-checked individually.
 OPEN_RECHECK_WINDOW_S = 6 * 3600.0
 DEBOUNCE_S = 2.0
+#: Per request to the device's activity summary (it reads a small table).
+ACTIVITY_TIMEOUT_S = 5.0
+#: How long "the device offers the activity summary" is remembered, and how
+#: long "it does not" (short, so a freshly deployed device shows up soon).
+ACTIVITY_PROBE_YES_S = 600.0
+ACTIVITY_PROBE_NO_S = 120.0
 FOLLOWUP_S = 90.0
 PRUNE_INTERVAL_S = 3600.0
 _DEFAULT_POLL_LIMIT = 50
@@ -93,6 +101,8 @@ class ExternalSourceService:
             self.sources,
             timeout_s={c.id: c.request_timeout_s for c in self.section.sources},
         )
+        #: source id -> (device offers the activity summary, remembered until)
+        self._activity_probe: dict[str, tuple[bool, float]] = {}
         self._rt: dict[str, _SourceRuntime] = {s.id: _SourceRuntime() for s in self.sources}
         self.started_at: float = clock()
         self.debounce_s = DEBOUNCE_S
@@ -538,6 +548,43 @@ class ExternalSourceService:
         src = self.audio_source(source_id)
         assert src is not None
         return await src.fetch_hum(self.http.client(source_id))
+
+    async def audio_activity(
+        self, source_id: str, start: float | None, end: float | None, step: int
+    ) -> AudioActivity | None:
+        """The device's activity summary; None when it does not offer one.
+        Raises httpx.HTTPError (device not answering) or ValueError."""
+        src = self._by_id.get(source_id)
+        if not isinstance(src, AudioActivitySource):
+            return None
+        return await src.fetch_audio_activity(
+            self.http.client(source_id), start, end, step, ACTIVITY_TIMEOUT_S
+        )
+
+    async def has_audio_activity(self, source_id: str) -> bool:
+        """Whether the device can serve the activity summary. One tiny probe
+        per source, remembered: a yes for ACTIVITY_PROBE_YES_S, a no for
+        ACTIVITY_PROBE_NO_S (so a device deployed after the sidecar is picked
+        up quickly). A device that does not answer is False and not remembered."""
+        src = self._by_id.get(source_id)
+        if not isinstance(src, AudioActivitySource):
+            return False
+        now = self._clock()
+        hit = self._activity_probe.get(source_id)
+        if hit is not None and now < hit[1]:
+            return hit[0]
+        try:
+            got = await src.fetch_audio_activity(
+                self.http.client(source_id), now - 600, now, 300, ACTIVITY_TIMEOUT_S
+            )
+        except (httpx.HTTPError, ValueError):
+            return False
+        ok = got is not None
+        self._activity_probe[source_id] = (
+            ok,
+            now + (ACTIVITY_PROBE_YES_S if ok else ACTIVITY_PROBE_NO_S),
+        )
+        return ok
 
     async def relay_audio_history(
         self, source_id: str, start: float, seconds: float

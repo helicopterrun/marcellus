@@ -1739,6 +1739,67 @@ def _build_v1_sighting_detail() -> dict[str, Any]:
     return out
 
 
+def _build_v1_source_audio() -> dict[str, Any]:
+    from marcellus.external.types import AudioCoverage, HumLine
+    from marcellus.models.wire import SourceAudioResponse
+    from marcellus.routes.sources import _history_info
+
+    cov = AudioCoverage(
+        start=1_785_900_000.0,
+        end=1_786_072_800.0,
+        ranges=((1_785_900_000.0, 1_786_000_000.0), (1_786_000_040.0, 1_786_072_800.0)),
+        max_s=600.0,
+    )
+    body = {
+        "source": "bernardo",
+        "source_name": "Wildlife camera",
+        "history": _history_info(None, cov, True),
+        "hum": [{"hz": h.hz, "width_hz": h.width_hz} for h in (HumLine(27.1, 4.2),)],
+    }
+    out: dict[str, Any] = SourceAudioResponse.model_validate(body).model_dump(mode="json")
+    return out
+
+
+def _build_v1_source_audio_activity() -> dict[str, Any]:
+    from marcellus.external.bernardo import _parse_activity
+    from marcellus.models.wire import AudioActivityResponse
+    from marcellus.routes.sources import activity_wire
+
+    bands = [
+        {"name": "low", "lo_hz": 100, "hi_hz": 1000},
+        {"name": "mid", "lo_hz": 1000, "hi_hz": 4000},
+        {"name": "high", "lo_hz": 4000, "hi_hz": 10000},
+        {"name": "all", "lo_hz": 100, "hi_hz": 20000},
+    ]
+    level = {
+        "low": [-61.2, -58.0, None, -40.3],
+        "mid": [-70.0, -66.4, None, -55.5],
+        "high": [-80.1, -79.9, None, -75.0],
+        "all": [-60.0, -57.6, None, -39.9],
+    }
+    peak = {
+        "low": [-48.0, -45.2, None, -30.1],
+        "mid": [-60.0, -52.3, None, -45.5],
+        "high": [-70.1, -69.0, None, -65.0],
+        "all": [-47.0, -44.9, None, -29.9],
+    }
+    got = _parse_activity(
+        {
+            "start_ts": 1_785_999_960.0,
+            "step_s": 60,
+            "bands": bands,
+            "level": level,
+            "peak": peak,
+            "pending": 2,
+            "server_ts": 1_786_000_200.5,
+        }
+    )
+    out: dict[str, Any] = AudioActivityResponse.model_validate(activity_wire(got)).model_dump(
+        mode="json"
+    )
+    return out
+
+
 def _build_people_client(tmp: Path) -> TestClient:
     """A `/v1/people` app over four canned clusters (fixed times, days counted in Los Angeles):
     a named, followed, noted regular (3 days, one sighting excluded and so
@@ -2403,6 +2464,8 @@ FIXTURE_BUILDERS: dict[str, Callable[[], dict[str, Any]]] = {
     "v1_people_not_face_list.json": _build_v1_people_not_face_list,
     "v1_sightings.json": _build_v1_sightings,
     "v1_sighting_detail.json": _build_v1_sighting_detail,
+    "v1_source_audio.json": _build_v1_source_audio,
+    "v1_source_audio_activity.json": _build_v1_source_audio_activity,
 }
 
 MANIFEST_NAME = "MANIFEST.json"
