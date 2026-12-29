@@ -18,8 +18,9 @@ from datetime import datetime
 from typing import Any, Protocol
 from urllib.parse import quote
 
+import httpx
 from fastapi import APIRouter, HTTPException, Query, Request
-from starlette.responses import Response
+from starlette.responses import JSONResponse, Response
 
 from marcellus import db
 from marcellus.encounters.linker import KNOWN_LABELS
@@ -29,6 +30,7 @@ from marcellus.errors import error_detail
 from marcellus.external import store
 from marcellus.external.types import (
     SUBJECTS,
+    AudioActivity,
     AudioCoverage,
     HumLine,
     MediaRef,
@@ -36,7 +38,12 @@ from marcellus.external.types import (
     media_upstream_path,
 )
 from marcellus.lan import is_lan_request
-from marcellus.models.wire import SightingDetail, SightingsResponse, SourceAudioResponse
+from marcellus.models.wire import (
+    AudioActivityResponse,
+    SightingDetail,
+    SightingsResponse,
+    SourceAudioResponse,
+)
 from marcellus.wildlife import sightings
 
 logger = logging.getLogger(__name__)
@@ -457,6 +464,9 @@ async def sighting_audio(request: Request, source_id: str, key: str, stream: str
 #: Longest cut a client may ask for; the device enforces its own `max_s` too.
 MAX_HISTORY_S = 600
 
+#: The device offers exactly these (its API docs).
+ACTIVITY_STEPS = (10, 60, 300)
+
 
 def _audio_source(service: Any, source_id: str) -> _AudioSource | None:
     """The source if it keeps a microphone history at all, else None."""
@@ -477,10 +487,11 @@ def _history_refusal(request: Request, src: _AudioSource | None) -> str | None:
 
 
 def _history_info(
-    reason: str | None, cov: AudioCoverage | None
+    reason: str | None, cov: AudioCoverage | None, activity: bool = False
 ) -> dict[str, Any]:
     if reason is not None or cov is None:
         return {
+            "activity": False,
             "available": False,
             "reason": reason,
             "start": None,
@@ -489,6 +500,7 @@ def _history_info(
             "max_s": 0.0,
         }
     return {
+        "activity": activity,
         "available": True,
         "reason": None,
         "start": cov.start,
@@ -507,6 +519,8 @@ async def _coverage_and_hum(
     async def ring() -> AudioCoverage | None:
         return await service.audio_coverage(source_id) if want_ring else None
 
+    ring_r: AudioCoverage | None | BaseException
+    hum_r: tuple[HumLine, ...] | BaseException
     ring_r, hum_r = await asyncio.gather(
         ring(), service.audio_hum(source_id), return_exceptions=True
     )
@@ -540,10 +554,16 @@ async def source_audio(request: Request, response: Response, source_id: str) -> 
         cov, hum, answered = await _coverage_and_hum(service, source_id, reason is None)
         if not answered:
             reason = "unavailable"
+    # Only worth a probe when the caller can have the history at all.
+    offers = False
+    if reason is None and cov is not None:
+        svc: Any = service
+        has = getattr(svc, "has_audio_activity", None)
+        offers = bool(await has(source_id)) if has is not None else False
     return {
         "source": source_id,
         "source_name": name,
-        "history": _history_info(reason, cov),
+        "history": _history_info(reason, cov, offers),
         "hum": [{"hz": h.hz, "width_hz": h.width_hz} for h in hum],
     }
 
@@ -584,3 +604,81 @@ async def source_audio_history(
     relay: Response = await svc.relay_audio_history(source_id, start, seconds)
     relay.headers["cache-control"] = "no-store"
     return relay
+
+
+def activity_wire(got: AudioActivity) -> dict[str, Any]:
+    return {
+        "start_ts": got.start_ts,
+        "step_s": got.step_s,
+        "bands": [{"name": b.name, "lo_hz": b.lo_hz, "hi_hz": b.hi_hz} for b in got.bands],
+        "level": {k: list(v) for k, v in got.level.items()},
+        "peak": {k: list(v) for k, v in got.peak.items()},
+        "pending": got.pending,
+        "server_ts": got.server_ts,
+    }
+
+
+@v1_router.get("/sources/{source_id}/audio/activity", response_model=AudioActivityResponse)
+async def source_audio_activity(
+    request: Request,
+    response: Response,
+    source_id: str,
+    start: float | None = None,
+    end: float | None = None,
+    step: int = 60,
+) -> Any:
+    """The device's per-step loudness summary of its microphone history,
+    under exactly the access rule of `/audio/history`."""
+    service = _service(request)
+    if service.source_name(source_id) is None:
+        raise HTTPException(404, error_detail("unknown_source", f"Unknown source {source_id!r}."))
+    src = _audio_source(service, source_id)
+    reason = _history_refusal(request, src)
+    if reason == "unsupported":
+        raise HTTPException(
+            404, error_detail("no_audio_history", "This source keeps no microphone history.")
+        )
+    if reason == "off":
+        raise HTTPException(
+            403,
+            error_detail(
+                "mic_history_off", "Microphone history is off (set `mic_history` on the source)."
+            ),
+        )
+    if reason == "lan_only":
+        raise HTTPException(
+            403,
+            error_detail(
+                "mic_history_lan_only", "Microphone history is only served on the home network."
+            ),
+        )
+    if step not in ACTIVITY_STEPS:
+        raise HTTPException(
+            422, error_detail("bad_step", "`step` must be 10, 60 or 300 (seconds).")
+        )
+    for label, v in (("start", start), ("end", end)):
+        if v is not None and (not math.isfinite(v) or v <= 0):
+            raise HTTPException(
+                422, error_detail(f"bad_{label}", f"`{label}` must be an epoch time.")
+            )
+    if start is not None and end is not None and end <= start:
+        raise HTTPException(422, error_detail("bad_range", "`end` must be after `start`."))
+    svc2: Any = service
+    try:
+        got = await svc2.audio_activity(source_id, start, end, step)
+    except (httpx.HTTPError, ValueError) as exc:
+        logger.warning("external %s: audio activity unavailable: %s", source_id, exc)
+        return JSONResponse(
+            {"error": "upstream_unavailable"},
+            status_code=502,
+            headers={"cache-control": "no-store"},
+        )
+    if got is None:
+        raise HTTPException(
+            404,
+            error_detail(
+                "no_audio_activity", "This source does not offer a sound activity summary."
+            ),
+        )
+    response.headers["cache-control"] = "no-store"
+    return activity_wire(got)

@@ -61,7 +61,9 @@
     "v1_sighting_detail.json": "78086d25f6ac70305edcbb1252215b0974649878208e8a248c47cbeffea06f1d",
     "v1_sightings.json": "e4b777d1c6b91210660acba8f02fb651479bc95a2807124b0cf62d2374fca81b",
     "v1_site_model.json": "4d992a7d8e1a3eb83dfdca1c61e7f579381dfe3b8e89b42a17542850b6cd5c3e",
-    "v1_site_objects_live.json": "b385b5533fa178b26b38e8e5a893319207cf1a0942e2e936a0713ea75d3f42c5"
+    "v1_site_objects_live.json": "b385b5533fa178b26b38e8e5a893319207cf1a0942e2e936a0713ea75d3f42c5",
+    "v1_source_audio.json": "4b1b1047e3687044ebaf9f2b79ba21cffae9ddc3f3b191f5e363505967f3473e",
+    "v1_source_audio_activity.json": "4720c5035c0f58f46c453907f984ef87167a9f8ad383f11251700bc9437925d5"
   },
   "version": 1
 }

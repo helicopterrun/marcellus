@@ -1237,6 +1237,31 @@ class AudioHistoryInfo(_Wire):
     ranges: list[AudioHistoryRange]
     #: Longest cut `/audio/history` will make, seconds; 0 when unavailable.
     max_s: float
+    #: True when `/audio/activity` can be asked (history available AND the
+    #: device has the summary). Additive: absent on older sidecars.
+    activity: bool = False
+
+
+class AudioActivityBand(_Wire):
+    name: str
+    lo_hz: float
+    hi_hz: float
+
+
+class AudioActivityResponse(_Wire):
+    #: `start` rounded down to a multiple of `step_s`.
+    start_ts: float
+    step_s: int
+    bands: list[AudioActivityBand]
+    #: dBFS (full-scale sine = 0), one entry per step per band name; null =
+    #: nothing recorded there or not summarised yet. RMS over the step.
+    level: dict[str, list[float | None]]
+    #: Same shape: the loudest 100 ms frame in the step.
+    peak: dict[str, list[float | None]]
+    #: Segments in range the device has not summarised yet.
+    pending: int
+    #: The device's clock when it answered; null if it did not say.
+    server_ts: float | None
 
 
 class HumLineWire(_Wire):

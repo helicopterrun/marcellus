@@ -18,7 +18,9 @@ import httpx
 
 from marcellus.config import BernardoSourceConfig
 from marcellus.external.types import (
+    ActivityBand,
     AlertSignal,
+    AudioActivity,
     AudioCoverage,
     Availability,
     HumLine,
@@ -115,6 +117,55 @@ def _best_audio_stream(streams: Sequence[SightingStream]) -> str | None:
     return with_audio[0].name if with_audio else None
 
 
+def _levels(
+    body: Any, bands: Sequence[ActivityBand], n: int
+) -> dict[str, tuple[float | None, ...]]:
+    """`{band: [dB | null, ...]}`, every band present, all arrays one length."""
+    if not isinstance(body, dict):
+        raise ValueError("activity levels are not an object")
+    out: dict[str, tuple[float | None, ...]] = {}
+    for b in bands:
+        arr = body.get(b.name)
+        if not isinstance(arr, list) or len(arr) != n:
+            raise ValueError(f"activity band {b.name!r} is not an array of the same length")
+        out[b.name] = tuple(_finite(v) for v in arr)
+    return out
+
+
+def _parse_activity(body: Any) -> AudioActivity:
+    if not isinstance(body, dict):
+        raise ValueError("/api/audio/activity did not return an object")
+    start, step = _finite(body.get("start_ts")), _finite(body.get("step_s"))
+    if start is None or step is None or step <= 0 or step != int(step):
+        raise ValueError("/api/audio/activity has no usable start_ts / step_s")
+    bands: list[ActivityBand] = []
+    for b in body.get("bands") or ():
+        lo, hi = (
+            (_finite(b.get(k)) for k in ("lo_hz", "hi_hz")) if isinstance(b, dict) else (None, None)
+        )
+        if lo is None or hi is None or not isinstance(b.get("name"), str):
+            raise ValueError("/api/audio/activity has a malformed band")
+        bands.append(ActivityBand(b["name"], lo, hi))
+    if not bands:
+        raise ValueError("/api/audio/activity lists no bands")
+    first = (
+        body.get("level", {}).get(bands[0].name) if isinstance(body.get("level"), dict) else None
+    )
+    n = len(first) if isinstance(first, list) else 0
+    level = _levels(body.get("level"), bands, n)
+    peak = _levels(body.get("peak"), bands, n)
+    pending = _finite(body.get("pending"))
+    return AudioActivity(
+        start_ts=start,
+        step_s=int(step),
+        bands=tuple(bands),
+        level=level,
+        peak=peak,
+        pending=max(0, int(pending)) if pending is not None else 0,
+        server_ts=_finite(body.get("server_ts")),
+    )
+
+
 class BernardoSource:
     kind = "bernardo"
     #: Sent once, always `active: true`, never cleared (its docs/MQTT.md).
@@ -189,6 +240,25 @@ class BernardoSource:
             ranges=tuple(ranges),
             max_s=max(0.0, max_s) if max_s is not None else 0.0,
         )
+
+    async def fetch_audio_activity(
+        self,
+        client: httpx.AsyncClient,
+        start: float | None,
+        end: float | None,
+        step: int,
+        timeout_s: float,
+    ) -> AudioActivity | None:
+        params: dict[str, Any] = {"step": step}
+        if start is not None:
+            params["start"] = f"{start:.3f}"
+        if end is not None:
+            params["end"] = f"{end:.3f}"
+        resp = await client.get("/api/audio/activity", params=params, timeout=timeout_s)
+        if resp.status_code == 404:  # a device from before the summary existed
+            return None
+        resp.raise_for_status()
+        return _parse_activity(resp.json())
 
     async def fetch_hum(self, client: httpx.AsyncClient) -> tuple[HumLine, ...]:
         resp = await client.get("/api/settings")

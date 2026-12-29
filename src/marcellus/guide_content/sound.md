@@ -55,6 +55,11 @@ recorded, with gaps where it was not, and marks where sightings happened.
 Click to choose a window of 1, 2, 5 or 10 minutes and use the earlier and
 later buttons to move along it.
 
+The camera also keeps a small loudness summary of that history (low, mid and high
+bands, per time step), which Marcellus relays at `/v1/sources/{source_id}/audio/activity`
+so an app can mark sounds that never set off the camera. It needs a camera software
+update and follows the same rules as the history.
+
 This is **off by default** and **only served on your home network**:
 
 - Turn it on per source with `mic_history: true` (see

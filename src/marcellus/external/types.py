@@ -251,6 +251,31 @@ class AudioCoverage:
 
 
 @dataclass(frozen=True)
+class ActivityBand:
+    name: str
+    lo_hz: float
+    hi_hz: float
+
+
+@dataclass(frozen=True)
+class AudioActivity:
+    """Per-time-step loudness of the microphone history, per band, in dBFS
+    (a full-scale sine is 0 dB). Entry `i` of every array covers
+    `[start_ts + i*step_s, start_ts + (i+1)*step_s)`; None = nothing there."""
+
+    start_ts: float
+    step_s: int
+    bands: tuple[ActivityBand, ...]
+    #: RMS over the step, per band name.
+    level: dict[str, tuple[float | None, ...]]
+    #: Loudest 100 ms frame in the step, per band name.
+    peak: dict[str, tuple[float | None, ...]]
+    #: Segments in range the device has not summarised yet.
+    pending: int
+    server_ts: float | None
+
+
+@dataclass(frozen=True)
 class HumLine:
     """A known machine tone to draw as a guide line: `hz` plus or minus
     `width_hz`."""
@@ -280,6 +305,26 @@ class AudioHistorySource(Protocol):
     async def fetch_hum(self, client: httpx.AsyncClient) -> tuple[HumLine, ...]:
         """Known tones; empty when the device lists none. Raises
         httpx.HTTPError on transport failure."""
+        ...
+
+
+@runtime_checkable
+class AudioActivitySource(Protocol):
+    """Optional third protocol: the device can summarise its microphone
+    history as per-step band levels. A separate protocol so a source that
+    only has the history is still an `AudioHistorySource`."""
+
+    async def fetch_audio_activity(
+        self,
+        client: httpx.AsyncClient,
+        start: float | None,
+        end: float | None,
+        step: int,
+        timeout_s: float,
+    ) -> AudioActivity | None:
+        """None when the device does not have the endpoint (HTTP 404).
+        Raises httpx.HTTPError on transport failure or any other bad status,
+        ValueError on a reply that makes no sense."""
         ...
 
 

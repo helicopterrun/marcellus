@@ -1,0 +1,28 @@
+{
+  "history": {
+    "activity": true,
+    "available": true,
+    "end": 1786072800.0,
+    "max_s": 600.0,
+    "ranges": [
+      {
+        "end": 1786000000.0,
+        "start": 1785900000.0
+      },
+      {
+        "end": 1786072800.0,
+        "start": 1786000040.0
+      }
+    ],
+    "reason": null,
+    "start": 1785900000.0
+  },
+  "hum": [
+    {
+      "hz": 27.1,
+      "width_hz": 4.2
+    }
+  ],
+  "source": "bernardo",
+  "source_name": "Wildlife camera"
+}
