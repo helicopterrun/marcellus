@@ -62,8 +62,10 @@
     "v1_sightings.json": "e4b777d1c6b91210660acba8f02fb651479bc95a2807124b0cf62d2374fca81b",
     "v1_site_model.json": "4d992a7d8e1a3eb83dfdca1c61e7f579381dfe3b8e89b42a17542850b6cd5c3e",
     "v1_site_objects_live.json": "b385b5533fa178b26b38e8e5a893319207cf1a0942e2e936a0713ea75d3f42c5",
-    "v1_source_audio.json": "4b1b1047e3687044ebaf9f2b79ba21cffae9ddc3f3b191f5e363505967f3473e",
-    "v1_source_audio_activity.json": "4720c5035c0f58f46c453907f984ef87167a9f8ad383f11251700bc9437925d5"
+    "v1_source_audio.json": "0cfef2bc2d1caae9b1f2e3eaaf3137563051bdbdbc43627c995511fc8ecffec8",
+    "v1_source_audio_activity.json": "d0e028880a3288d04ebc3201d953487605156d522f7a46838fb9363e442aeae0",
+    "v1_source_audio_quality.json": "cf7e7ac1e4fca0d925a97f3a53a6fe01bafce08b2493fed522e8eef86980da82",
+    "v1_source_audio_quality_hourly.json": "573233077b4eb2e192b32fad081fb815e1dc2f7b8e0f25dfb98fa2a782929f66"
   },
   "version": 1
 }

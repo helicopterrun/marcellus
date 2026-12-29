@@ -1228,6 +1228,49 @@ class AudioHistoryRange(_Wire):
     end: float
 
 
+class AudioChainEntry(_Wire):
+    """What was done to the ring over a range (`/audio`: `start`/`end`)."""
+
+    start: float
+    end: float
+    #: `raw` | `legacy`.
+    chain: str
+    #: `flac` | `aac`.
+    codec: str | None = None
+    bit_depth: int | None = None
+    highpass_hz: float | None = None
+    digital_gain_db: float | None = None
+    limiter: bool | None = None
+    #: Analog gain in force.
+    gain_db: float | None = None
+
+
+class AudioActivityChainEntry(_Wire):
+    """The same, as `/audio/activity` names its times (`start_ts`/`end_ts`)."""
+
+    start_ts: float
+    end_ts: float
+    chain: str
+    codec: str | None = None
+    bit_depth: int | None = None
+    highpass_hz: float | None = None
+    digital_gain_db: float | None = None
+    limiter: bool | None = None
+    gain_db: float | None = None
+
+
+class AudioChainChange(_Wire):
+    """Where processing switched. Add `level_offset_db` to values before `ts`
+    to draw one series."""
+
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+
+    ts: float
+    from_: str = Field(alias="from")
+    to: str
+    level_offset_db: float | None = None
+
+
 class AudioHistoryInfo(_Wire):
     available: bool
     #: null when available, else off | lan_only | unsupported | unavailable.
@@ -1240,6 +1283,15 @@ class AudioHistoryInfo(_Wire):
     #: True when `/audio/activity` can be asked (history available AND the
     #: device has the summary). Additive: absent on older sidecars.
     activity: bool = False
+    #: True when `/audio/quality` can be asked (history available AND the
+    #: device keeps quality records). Additive.
+    quality: bool = False
+    #: Bit depth of the newest sound (24 or 16); null when not stated.
+    bit_depth: int | None = None
+    #: What was done to the ring, per time range; empty when not stated.
+    chain: list[AudioChainEntry] = []
+    #: Where processing switched; empty when not stated.
+    changes: list[AudioChainChange] = []
 
 
 class AudioActivityBand(_Wire):
@@ -1262,6 +1314,50 @@ class AudioActivityResponse(_Wire):
     pending: int
     #: The device's clock when it answered; null if it did not say.
     server_ts: float | None
+    #: Processing in force over the asked range (empty when not stated).
+    chain: list[AudioActivityChainEntry] = []
+    #: Where processing switched. Values before `ts` were left as they were:
+    #: add `level_offset_db` to them to draw one series.
+    changes: list[AudioChainChange] = []
+
+
+class AudioQualitySegment(_Wire):
+    start_ts: float
+    seconds: float | None = None
+    samples: int | None = None
+    bit_depth: int | None = None
+    #: null for audio recorded before the device counted clipping.
+    clipped: int | None = None
+    peak_dbfs: float | None = None
+    lost_s: float | None = None
+    overruns: int | None = None
+    gain_db: float | None = None
+    clock_offset_ms: float | None = None
+    clock_synced: bool | None = None
+
+
+class AudioQualityResponse(_Wire):
+    segments: list[AudioQualitySegment]
+    clock_ppm: float | None = None
+    #: Sums over the range; key names are the device's, values finite numbers.
+    totals: dict[str, float]
+    server_ts: float | None = None
+
+
+class AudioQualityHour(_Wire):
+    hour_ts: float
+    segments: int | None = None
+    clipped: int | None = None
+    clipped_segments: int | None = None
+    peak_dbfs: float | None = None
+    lost_s: float | None = None
+    overruns: int | None = None
+    gain_db: float | None = None
+    clock_ppm: float | None = None
+
+
+class AudioQualityHourlyResponse(_Wire):
+    hours: list[AudioQualityHour]
 
 
 class HumLineWire(_Wire):

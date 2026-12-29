@@ -22,6 +22,8 @@ from marcellus.external.media import SourceHttp
 from marcellus.external.service import ExternalSourceService
 from marcellus.models.wire import (
     AudioActivityResponse,
+    AudioQualityHourlyResponse,
+    AudioQualityResponse,
     SightingDetail,
     SightingSummary,
     SourceAudioResponse,
@@ -49,6 +51,11 @@ class Upstream:
         self.fail = False
         self.activity_status = 200
         self.activity_body: Any = None
+        self.ring_extra: dict[str, Any] = {}
+        self.quality_status = 200
+        self.quality_body: Any = None
+        self.hourly_status = 200
+        self.hourly_body: Any = None
 
     def paths(self) -> list[str]:
         return [r.url.path for r in self.requests]
@@ -72,8 +79,17 @@ class Upstream:
                     ],
                     "max_s": 600,
                     "server_ts": NOW + 5,
+                    **self.ring_extra,
                 },
             )
+        if path == "/api/audio/quality":
+            if self.quality_status != 200:
+                return httpx.Response(self.quality_status)
+            return httpx.Response(200, json=self.quality_body or quality_body())
+        if path == "/api/audio/quality/hourly":
+            if self.hourly_status != 200:
+                return httpx.Response(self.hourly_status)
+            return httpx.Response(200, json=self.hourly_body or hourly_body())
         if path == "/api/settings":
             return httpx.Response(200, json=self.settings)
         if path == "/api/audio/activity":
@@ -113,6 +129,87 @@ class Upstream:
             headers = {**self.media_headers, "content-type": "audio/flac"}
             return httpx.Response(200, content=b"0123456789", headers=headers)
         return httpx.Response(404)
+
+
+CHAIN = [
+    {
+        "start_ts": NOW - 3600,
+        "end_ts": NOW - 1800,
+        "chain": "legacy",
+        "codec": "flac",
+        "bit_depth": 16,
+        "highpass_hz": 80.0,
+        "digital_gain_db": 12.0,
+        "limiter": True,
+        "gain_db": 20.0,
+    },
+    {
+        "start_ts": NOW - 1800,
+        "end_ts": NOW,
+        "chain": "raw",
+        "codec": "flac",
+        "bit_depth": 24,
+        "highpass_hz": None,
+        "digital_gain_db": 0.0,
+        "limiter": False,
+        "gain_db": 11.0,
+    },
+]
+CHANGES = [{"ts": NOW - 1800, "from": "legacy", "to": "raw", "level_offset_db": -9.0}]
+
+
+def quality_body() -> dict[str, Any]:
+    return {
+        "segments": [
+            {
+                "start_ts": NOW - 600,
+                "seconds": 300.0,
+                "samples": 14_400_000,
+                "bit_depth": 24,
+                "clipped": 0,
+                "peak_dbfs": -12.5,
+                "lost_s": 0.0,
+                "overruns": 0,
+                "gain_db": 11.0,
+                "clock_offset_ms": 3.5,
+                "clock_synced": True,
+            },
+            {
+                "start_ts": NOW - 300,
+                "seconds": 300.0,
+                "samples": 14_400_000,
+                "bit_depth": 16,
+                "clipped": None,
+                "peak_dbfs": -3.0,
+                "lost_s": 0.25,
+                "overruns": 1,
+                "gain_db": 20.0,
+                "clock_offset_ms": None,
+                "clock_synced": None,
+            },
+        ],
+        "clock_ppm": 1.5,
+        "totals": {"clipped": 0, "lost_s": 0.25, "overruns": 1},
+        "server_ts": NOW + 5,
+    }
+
+
+def hourly_body() -> dict[str, Any]:
+    return {
+        "hours": [
+            {
+                "hour_ts": NOW - 7200,
+                "segments": 12,
+                "clipped": 0,
+                "clipped_segments": 0,
+                "peak_dbfs": -10.0,
+                "lost_s": 0.0,
+                "overruns": 0,
+                "gain_db": 11.0,
+                "clock_ppm": 1.5,
+            }
+        ]
+    }
 
 
 BANDS = [
@@ -340,6 +437,10 @@ def test_history_off_does_not_call_ring(env_off: Env) -> None:
         "ranges": [],
         "max_s": 0.0,
         "activity": False,
+        "quality": False,
+        "bit_depth": None,
+        "chain": [],
+        "changes": [],
     }
     assert "/api/audio/ring" not in env_off.up.paths()
     assert d["hum"] == [{"hz": 27.1, "width_hz": 4.2}]  # hum is not private
@@ -552,7 +653,7 @@ def test_activity_passes_the_device_summary_through_typed(env: Env) -> None:
     assert r.status_code == 200 and r.headers["cache-control"] == "no-store"
     AudioActivityResponse.model_validate(r.json())
     d = r.json()
-    assert d == activity_body(env.up.requests[0])
+    assert d == {**activity_body(env.up.requests[0]), "chain": [], "changes": []}
     assert d["level"]["low"] == [-61.2, None, -40.0] and d["pending"] == 2
     q = env.up.requests[0].url
     assert q.path == "/api/audio/activity"
@@ -679,3 +780,322 @@ def test_activity_probe_failure_is_not_remembered(env: Env) -> None:
     assert info(env)["history"]["activity"] is False
     env.up.activity_status = 200
     assert info(env)["history"]["activity"] is True
+
+
+# ------------------------------------------------- chain and change-over
+
+
+def test_audio_history_carries_bit_depth_chain_and_changes(env: Env) -> None:
+    env.up.ring_extra = {"bit_depth": 24, "chain": CHAIN, "changes": CHANGES}
+    h = info(env)["history"]
+    assert h["bit_depth"] == 24
+    assert h["chain"][0] == {
+        "start": NOW - 3600,
+        "end": NOW - 1800,
+        "chain": "legacy",
+        "codec": "flac",
+        "bit_depth": 16,
+        "highpass_hz": 80.0,
+        "digital_gain_db": 12.0,
+        "limiter": True,
+        "gain_db": 20.0,
+    }
+    assert h["chain"][1]["highpass_hz"] is None and h["chain"][1]["limiter"] is False
+    assert h["changes"] == [
+        {"ts": NOW - 1800, "from": "legacy", "to": "raw", "level_offset_db": -9.0}
+    ]
+    assert "from_" not in h["changes"][0]
+
+
+def test_audio_history_without_new_fields_is_empty_not_absent(env: Env) -> None:
+    h = info(env)["history"]
+    assert h["bit_depth"] is None and h["chain"] == [] and h["changes"] == []
+
+
+def test_audio_history_drops_malformed_chain_and_changes(env: Env) -> None:
+    env.up.ring_extra = {
+        "bit_depth": "24",
+        "chain": [
+            CHAIN[0],
+            "junk",
+            {"start_ts": 5, "end_ts": 1, "chain": "raw"},  # backwards
+            {"start_ts": 1, "end_ts": 2},  # no chain
+            {"start_ts": 1, "end_ts": 2, "chain": "raw", "codec": 3, "limiter": "yes",
+             "gain_db": "x", "bit_depth": 24.5},
+        ],
+        "changes": [CHANGES[0], {"ts": 1, "from": "a"}, 7, {"ts": 1, "from": "a", "to": "b"}],
+    }
+    h = info(env)["history"]
+    assert h["bit_depth"] is None
+    assert len(h["chain"]) == 2
+    tolerant = h["chain"][1]
+    assert tolerant["codec"] is None and tolerant["limiter"] is None
+    assert tolerant["gain_db"] is None and tolerant["bit_depth"] is None
+    assert h["changes"][1] == {"ts": 1, "from": "a", "to": "b", "level_offset_db": None}
+    assert len(h["changes"]) == 2
+    env.up.ring_extra = {"chain": {"not": "a list"}, "changes": "x"}
+    h = info(env)["history"]
+    assert h["chain"] == [] and h["changes"] == []
+
+
+def test_audio_history_unavailable_has_empty_chain(env: Env) -> None:
+    env.up.fail = True
+    h = info(env)["history"]
+    assert h["bit_depth"] is None and h["chain"] == [] and h["changes"] == []
+    assert h["quality"] is False
+
+
+def test_activity_carries_chain_and_changes_with_start_ts_naming(env: Env) -> None:
+    body = activity_body()
+    body["chain"] = CHAIN
+    body["changes"] = CHANGES
+    env.up.activity_body = body
+    d = act(env).json()
+    AudioActivityResponse.model_validate(d)
+    assert d["chain"][0]["start_ts"] == NOW - 3600 and d["chain"][0]["end_ts"] == NOW - 1800
+    assert "start" not in d["chain"][0]
+    assert d["changes"] == [
+        {"ts": NOW - 1800, "from": "legacy", "to": "raw", "level_offset_db": -9.0}
+    ]
+
+
+def test_activity_without_chain_fields_has_empty_lists(env: Env) -> None:
+    d = act(env).json()
+    assert d["chain"] == [] and d["changes"] == []
+
+
+def test_activity_malformed_chain_is_dropped_not_a_502(env: Env) -> None:
+    body = activity_body()
+    body["chain"] = ["junk", {"start_ts": "x", "end_ts": 1, "chain": "raw"}]
+    body["changes"] = {"ts": 1}
+    env.up.activity_body = body
+    r = act(env)
+    assert r.status_code == 200
+    assert r.json()["chain"] == [] and r.json()["changes"] == []
+
+
+def test_change_model_accepts_from_and_serialises_from() -> None:
+    from marcellus.models.wire import AudioChainChange
+
+    m = AudioChainChange.model_validate({"ts": 1.0, "from": "legacy", "to": "raw"})
+    assert m.from_ == "legacy"
+    assert m.model_dump(mode="json", by_alias=True)["from"] == "legacy"
+
+
+# ------------------------------------------------------------- quality
+
+
+def qual(env: Env, addr: Any = LAN, **params: Any) -> httpx.Response:
+    return env.client(addr).get("/v1/sources/cam1/audio/quality", params=params)
+
+
+def hourly(env: Env, addr: Any = LAN, **params: Any) -> httpx.Response:
+    return env.client(addr).get("/v1/sources/cam1/audio/quality/hourly", params=params)
+
+
+def test_quality_passes_records_through_typed(env: Env) -> None:
+    r = qual(env, start=NOW - 900, end=NOW)
+    assert r.status_code == 200 and r.headers["cache-control"] == "no-store"
+    AudioQualityResponse.model_validate(r.json())
+    assert r.json() == quality_body()
+    q = env.up.requests[0].url
+    assert q.path == "/api/audio/quality"
+    assert q.params["start"] == f"{NOW - 900:.3f}" and q.params["end"] == f"{NOW:.3f}"
+
+
+def test_quality_defaults_to_the_last_hour(env: Env) -> None:
+    assert qual(env).status_code == 200
+    q = env.up.requests[0].url
+    assert q.params["start"] == f"{NOW - 3600:.3f}" and q.params["end"] == f"{NOW:.3f}"
+    env.up.requests.clear()
+    assert qual(env, start=NOW - 7200).status_code == 200
+    q = env.up.requests[0].url
+    assert q.params["end"] == f"{NOW - 7200 + 3600:.3f}"
+    env.up.requests.clear()
+    assert qual(env, end=NOW).status_code == 200
+    assert env.up.requests[0].url.params["start"] == f"{NOW - 3600:.3f}"
+
+
+def test_quality_six_hours_is_the_limit(env: Env) -> None:
+    assert qual(env, start=NOW - 6 * 3600, end=NOW).status_code == 200
+    r = qual(env, start=NOW - 6 * 3600 - 1, end=NOW)
+    assert r.status_code == 422 and r.json()["detail"]["error"] == "range_too_long"
+
+
+@pytest.mark.parametrize(
+    "params,code",
+    [
+        ({"start": -1}, "bad_start"),
+        ({"start": "nan"}, "bad_start"),
+        ({"end": "inf"}, "bad_end"),
+        ({"end": 0}, "bad_end"),
+        ({"start": 200, "end": 100}, "bad_range"),
+        ({"start": 100, "end": 100}, "bad_range"),
+    ],
+)
+def test_quality_bad_parameters_never_reach_the_device(
+    env: Env, params: dict[str, Any], code: str
+) -> None:
+    r = qual(env, **params)
+    assert r.status_code == 422 and r.json()["detail"]["error"] == code
+    assert env.up.requests == []
+    assert qual(env, start="x").status_code == 422
+
+
+def test_quality_tolerates_missing_and_malformed_fields(env: Env) -> None:
+    env.up.quality_body = {
+        "segments": [
+            {"start_ts": NOW - 60},
+            {"start_ts": "x", "seconds": 5},
+            "junk",
+            {"start_ts": NOW, "seconds": "s", "clipped": 1.5,
+             "samples": 10, "clock_synced": "yes", "overruns": 2},
+        ],
+        "clock_ppm": "x",
+        "totals": {"a": 1, "b": "x", "c": None, "d": True, "e": 2.5},
+    }
+    r = qual(env)
+    assert r.status_code == 200
+    d = AudioQualityResponse.model_validate(r.json())
+    assert [g.start_ts for g in d.segments] == [NOW - 60, NOW]
+    assert d.segments[0].clipped is None and d.segments[0].seconds is None
+    last = d.segments[1]
+    assert last.seconds is None and last.clipped is None and last.clock_synced is None
+    assert (last.samples, last.overruns) == (10, 2)
+    assert d.clock_ppm is None and d.server_ts is None
+    assert d.totals == {"a": 1.0, "e": 2.5}
+    env.up.quality_body = {"segments": "x", "totals": [1]}
+    r = qual(env)
+    assert r.status_code == 200 and r.json()["segments"] == [] and r.json()["totals"] == {}
+
+
+def test_quality_access_rules_match_the_history_cut(env: Env, env_off: Env) -> None:
+    r = qual(env_off)
+    assert r.status_code == 403 and r.json()["detail"]["error"] == "mic_history_off"
+    for addr in (PUBLIC, None, ("testclient", 50000)):
+        r = qual(env, addr)
+        assert r.status_code == 403 and r.json()["detail"]["error"] == "mic_history_lan_only"
+    r = hourly(env_off)
+    assert r.status_code == 403 and r.json()["detail"]["error"] == "mic_history_off"
+    assert hourly(env, PUBLIC).status_code == 403
+    assert env.up.requests == [] and env_off.up.requests == []
+
+
+def test_quality_unknown_source_unsupported_and_disabled(env: Env) -> None:
+    for path in ("quality", "quality/hourly"):
+        r = env.client().get(f"/v1/sources/nope/audio/{path}")
+        assert r.status_code == 404 and r.json()["detail"]["error"] == "unknown_source"
+        app = FastAPI()
+        app.include_router(sources.v1_router)
+        r = TestClient(app).get(f"/v1/sources/cam1/audio/{path}")
+        assert r.status_code == 404 and r.json()["detail"]["error"] == "external_sources_disabled"
+
+    class Svc:
+        db_path = env.svc.db_path
+
+        def source_name(self, source_id: str) -> str | None:
+            return "Bare" if source_id == "bare" else None
+
+    env.app.state.external_sources = Svc()
+    for path in ("quality", "quality/hourly"):
+        r = env.client().get(f"/v1/sources/bare/audio/{path}")
+        assert r.status_code == 404 and r.json()["detail"]["error"] == "no_audio_history"
+
+
+def test_quality_old_device_is_not_offered_not_a_502(env: Env) -> None:
+    env.up.quality_status = 404
+    r = qual(env)
+    assert r.status_code == 404 and r.json()["detail"]["error"] == "no_audio_quality"
+    env.up.hourly_status = 404
+    r = hourly(env)
+    assert r.status_code == 404 and r.json()["detail"]["error"] == "no_audio_quality"
+
+
+def test_quality_device_down_or_broken_is_502_without_the_host(env: Env) -> None:
+    env.up.fail = True
+    for call in (qual, hourly):
+        r = call(env)
+        assert r.status_code == 502 and r.json() == {"error": "upstream_unavailable"}
+        assert HOST not in r.text and r.headers["cache-control"] == "no-store"
+    env.up.fail = False
+    env.up.quality_status = env.up.hourly_status = 500
+    assert qual(env).status_code == 502 and hourly(env).status_code == 502
+    env.up.quality_status = env.up.hourly_status = 200
+    env.up.quality_body = ["not", "an", "object"]
+    env.up.hourly_body = ["not", "an", "object"]
+    assert qual(env).status_code == 502 and hourly(env).status_code == 502
+
+
+def test_quality_hourly_passes_through_typed(env: Env) -> None:
+    r = hourly(env, days=3)
+    assert r.status_code == 200 and r.headers["cache-control"] == "no-store"
+    AudioQualityHourlyResponse.model_validate(r.json())
+    assert r.json() == hourly_body()
+    q = env.up.requests[0].url
+    assert q.path == "/api/audio/quality/hourly" and q.params["days"] == "3"
+
+
+def test_quality_hourly_default_is_seven_days(env: Env) -> None:
+    assert hourly(env).status_code == 200
+    assert env.up.requests[0].url.params["days"] == "7"
+
+
+@pytest.mark.parametrize("days", [0, -1, 31, "x", "1.5"])
+def test_quality_hourly_bad_days(env: Env, days: Any) -> None:
+    r = hourly(env, days=days)
+    assert r.status_code == 422
+    assert env.up.requests == []
+    if days in (0, -1, 31):
+        assert r.json()["detail"]["error"] == "bad_days"
+
+
+@pytest.mark.parametrize("days", [1, 30])
+def test_quality_hourly_day_edges(env: Env, days: int) -> None:
+    assert hourly(env, days=days).status_code == 200
+
+
+def test_quality_hourly_tolerates_malformed_hours(env: Env) -> None:
+    env.up.hourly_body = {
+        "hours": [
+            {"hour_ts": NOW},
+            {"segments": 3},
+            "junk",
+            {"hour_ts": NOW + 3600, "clipped": "x"},
+        ]
+    }
+    d = AudioQualityHourlyResponse.model_validate(hourly(env).json())
+    assert [h.hour_ts for h in d.hours] == [NOW, NOW + 3600]
+    assert d.hours[1].clipped is None
+    env.up.hourly_body = {"hours": "x"}
+    assert hourly(env).json() == {"hours": []}
+
+
+def test_history_info_quality_flag_probes_once_and_remembers(env: Env) -> None:
+    assert info(env)["history"]["quality"] is True
+    assert info(env)["history"]["quality"] is True
+    assert env.up.paths().count("/api/audio/quality/hourly") == 1
+    assert env.up.requests[-1].url.path != "/api/audio/quality"  # the probe is the hourly one
+
+
+def test_history_info_quality_false_on_old_device_then_rechecked(env: Env) -> None:
+    env.up.hourly_status = 404
+    assert info(env)["history"]["quality"] is False
+    assert info(env)["history"]["quality"] is False
+    assert env.up.paths().count("/api/audio/quality/hourly") == 1
+    env.up.hourly_status = 200
+    clock = [NOW + 10_000]
+    env.svc._clock = lambda: clock[0]
+    assert info(env)["history"]["quality"] is True
+
+
+def test_history_info_quality_false_when_history_refused_or_down(env: Env, env_off: Env) -> None:
+    assert info(env_off)["history"]["quality"] is False
+    assert info(env, PUBLIC)["history"]["quality"] is False
+    assert "/api/audio/quality/hourly" not in env.up.paths() + env_off.up.paths()
+
+
+def test_quality_probe_failure_is_not_remembered(env: Env) -> None:
+    env.up.hourly_status = 500
+    assert info(env)["history"]["quality"] is False
+    env.up.hourly_status = 200
+    assert info(env)["history"]["quality"] is True

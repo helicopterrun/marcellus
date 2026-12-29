@@ -368,3 +368,49 @@ def test_stream_defaults() -> None:
     st = SightingStream(name="cam", role="ir")
     assert st.audio is None and st.audio_offset_s == 0.0
     assert Sighting(source_id="a", native_key="k", start=1.0).audio_stream is None
+
+
+async def test_fetch_coverage_reads_bit_depth_chain_and_changes() -> None:
+    def h(req: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={
+                "start_ts": 100.0,
+                "end_ts": 200.0,
+                "ranges": [],
+                "max_s": 600,
+                "bit_depth": 24,
+                "chain": [
+                    {"start_ts": 100, "end_ts": 150, "chain": "legacy", "codec": "aac"},
+                    {"start_ts": 150, "end_ts": 200, "chain": "raw", "limiter": False,
+                     "gain_db": 11.5},
+                ],
+                "changes": [{"ts": 150, "from": "legacy", "to": "raw", "level_offset_db": -9.0}],
+            },
+        )
+
+    async with client_for(h) as c:
+        cov = await make().fetch_audio_coverage(c)
+    assert cov.bit_depth == 24
+    assert [e.chain for e in cov.chain] == ["legacy", "raw"]
+    assert cov.chain[0].codec == "aac" and cov.chain[0].gain_db is None
+    assert cov.chain[1].limiter is False and cov.chain[1].gain_db == 11.5
+    assert (cov.changes[0].from_, cov.changes[0].to) == ("legacy", "raw")
+    assert cov.changes[0].level_offset_db == -9.0
+
+
+async def test_fetch_quality_and_hourly_404_is_none() -> None:
+    async with client_for(lambda r: httpx.Response(404)) as c:
+        assert await make().fetch_audio_quality(c, 1.0, 2.0, 5.0) is None
+        assert await make().fetch_audio_quality_hourly(c, 7, 5.0) is None
+    async with client_for(lambda r: httpx.Response(500)) as c:
+        with pytest.raises(httpx.HTTPStatusError):
+            await make().fetch_audio_quality(c, 1.0, 2.0, 5.0)
+        with pytest.raises(httpx.HTTPStatusError):
+            await make().fetch_audio_quality_hourly(c, 7, 5.0)
+
+
+def test_quality_protocol() -> None:
+    from marcellus.external.types import AudioQualitySource
+
+    assert isinstance(make(), AudioQualitySource)

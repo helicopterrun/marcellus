@@ -1,0 +1,26 @@
+{
+  "hours": [
+    {
+      "clipped": 0,
+      "clipped_segments": 0,
+      "clock_ppm": 1.5,
+      "gain_db": 11.0,
+      "hour_ts": 1785996000.0,
+      "lost_s": 0.0,
+      "overruns": 0,
+      "peak_dbfs": -10.0,
+      "segments": 12
+    },
+    {
+      "clipped": 3,
+      "clipped_segments": 1,
+      "clock_ppm": null,
+      "gain_db": 20.0,
+      "hour_ts": 1785999600.0,
+      "lost_s": 0.25,
+      "overruns": 1,
+      "peak_dbfs": -0.1,
+      "segments": 12
+    }
+  ]
+}

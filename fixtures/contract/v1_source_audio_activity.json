@@ -21,6 +21,38 @@
       "name": "all"
     }
   ],
+  "chain": [
+    {
+      "bit_depth": 16,
+      "chain": "legacy",
+      "codec": "flac",
+      "digital_gain_db": 12.0,
+      "end_ts": 1786000000.0,
+      "gain_db": 20.0,
+      "highpass_hz": 80.0,
+      "limiter": true,
+      "start_ts": 1785900000.0
+    },
+    {
+      "bit_depth": 24,
+      "chain": "raw",
+      "codec": "flac",
+      "digital_gain_db": 0.0,
+      "end_ts": 1786072800.0,
+      "gain_db": 11.0,
+      "highpass_hz": null,
+      "limiter": false,
+      "start_ts": 1786000000.0
+    }
+  ],
+  "changes": [
+    {
+      "from": "legacy",
+      "level_offset_db": -9.0,
+      "to": "raw",
+      "ts": 1786000000.0
+    }
+  ],
   "level": {
     "all": [
       -60.0,

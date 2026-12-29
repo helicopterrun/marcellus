@@ -2,8 +2,42 @@
   "history": {
     "activity": true,
     "available": true,
+    "bit_depth": 24,
+    "chain": [
+      {
+        "bit_depth": 16,
+        "chain": "legacy",
+        "codec": "flac",
+        "digital_gain_db": 12.0,
+        "end": 1786000000.0,
+        "gain_db": 20.0,
+        "highpass_hz": 80.0,
+        "limiter": true,
+        "start": 1785900000.0
+      },
+      {
+        "bit_depth": 24,
+        "chain": "raw",
+        "codec": "flac",
+        "digital_gain_db": 0.0,
+        "end": 1786072800.0,
+        "gain_db": 11.0,
+        "highpass_hz": null,
+        "limiter": false,
+        "start": 1786000000.0
+      }
+    ],
+    "changes": [
+      {
+        "from": "legacy",
+        "level_offset_db": -9.0,
+        "to": "raw",
+        "ts": 1786000000.0
+      }
+    ],
     "end": 1786072800.0,
     "max_s": 600.0,
+    "quality": true,
     "ranges": [
       {
         "end": 1786000000.0,
